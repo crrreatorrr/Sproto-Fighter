@@ -23,7 +23,7 @@ Shared presentation is the same as Act 1: stills in the journey dialog, caption 
 
 **Motif.** Happy poses repeated. Eyes magenta. The gangway ends in water. The same wave three times.
 
-**Shot 1.** Wide yacht, lamps, dancers, glitter. The near pier is empty and already ending. Dancers look toward that empty plank.
+**Shot 1.** Wide yacht, lamps, dancers, glitter. The near pier is empty and already ending. saburdo stands at the end of it, eyes magenta, looking toward the empty plank: swept blue hair, half-lidded yellow eyes, wide red smile, one yellow glove, red shoes with white soles (`public/fighters/poses/saburdo/01.png`). He is encounter 73, the first marina fight. Captain Green is a later still.
 
 **Shot 2.** The gangway’s last plank, then water `#66d7e8` / `#397b89`. A guest’s magenta eyes in the cabin window. No land.
 
@@ -31,7 +31,7 @@ Shared presentation is the same as Act 1: stills in the journey dialog, caption 
 
 **CS-12 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. A bitcoin yacht at night, water #397b89, lamps, glitter, sprotos dancing in two repeated poses, eyes magenta. The short pier in the foreground is empty and already running out of boards. Dancers with magenta eyes look toward it. Motif: a party that looks like a way out. Bottom band is dark water.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. A bitcoin yacht at night, water #397b89, lamps, glitter, sprotos dancing in two repeated poses, eyes magenta. The short pier in the foreground is empty and already running out of boards. saburdo stands at the end, magenta eyes, swept blue hair, wide red smile, one yellow glove, red-and-white shoes, looking toward the empty boards. Other dancers repeat his pose. Motif: a party that looks like a way out. Bottom band is dark water.
 
 NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles, no boat name. No robots. No creator. No player character, no hero, no protagonist figure in frame.
 
@@ -208,7 +208,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** The road becomes a red-sun causeway. A hairline seam in the tiles repeats. No “real” copies of the fighters standing behind them.
 
-**Shot 1.** Golden Sproto (yellow fur, black suit, red tie, green eyes) at a violet lip, looking toward empty sky. The step in front of him is empty. Light beyond is only sky, no figure. The player’s step is the empty stone.
+**Shot 1.** An empty violet lip. The step is bare stone. Light beyond is only sky, no figure. Nick and Juicy are the next panels. Golden Sproto is not here. His still is CS-25.
 
 **Shot 2.** Red sun, asteroids, cracked causeway as in `01-projections.webp`. Nick short, red crest, red gloves, blue shorts. Juicy taller, blue, orange muzzle. Both clear-eyed. They look toward the empty causeway in the foreground.
 
@@ -220,7 +220,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **CS-05 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. The lip of Verse Gate, violet #ad92f4, a stone road ending in open sky. Golden Sproto stands at the lip looking at the sky, and the stone in front of him is empty: yellow fur, swept yellow hair, green half-lidded eyes, red mouth, black suit, red tie. The sky has no person in it. A thin seam repeats in the tiles. Motif: a door, or not a door. Bottom band is stone.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. The lip of Verse Gate, violet #ad92f4, a stone road ending in open sky. The stone lip is empty. No one stands on it. The sky has no person in it. No black suit, no yellow fur. A thin seam repeats in the tiles. Motif: a door, or not a door. Bottom band is stone.
 
 NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No face in the sky. No figure waiting in the light. No player character, no hero, no protagonist figure in frame.
 

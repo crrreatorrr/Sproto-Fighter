@@ -93,7 +93,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Shot 2.** The water at the gate: two frozen ripple rings and one ring still opening. A seam in the concrete, unlabelled, like a crack in the set. No figure in the seam.
 
-**Shot 3.** Both walking up the trench, Yannix a half-step behind, eyes clear. Ridge empty. Lamps.
+**Shot 3.** Yannix walks up out of the water alone, eyes clear. Ridge empty. Lamps. The path toward the camera is empty stone.
 
 ### Prompts
 
@@ -111,11 +111,11 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **CS-02 panel 3**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, rainy trench. Yannix walks up out of the water alone toward a higher path. His eyes are ordinary yellow. The ridge behind him is empty. The path in front of the camera is empty stone. Gold lamps, cyan city far off. They are small in the frame. Motif: one way up, on foot, two minds.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, rainy trench. Yannix walks up out of the water alone toward a higher path. His eyes are ordinary yellow. The ridge behind him is empty. The path in front of the camera is empty stone. Gold lamps, cyan city far off. He is small in the frame. Motif: one way up, on his own feet.
 
 NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No magenta eyes. No player character, no hero, no protagonist figure in frame.
 
-**Continuity.** The route stills (CS-11) pick up the climb. The seam returns at Verse, wider.
+**Continuity.** The Circuit still (CS-11) is SISMA, not Yannix. The seam returns at Verse, wider.
 
 ---
 
@@ -123,7 +123,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Act 1. Must. New.**
 
-**Story beat.** Circuit Gate. The city is a route, not a home. Dialogue beat `arrival:circuit`: everybody walking the same street; the Voice says back in line, and is not given a body. Plan chapter 2.
+**Story beat.** Circuit Gate. The city is a route, not a home. Dialogue beat `arrival:circuit`: everybody walking the same street; the Voice says back in line, and is not given a body. Plan chapter 2. The face that has stepped off the route is SISMA, the first Circuit fight (`story-v1-sisma`, encounter 37). Yannix stays in the trenches.
 
 **Where it is implemented.** New. There is no illustrated cutscene on this entrance. `showResult` sees the next encounter’s stage change and calls `scene(next, true, from)`. `scene()` builds a `.story-slate` because `openingFor` is empty for Circuit. The new still would mount with `showCutscene` at the start of that `scene()` when `between && encounter.stage==='circuit'`, then fall through to the existing Fight button. First Circuit encounter is 37, `story-v1-sisma`. `journal.mark('arrival:circuit')` already runs here. Before: trenches result. After: slate or Fight on encounter 37, then versus card. On-screen card “NOBODY LEAVES THE ROUTE.” stays in the UI, not in the art. Once per arrival, and again if the player re-enters the chapter from the map (`kind==='return'` can use panel 1 only).
 
@@ -136,21 +136,21 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** The same street arrow, repeated, with no readable glyph: chevrons worn into the tile, not painted letters. A magenta ripple in the air above the crowd, sourceless.
 
-**Shot 1.** Day-neon avenue, accent `#64d7df`, wet tile, crowds of gripped sprotos all walking one direction, eyes magenta. They walk toward the empty foreground, where a fighter would stand and is not drawn. One of them, Yannix, purple-blue with a gold collar, has clear eyes and has turned to look back at the route.
+**Shot 1.** Day-neon avenue, accent `#64d7df`, wet tile, crowds of gripped sprotos all walking one direction, eyes magenta. They walk toward the empty foreground. SISMA has stepped out of the line: blue fur, swept blue hair, wide red mouth, yellow eyes clear of magenta, yellow gloves and shoes, a plain yellow disk on the chest with no letters. He looks back at the route. Sprite: `public/fighters/poses/sisma/01.png`. The shipped disk reads as letters. This still leaves it blank.
 
-**Shot 2.** Closer. The tile repeats one chevron every few steps. Above the heads, a thin magenta shimmer with no body. Yannix looks up into it. The shoulder beside him is empty.
+**Shot 2.** Closer. The tile repeats one chevron every few steps. Above the heads, a thin magenta shimmer with no body. SISMA looks up into it. No one stands at his shoulder.
 
 ### Prompts
 
 **CS-11 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, dithered neon. Circuit Gate avenue, cyan #64d7df and night ink #081326, wet pavement. A crowd of blue-furred sprotos walks toward the camera, eyes magenta. The near pavement is empty. Yannix, purple-blue fur and gold collar, has clear eyes and has stepped out of the route, looking back. Motif: a route. Chevrons in the tile are worn grooves, not symbols and not letters. Bottom band is empty pavement.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, dithered neon. Circuit Gate avenue, cyan #64d7df and night ink #081326, wet pavement. A crowd of blue-furred sprotos walks toward the camera, eyes magenta. The near pavement is empty. SISMA has stepped out of the route and looks back: blue fur, swept blue hair, wide red mouth, clear yellow eyes, yellow gloves and shoes, a blank yellow disk on the chest with no letters. Motif: a route. Chevrons in the tile are worn grooves, not symbols and not letters. Bottom band is empty pavement.
 
 NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles, no signs with writing. No robots. No creator. No face in the shimmer. No player character, no hero, no protagonist figure in frame.
 
 **CS-11 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Low angle on wet cyan street tile with the same chevron groove repeated three times, grooves only, not glyphs. No face in the upper left. A thin magenta ripple in the empty air above the crowd, with no source and no body. Yannix, purple-blue, gold collar, clear yellow eyes, looks up into that empty air. Motif: an alarm with nowhere to stand.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Low angle on wet cyan street tile with the same chevron groove repeated three times, grooves only, not glyphs. No face in the upper left. A thin magenta ripple in the empty air above the crowd, with no source and no body. SISMA, blue fur, swept blue hair, wide red mouth, clear yellow eyes, blank yellow chest disk with no letters, looks up into that empty air. Motif: an alarm with nowhere to stand.
 
 NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No mask. No headset. No player character, no hero, no protagonist figure in frame.
 
@@ -201,7 +201,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Act 1. Must. New.**
 
-**Story beat.** Sproto Ranch. Dialogue `arrival:ranch`: nice light, it isn’t going anywhere; somebody hosts a show out here, loud, you’ll hear him before you see him. Plan chapter 4. The sun is the loop.
+**Story beat.** Sproto Ranch. Dialogue `arrival:ranch`: nice light, it isn’t going anywhere; somebody hosts a show out here, loud, you’ll hear him before you see him. Plan chapter 4. The sun is the loop. The sproto who has noticed the sun is stuck is Osho, the first Ranch fight (`story-v1-osho`, encounter 109). Not Yannix.
 
 **Where it is implemented.** New. Same entrance as CS-11, for `encounter.stage==='ranch'` inside `scene()` when `between` is true. First ranch encounter is 109, `story-v1-osho`. `clear:ranch` still fires from the previous chapter’s handoff via `clearDialogue('throne')` wait: leaving throne calls `clearDialogue` of the **from** stage. Entering ranch happens when the previous encounter’s stage differs. `journal.mark('arrival:ranch')`. Before: throne result. After: Fight on encounter 109. The distant show is a glow and a dust thump, not Morelight’s body. He is not seen until CS-07.
 
@@ -215,7 +215,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** The sun is the same height in all three panels. A speaker horn in the far barn throws light and dust, and has no face and no grille pattern that reads as a letter.
 
-**Shot 1.** Wide paddock, accent `#efbd7a`, long shadow, sun stuck just above the barn. The road toward the camera is empty. Yannix, clear-eyed, stands off the road looking at the stuck sun. Gripped ranch hands lean in a repeated pose on the fence, magenta eyes.
+**Shot 1.** Wide paddock, accent `#efbd7a`, long shadow, sun stuck just above the barn. The road toward the camera is empty. Osho stands off the road looking at the stuck sun: blue fur, one yellow hair tuft, red goggles, wide yellow mouth, red shirt, blue legs, red-and-white shoes. His eyes behind the goggles are clear, not magenta. Sprite: `public/fighters/poses/osho/01.png`. Gripped ranch hands lean in a repeated pose on the fence, magenta eyes. None of them is Yannix.
 
 **Shot 2.** Same sun, same pixel position. A gripped sproto’s hand on a fence post, magenta eyes, frozen mid-lean. Dust not moving. No red sleeve.
 
@@ -225,7 +225,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **CS-14 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, ranch sunset #efbd7a, dust, long shadows. The sun sits just above a barn roof. The dirt road in the foreground is empty. Yannix stands small beside it, clear eyes, looking at the stuck sun. Along the fence, sprotos lean in the same pose, eyes magenta. Motif: the hour does not change. Leave the bottom band as empty grass.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, ranch sunset #efbd7a, dust, long shadows. The sun sits just above a barn roof. The dirt road in the foreground is empty. Osho stands small beside it looking at the stuck sun: blue fur, yellow hair tuft, red goggles, wide yellow mouth, red shirt, blue legs, red-and-white shoes, eyes clear. Along the fence, other sprotos lean in the same pose, eyes magenta. No gold collar, no purple hair. Motif: the hour does not change. Leave the bottom band as empty grass.
 
 NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No face in the sun. No player character, no hero, no protagonist figure in frame.
 
@@ -249,7 +249,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Act 1. Should. New.**
 
-**Story beat.** Crown Relay Chamber arrival. Dialogue `arrival:throne`: a lot of crown for one room; the Voice says kneel. The picture answers with an empty aisle: the courtiers stay down. The false crown’s fight is CS-17.
+**Story beat.** Crown Relay Chamber arrival. Dialogue `arrival:throne`: a lot of crown for one room; the Voice says kneel. The picture answers with an empty aisle. The lead kneeling face is Berserk, the first throne fight (`story-v1-berserk`, encounter 145). Sun God is a later still.
 
 **Where it is implemented.** New. `scene()` when `between && stage==='throne'`. First throne encounter is 145, `story-v1-berserk`. `journal.mark('arrival:throne')`. Before: ranch result. After: Fight on 145. Accent `#e5b65f`. Placeholder night `#272b47` if a panorama is missing; prefer the throne panorama family in `public/stages/`.
 
@@ -262,7 +262,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** One oversized cracked crown on a relay of gold rings. A pressure in the air, magenta, with no mouth. The aisle stays empty.
 
-**Shot 1.** Hall of stone and gold rings. The crown is too big for the chair and already split. Gripped courtiers kneel in a repeated row, magenta eyes. The aisle toward the camera is empty.
+**Shot 1.** Hall of stone and gold rings. The crown is too big for the chair and already split. Berserk kneels at the front of a repeated row, eyes magenta: blue swept hair, red mouth, red suit, yellow gloves, red shoes with white soles (`public/fighters/poses/berserk/01.png`). The others kneel in the same pose. The aisle toward the camera is empty. No letters of his name.
 
 **Shot 2.** Low angle. Empty stone, no shoes. The crown looms, cracked, no jewels that form a glyph. Magenta haze under the vault, empty.
 
@@ -270,7 +270,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **CS-16 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. Crown Relay Chamber, night stone #272b47, gold #e5b65f. A cracked crown, far too large, sits on a chair in a hall of gold rings. Rows of sprotos kneel in the same pose, eyes magenta, facing the camera down an empty aisle. Nobody stands. Motif: pageantry of a loop. The crown has no letters and no numbers.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. Crown Relay Chamber, night stone #272b47, gold #e5b65f. A cracked crown, far too large, sits on a chair in a hall of gold rings. Berserk kneels at the front, eyes magenta: blue swept hair, red mouth, red suit, yellow gloves, red shoes with white soles. Rows behind him kneel in the same pose. They face the camera down an empty aisle. Nobody stands. No letters. Motif: pageantry of a loop. The crown has no letters and no numbers.
 
 NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No face in the vault. No player character, no hero, no protagonist figure in frame.
 
@@ -298,21 +298,21 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 | --- | --- | --- |
 | 1 | `public/cutscenes/cs-21-01-row.png` | `public/story/hatchery-arrival/01-row.webp` |
 | 2 | `public/cutscenes/cs-21-02-cold.png` | `public/story/hatchery-arrival/02-cold.webp` |
-| 3 | `public/cutscenes/cs-21-03-theo.png` | `public/story/hatchery-arrival/03-theo.webp` |
+| 3 | `public/cutscenes/cs-21-03-obama.png` | `public/story/hatchery-arrival/03-obama.webp` |
 
-**Motif.** A repeating row of mint eggs. One egg is dark, cracked, and vacant. Theo knows counts, not origins. No digits in the room.
+**Motif.** A repeating row of mint eggs. One egg is dark, cracked, and vacant. The sproto who points at the row is $Bitcoin Obama, the first Hatchery fight (`story-v1-guest12`, encounter 218). Theo fights in the Bar and is not in this room. No digits.
 
-**Shot 1.** Resin hive, starlit cracks, rows of glowing mint eggs `#c4d75c` on `#171d31`. The root path toward the camera is empty. A freed sproto with clear eyes stands among the eggs, small, looking along the row. Eggs “look” by being bright, not by having faces.
+**Shot 1.** Resin hive, starlit cracks, rows of glowing mint eggs `#c4d75c` on `#171d31`. The root path toward the camera is empty. $Bitcoin Obama stands among the eggs, small, clear yellow eyes, looking along the row: blue fur, red shirt, red mouth, blue legs (`public/fighters/poses/guest12/01-breathe.png`). Eggs are bright and have no faces.
 
 **Shot 2.** One egg in the row is cold gray, split, interior empty. No fetus, no skeleton, no robot frame, no face. Nothing touches it. The space in front of the shell is empty.
 
-**Shot 3.** Theo (`public/fighters/poses/theo/01.png`): blue, yellow eyes, red mouth, two red chest spots, clear eyes. He stands by a root arch, pointing deeper, toward the empty path and the camera, not at a person. No tally marks.
+**Shot 3.** $Bitcoin Obama stands by a root arch, pointing deeper, toward the empty path. Blue fur, red shirt, yellow eyes, red mouth, blue legs. Clear eyes. No tally marks. No second chest spots. Theo is not here.
 
 ### Prompts
 
 **CS-21 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. The Hatchery: dark hive #171d31, roots, a repeating row of mint glowing eggs #c4d75c. No faces on the eggs. The near root path is empty. One smaller freed sproto with clear eyes stands among the eggs, looking along the row. Starlit cracks above. Motif: minds waiting to start again. Bottom band is root floor.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. The Hatchery: dark hive #171d31, roots, a repeating row of mint glowing eggs #c4d75c. No faces on the eggs. The near root path is empty. $Bitcoin Obama stands among the eggs, clear yellow eyes, blue fur, red shirt, red mouth, blue legs, looking along the row. Starlit cracks above. Motif: minds waiting to start again. Bottom band is root floor.
 
 NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots, no wires, no factory, no printing press, no operator. No creator. No face inside an egg. No player character, no hero, no protagonist figure in frame.
 
@@ -324,7 +324,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **CS-21 panel 3**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, hatchery mint and ink. Theo: blue fur, yellow eyes, red mouth, two plain red spots on the chest, blue legs, dark shoes, eyes not magenta. He points down a root arch toward more eggs, and toward the empty foreground. No charts, no tallies, no digits. Motif: someone who keeps the room running and does not know a source.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, hatchery mint and ink. $Bitcoin Obama: blue fur, red shirt, yellow eyes, red mouth, blue legs, eyes not magenta. He points down a root arch toward more eggs, and toward the empty foreground. No charts, no tallies, no digits. Motif: the first mind in this room, and he still does not know a source.
 
 NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No face in the dark of the arch beyond a distant egg glow. No player character, no hero, no protagonist figure in frame.
 
@@ -462,7 +462,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Act 1. Should. New.**
 
-**Story beat.** 999, `story-v1-sproto999`. Dialogue: he was the last one they planted down here; the trench exhaled. Live encounter 12, trenches, not the chapter’s last fight (that is encounter 36, `loadthebags`). He is a notable regular, not a boss.
+**Story beat.** 999, `story-v1-sproto999`. Dialogue: he was the last one they planted down here; the trench exhaled. Live encounter 12, trenches, not the chapter’s last fight (that is encounter 36, `loadthebags`). He is the only trenches face in this still. Yannix is not here.
 
 **Where it is implemented.** New. `onRoundEnd` win on encounter 12, `story-v1-sproto999`, stage `trenches`, before `showResult`. Recruitable. Before: trench fight. After: result, encounter 13. Draw 999 from `public/fighters/poses/sproto999/` if the idle differs from a generic sproto; keep him a blue-furred fighter with a tired posture. No badge that needs a digit, even though the name is a number. The picture has no numeral.
 

@@ -118,7 +118,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 | 2 | `public/cutscenes/cs-27-02-ripple.png` | `public/story/ending/02-ripple.webp` |
 | 3 | `public/cutscenes/cs-27-03-step.png` | `public/story/ending/03-step.webp` |
 
-**Motif.** Faces he freed, clear-eyed, small, in the game’s own designs: Yannix, Halloween in the red suit, Sprotel’s hat, Golden’s black suit, the Schizos pair, Artchick’s starburst hair. They do not wave at a camera. They look at the white. A magenta ripple crosses the deck and dies before the white. No foot crosses. The white stays empty. The freed sprotos look at it. The white is empty.
+**Motif.** A loose half-circle of freed sprotos, all the same small size, none closer to the camera than the rest. Yannix is in the back row, purple-blue and gold collar, no larger than Halloween’s red suit, Sprotel’s hat, Golden’s black suit, the Schizos pair, Artchick’s starburst hair, Osho’s red goggles, or 999’s yellow headband. They look at the white. A magenta ripple dies before the white. No one steps in.
 
 **Shot 1.** The violet deck after the gate is open. The group in a loose half-circle at the lip. The lip itself is empty. No portrait is a celebrity photo; they are the sprites, simplified at distance.
 
@@ -130,7 +130,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **CS-27 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, violet deck #ad92f4, open gate of flickering white pixels. A loose half-circle of sprotos with clear eyes, drawn as the game’s fighters seen small: Yannix purple-blue with a gold collar, Halloween in a red suit with a blue face, Sprotel in a red Santa coat and hat seen from the side, Golden in a black suit with yellow hair, two boxing sprotos one yellow-haired and one blue-haired, Artchick with yellow starburst hair and a red jacket. The lip of the white is empty. They look at it. Motif: minds that woke, gathered at a door. The white contains no silhouette. Bottom band is deck.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, violet deck #ad92f4, open gate of flickering white pixels. A loose half-circle of sprotos with clear eyes, all the same small size, none in front of the others. In the back row, one purple-blue sproto with a gold collar. Among the rest, equally small: a red suit with a blue face, a Santa hat seen from the side, a black suit with yellow hair, two boxing sprotos, a yellow starburst of hair with a red jacket, red goggles, a yellow headband. The lip of the white is empty. They look at it. Do not enlarge the gold collar. Motif: minds that woke, gathered at a door. The white contains no silhouette. Bottom band is deck.
 
 NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator, no figure in the white, no face in the light, no one welcoming them. No player character, no hero, no protagonist figure in frame.
 

@@ -4,6 +4,8 @@ Nothing in this table is wired. Paths are where a later change would point. Dial
 
 The hooks do not change. What the picture contains does. **CS-01** is the only pre-first-fight still and may show High Sproto. Every other row is enemies, objects, and rooms. No player figure. Presentation (dialog, caption under the art, Next, Skip) is unchanged.
 
+The lead enemy of each still is the column in [CUTSCENE_INDEX.md](CUTSCENE_INDEX.md). Yannix leads only the encounter-1 pair (CS-01, CS-02). He is a back-row figure in CS-27 and is not the face of any other still.
+
 Save keys, for the person wiring this later:
 
 - Route progress: `sproto-arena-story-v3` (`STORY_SAVE_KEY` in `src/storyProgress.ts`).

@@ -10,7 +10,7 @@ Shared presentation matches Act 1. Caption under the picture. Bottom 140 pixels 
 
 **Act 3. Must. New.**
 
-**Story beat.** HPOS10i Club arrival. Dialogue `arrival:bar` says the room is a copy. The picture is the room and the bartender’s back. The one who recognizes it is not drawn. Sprotel said he pours and does not explain. The Voice does not get a clean grip here; that is a later-saga rule, so the magenta in this room is thin and already failing. Plan chapter 6. The real Club HPOS10I is not this room and is not drawn.
+**Story beat.** HPOS10i Club arrival. Dialogue `arrival:bar` says the room is a copy. The picture is the copied room and bobdobbs, the first fight in the club. Sprotel is not drawn here. His line can sit in the caption later. He pours and does not explain in CS-20. The Voice does not get a clean grip here; that is a later-saga rule, so the magenta in this room is thin and already failing. Plan chapter 6. The real Club HPOS10I is not this room and is not drawn.
 
 **Where it is implemented.** New. `scene()` when `between && stage==='bar'`. First bar encounter is 182, `story-v1-bobdobbs`. `journal.mark('arrival:bar')`. Before: throne result. After: Fight on 182. Accent `#efaa65`. Sprotel himself is the chapter’s last fight (CS-20, encounter 217), so he is only a shape at the taps here, back turned, not a portrait with a name.
 
@@ -21,27 +21,27 @@ Shared presentation matches Act 1. Caption under the picture. Bottom 140 pixels 
 | 1 | `public/cutscenes/cs-18-01-copy.png` | `public/story/bar-arrival/01-copy.webp` |
 | 2 | `public/cutscenes/cs-18-02-thin.png` | `public/story/bar-arrival/02-thin.webp` |
 
-**Motif.** The room repeats: the same lamp, the same bottle row, as if the set was copied. A bartender with a Santa hat, seen from behind. A magenta wisp that cannot hold a shape over the counter.
+**Motif.** The room repeats: the same lamp, the same bottle row, as if the set was copied. A magenta wisp that cannot hold a shape over the counter. The face is bobdobbs, the first Bar fight (`story-v1-bobdobbs`, encounter 182). Sprotel’s hat and face wait for CS-20.
 
-**Shot 1.** Wide club, amber lamps, mural-dark walls `#302c39`, wood `#694939`. The doorway is empty. The bottle row is the same three bottles, repeated. Gripped patrons with fading magenta eyes.
+**Shot 1.** Wide club, amber lamps, mural-dark walls `#302c39`, wood `#694939`. The doorway is empty. The bottle row is the same three bottles, repeated. bobdobbs sits a stool, eyes just losing their magenta: round blue body, swept blue hair, yellow eyes, wide flat red mouth, red pants, two plain yellow buttons (`public/fighters/poses/bobdobbs/01.png`). Other patrons are dimmer and smaller.
 
-**Shot 2.** Closer on the counter. The wisp frays. Sprotel’s back: red coat, white trim, hat pom. He does not turn. No label on any bottle.
+**Shot 2.** Closer on the counter. The wisp frays and never becomes a face. bobdobbs looks at it. No Santa hat. No label on any bottle.
 
 ### Prompts
 
 **CS-18 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. HPOS10i Club at night, amber #efaa65, walls #302c39, bar wood #694939. The doorway in the foreground is empty. The back bar repeats the same three plain bottles with no labels, three times. Patrons are sprotos with magenta eyes that are already dim. At the taps, a bartender seen only from behind: red coat, white trim, a Santa hat with a white pom. Motif: a room he has already been told about, copied. Bottom band is floor.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. HPOS10i Club at night, amber #efaa65, walls #302c39, bar wood #694939. The doorway in the foreground is empty. The back bar repeats the same three plain bottles with no labels, three times. bobdobbs sits a stool, eyes dimming from magenta: round blue body, swept blue hair, yellow eyes, wide flat red mouth, red pants, two plain yellow buttons. Other patrons are smaller. No Santa hat. Motif: a copied room. Bottom band is floor.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no bottle labels, no menu boards. No robots. No creator. Do not show the bartender’s face. No player character, no hero, no protagonist figure in frame.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no bottle labels, no menu boards. No robots. No creator. No Santa hat. No player character, no hero, no protagonist figure in frame.
 
 **CS-18 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, club amber. Close across the bar. A magenta wisp frays into pixels above the wood and never becomes a face. The bartender’s red shoulder and white hat-pom stay at the edge, back turned. The near side of the counter is empty. No hands. No drink with a logo. Motif: the alarm cannot hold in this room.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, club amber. Close across the bar. A magenta wisp frays into pixels above the wood and never becomes a face. bobdobbs, round and blue with a wide red mouth and red pants, looks at the wisp. No hat. The near side of the counter is empty. No hands. No drink with a logo. Motif: the alarm cannot hold in this room.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No face in the wisp. No face on the bartender. No player character, no hero, no protagonist figure in frame.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No face in the wisp. No Santa hat. No player character, no hero, no protagonist figure in frame.
 
-**Continuity.** CS-19 points past this room. CS-20 turns the bartender around.
+**Continuity.** CS-19 points past this room. CS-20 is Sprotel, who is not in this picture.
 
 ---
 

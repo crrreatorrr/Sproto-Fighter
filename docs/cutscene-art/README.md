@@ -79,7 +79,7 @@ Player in frame: **CS-01 only.** Every other row is enemies, objects, and rooms.
 | CS-07 | | a bright lie of a sky | | | horizon | |
 | CS-08 | | | | Ranch Mic, dead | he walks off, question open | |
 | CS-23 | two minds, one life | | “find me,” no body | Cracked Mirror | | |
-| CS-18 | | a copied room | Voice cannot quite hold | | bartender’s back, not the real street | |
+| CS-18 | | a copied room | Voice cannot quite hold | | bobdobbs at the copied bar | |
 | CS-19 | | last call that already happened | | | stair toward eggs | |
 | CS-20 | ally, already loose | | he will not explain | Bar Matchbook, no writing | Bahamas only as a feeling of a real room, no map | |
 | CS-25 | | | | | he stays so others can leave | |
