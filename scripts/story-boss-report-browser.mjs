@@ -52,10 +52,14 @@ try {
   await page.click('#story-worlds');
   await page.click('#partner-confirm');
   // Continue from the story map to the next encounter, skipping any cutscene on the way.
-  for (let i = 0; i < 6 && !(await page.evaluate(() => window.neonRelay.storySnapshot().active)); i++) {
+  // Stop as soon as a launch starts: the journey buttons hide while it loads, and on a slow
+  // machine a second click on a hidden "Start encounter" would wait out its whole timeout.
+  const launched = () => page.evaluate(() => { const s = window.neonRelay.storySnapshot(); return s.active || s.launching; });
+  for (let i = 0; i < 12 && !(await launched()); i++) {
     const skip = page.getByRole('button', { name: 'Skip cutscene' });
+    const next = page.locator('#journey-actions button:visible').first();
     if (await skip.isVisible().catch(() => false)) await skip.click();
-    else await page.locator('#journey-actions button').first().click();
+    else if (await next.isVisible().catch(() => false)) await next.click();
     await page.waitForTimeout(400);
   }
   await page.waitForFunction(o => window.neonRelay.storySnapshot().opponent === o && !window.neonRelay.storySnapshot().launching, guardian, { timeout: 120000 });
