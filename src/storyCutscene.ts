@@ -88,8 +88,8 @@ export function mountStoryCutscene(parent: HTMLElement, advance: HTMLButtonEleme
             status.hidden = hasArtwork;
             if (!hasArtwork) status.textContent = panel.description;
             advance.removeAttribute('aria-disabled');
-            transcript.textContent = `${name}. ${panel.line}`;
-            if (reducedMotion) {
+            transcript.textContent = name ? `${name}. ${panel.line}` : panel.line;
+            if (reducedMotion || !panel.line) {
                 reveal(panel.line.length);
                 return;
             }

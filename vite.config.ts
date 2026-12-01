@@ -77,6 +77,7 @@ export const DIST_EXCLUDE = [
   'stages/nov04/*.png',
   'stages/variations-v2/*/*.png',
   'story-animations/*.png',
+  'cutscenes/*.png', // Story panel masters have runtime WebP copies under story/.
   'menu/higgsfield/*.png',
   'menu/higgsfield/mystic/*.png',
   'fighters/powers/*.png',

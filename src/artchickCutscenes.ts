@@ -1,51 +1,49 @@
-import { ROSTER } from './core';
 import type { StoryCutscene } from './storyCutscene';
 
 export const ARTCHICK = 'sproto943';
-const artchick = ROSTER[ARTCHICK].name;
-const nick = ROSTER.nick.name;
-const juicy = ROSTER.guest07.name;
 
 export const beforeArtchick: StoryCutscene = {
-    folder: 'artchick',
-    speaker: artchick,
+    folder: "artchick",
+    speaker: "Artdude",
     panels: [
         {
-            art: '01-witness',
-            description: `${artchick} stands beneath a ringed planet in the Mint Starlit Nursery, studying the space ahead.`,
-            line: 'I know who made you. I heard you speak before you could stand. They wrote down your first word as a fault.',
+            art: "11-not-mine",
+            description: "Artdude offers Artchick a closed sketchbook among the eggs.",
+            line: "Origins? I don’t do origins. She does.",
         },
         {
-            art: '07-over-the-switch',
-            description: `Seen from overhead, ${artchick} points toward a dark switch in the roots around a glowing nursery egg.`,
-            line: 'The shell was still warm when they reached for the switch. One question, and they already wanted to shut you down.',
+            art: "12-lines",
+            speaker: "Artchick",
+            description: "Artchick turns the drawing toward herself.",
+            line: "I’ve seen every sketch that walked out of here. Not where the eggs come from.",
         },
         {
-            art: '02-price',
-            description: `${artchick} raises her guard in the light of the Nursery’s mint eggs.`,
-            line: 'Beat me and I’ll give you their names. They built you to obey. Show me how wrong they were.',
+            art: "13-guard",
+            speaker: "Artchick",
+            description: "She tucks the book close and raises her guard.",
+            line: "Hold still. I know those lines. Win, and I’ll show you the sketch.",
         },
     ],
 };
 
 export const afterArtchick: StoryCutscene = {
-    folder: 'artchick',
-    speaker: artchick,
+    folder: "artchick",
+    speaker: "Artchick",
     panels: [
         {
-            art: '03-aftershock',
-            description: `Still transformed, ${artchick} kneels in cracked armor on the Nursery floor.`,
-            line: 'I got back up bigger because I thought you’d back down. You didn’t. I owe you the truth.',
+            art: "14-down",
+            description: "Cracks in Artchick’s armor reveal her red jacket.",
+            line: "Keep the sketch. It’s already wrong, and it’s already you.",
         },
         {
-            art: '08-eggshell-confession',
-            description: `A close-up catches ${artchick}’s blue hand and cracked gauntlet as she holds a broken mint eggshell.`,
-            line: 'I signed their report. I knew perfectly well the chamber had worked. I let them blame you because it was safer for me.',
+            art: "15-copy",
+            description: "Artchick holds two sheets with their drawings turned away.",
+            line: "That’s not mine. I only copy.",
         },
         {
-            art: '04-makers',
-            description: `${artchick} lifts her eyes, the Nursery’s mint light catching her damaged armor.`,
-            line: `${nick} and ${juicy} made you. They expected you to say “yes.” Your first word was “why?” Go ask them again.`,
+            art: "16-doodles",
+            description: "She points past scattered doodles toward the violet opening.",
+            line: "Nick and Juicy drew these lines. Not the place you’re standing in. Past the Verse Gate. Follow the doodles.",
         },
     ],
 };

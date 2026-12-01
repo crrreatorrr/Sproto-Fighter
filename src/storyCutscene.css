@@ -165,3 +165,5 @@
 @media (max-width: 620px) {
   .story-cutscene-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.story-ending-still { display: block; width: min(100%, 760px); height: auto; aspect-ratio: 16 / 9; margin: 12px auto; image-rendering: pixelated; }
