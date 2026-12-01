@@ -206,5 +206,5 @@ footer { padding: 8px 0 10px; font-size: 7px; color: #727580; }
 /* Hub status is optional; existing story locks and original portraits remain authoritative. */
 .hub-label.linked{color:#7fe8a8}
 #return-hub{border-color:#ff3d6e}
-#hub-toast{position:fixed;right:18px;bottom:18px;z-index:50;max-width:min(340px,calc(100vw - 36px));padding:12px 16px;background:#13101fef;border:2px solid #ffdb49;box-shadow:3px 3px #000;color:#f6efd2;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+#hub-toast{position:fixed;right:18px;bottom:18px;z-index:50;pointer-events:none;max-width:min(340px,calc(100vw - 36px));padding:12px 16px;background:#13101fef;border:2px solid #ffdb49;box-shadow:3px 3px #000;color:#f6efd2;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 #hub-toast b{display:block;color:#ffdb49;font-size:13px;letter-spacing:.5px}
