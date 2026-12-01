@@ -33,6 +33,8 @@ import {storyLocationForEncounter,loadStoryLocation,setActiveStoryLocation} from
 import {bossFightInput,bossKeyInput,drawMovingStoryBoss,drawStoryBossAttacks,drawStoryBossPose,loadStoryBossArt,startStoryBoss,stepStoryBoss,storyBossPlayerPose,storyBossTitle,type StoryBoss,type BossForm} from './storyBoss';
 import {createStoryAnimation,storyAnimationPlan} from './storyAnimation';
 import { createStoryMode } from './storyMode';
+import { fightBark, gameDialogueJournal, hubUnlockLine, menuLine } from './storyDialogue';
+import { createFightBark } from './storyDialogueView';
 import {createPartnerPicker} from './partnerPicker';
 import { connectHub, hubExitUrl, type HubLink } from './hub/link';
 import { BELT_OPPONENT, BELT_WORLD } from './hub/config';
@@ -118,6 +120,15 @@ sceneSkip.className='quiet';sceneSkip.textContent='Skip animation';sceneSkip.hid
 sceneSkip.onclick=()=>{if(running&&!dialog.open&&!story.isOpen)storyAnimation.skip();};
 canvas.parentElement!.append(sceneSkip);
 const countdown=createFightCountdown(canvas.parentElement!);
+const fightCaption=createFightBark(canvas.parentElement!);
+let barkShown='';
+const dialogueJournal=gameDialogueJournal();
+function storyQuote(rivalId: string): string | undefined {
+    const fromStory = story.versusLine(rivalId);
+    if (fromStory) return fromStory;
+    const hub = hubUnlockLine(chosen);
+    return hub && dialogueJournal.mark(`hub:${chosen}`) ? `${hub.speaker}: ${hub.text}` : undefined;
+}
 const versus=createVersusScreen($('fight-view'),()=>{
     // Dismissing a preview must never become an attack, jump or pause in combat.
     for(const code of held)blockedKeys.add(code);
@@ -617,7 +628,7 @@ function restart() {
     presentation = createRoundPresentation();
     koSlow = 0; koSeen = false;
     countdown.hide();
-    versus.show(chosen,state.fighters[1].id);
+    versus.show(chosen,state.fighters[1].id,typeof storyQuote==='function'?storyQuote(state.fighters[1].id):undefined);
     frames.length = 0;
     qaEvents.length = 0;
     accumulator = 0;
@@ -1243,7 +1254,7 @@ function advanceRoundFrame(input: number, p2Input?: number) {
         if (nextMatchRound(state)) {
             depthRoundStarts.push(state.frame);
             presentation = createRoundPresentation();
-            countdown.hide(); versus.show(state.fighters[0].id, state.fighters[1].id);
+            countdown.hide(); versus.show(state.fighters[0].id, state.fighters[1].id, typeof storyQuote==='function'?storyQuote(state.fighters[1].id):undefined);
             held.clear(); queued = 0; queued2 = 0;
             return;
         }
@@ -1261,7 +1272,8 @@ function advanceRoundFrame(input: number, p2Input?: number) {
         const result = series ? (series[0] === series[1] ? 2 : series[0] > series[1] ? 0 : 1) : state.winner;
         const won = result === 0, drawn = result === 2;
         const score = series ? `Rounds ${series[0]}–${series[1]}. ` : '';
-        showOverlay(drawn ? (series ? 'MATCH DRAWN' : 'DOUBLE K.O.') : won ? 'YOU WIN' : 'YOU LOSE', `${score}${drawn ? 'Nobody left standing.' : won ? 'You found your flow.' : 'Run it back.'} Best combo: ${state.fighters[0].best} hits. ${won ? 'Keep exploring your routes.' : `Hold away or ${controlPrompt('block')} to block, and punish the recovery.`}`, 'Fight again', series ? 'MATCH COMPLETE / BEST OF 3' : 'ROUND COMPLETE');
+        const aside = typeof dialogueJournal === 'undefined' || typeof menuLine !== 'function' ? null : (mode === 'dummy' || mode === 'guard') && dialogueJournal.mark('practice') ? menuLine('practice') : mode === 'cpu' && won && dialogueJournal.mark('cpu') ? menuLine('cpu') : null;
+        showOverlay(drawn ? (series ? 'MATCH DRAWN' : 'DOUBLE K.O.') : won ? 'YOU WIN' : 'YOU LOSE', `${score}${drawn ? 'Nobody left standing.' : won ? 'You found your flow.' : 'Run it back.'} Best combo: ${state.fighters[0].best} hits. ${won ? 'Keep exploring your routes.' : `Hold away or ${controlPrompt('block')} to block, and punish the recovery.`}${aside ? ' ' + aside.text : ''}`, 'Fight again', series ? 'MATCH COMPLETE / BEST OF 3' : 'ROUND COMPLETE');
         return;
     }
     if (presentation.phase !== 'fight') return;
@@ -1352,6 +1364,17 @@ function frameJudged(steps: number | null): boolean { return steps === null || s
 function frameTick(now: number): boolean {
     const steps = stepTo(now);
     updateAudio();
+    if (story.isActive && presentation.phase === 'fight' && !storyAnimation.active && !storyBoss && state.frame >= 45) {
+        const snap = story.snapshot();
+        const barkKey = snap.encounter ? `${snap.encounter.id}:${snap.wave}` : '';
+        if (barkKey && barkShown !== barkKey) {
+            barkShown = barkKey;
+            fightCaption.show(fightBark(snap.encounter!.id, snap.wave, snap.encounter!.stage, state.fighters[0].id), barkKey);
+        }
+    } else if (!story.isActive && barkShown) {
+        barkShown = '';
+        fightCaption.reset();
+    }
     if(selection.isOpen){const picked=selection.getSetup();updateFooter(picked.rules==='bo3'&&(picked.mode==='cpu'||picked.mode==='versus'));}
     else updateFooter(!!state.matchDepth);
     trackFeedbackEvents();

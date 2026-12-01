@@ -98,6 +98,7 @@ it('reuses introductions between rounds without reporting an intermediate result
     const calls=[],depthRoundStarts=[],held=new Set();let queued=0,queued2=0;
     const storyAnimation={blackingOut:false,active:null,advanceBossReveal(){}};
     const versus={advance:()=>false,show:()=>calls.push('versus')};
+    const storyQuote=()=>undefined;
     const countdown={advance:()=>false,hide:()=>calls.push('countdown')};
     const online=null,reportRound=()=>calls.push('report'),story={onRoundEnd:()=>calls.push('result')};
     ${compiled}

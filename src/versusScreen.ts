@@ -18,9 +18,10 @@ export function createVersusScreen(host:HTMLElement,onFinish:()=>void){
  });
  const versus=document.createElement('strong');versus.className='versus-mark';versus.textContent='VS';versus.setAttribute('aria-hidden','true');
  lineup.append(sides[0].card,versus,sides[1].card);
+ const quote=document.createElement('p');quote.className='versus-quote';quote.hidden=true;
  const skip=document.createElement('button');skip.type='button';skip.className='versus-skip';skip.textContent='Continue · Enter / A';
  const hint=document.createElement('p');hint.className='versus-hint';hint.textContent='Press Enter or A when you’re ready · Esc pauses';
- root.append(heading,lineup,skip,hint);host.append(root);
+ root.append(heading,lineup,skip,hint,quote);host.append(root);
  let suspended=false;
  function suspend(value:boolean){suspended=value;root.classList.toggle('is-suspended',value);root.setAttribute('aria-hidden',String(value));}
  function hide(){root.hidden=true;suspend(false);}
@@ -28,13 +29,14 @@ export function createVersusScreen(host:HTMLElement,onFinish:()=>void){
  skip.onclick=finish;
  return {
   get isOpen(){return !root.hidden;},
-  show(player:PlayableFighterId,rival:PlayableFighterId){
+  show(player:PlayableFighterId,rival:PlayableFighterId,line?:string){
    [player,rival].forEach((id,index)=>{
     const side=sides[index];side.name.textContent=ROSTER[id].name;side.card.setAttribute('data-fighter',id);
     side.image.alt=`${ROSTER[id].name} — original profile picture`;
     side.image.hidden=false;side.card.classList.remove('portrait-unavailable');
     side.image.src=portraitLarge(id);side.card.classList.toggle('is-paired',isPairedFighter(id));
    });
+   quote.hidden=!line;quote.textContent=line??'';
    suspend(false);root.hidden=false;skip.focus({preventScroll:true});
   },
   /** Always consumes the frame in which the preview closes. */

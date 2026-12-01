@@ -486,7 +486,7 @@ try {
     const d=dom(),progress=createStoryProgress(disk);
     for(let i=0;i<clearCount;i++)clearNode(progress,i);
     const main=read('src/main.ts'),parsed=ts.createSourceFile('main.ts',main,ts.ScriptTarget.Latest,true);
-    const names=['launchSelection','updateStage','returnToSelection','restart','updateGodModeLabel','setTestingGodMode','applyGodMode','closeSettings'];
+    const names=['launchSelection','updateStage','returnToSelection','restart','updateGodModeLabel','setTestingGodMode','applyGodMode','closeSettings','storyQuote'];
     const functions=parsed.statements.filter(node=>ts.isFunctionDeclaration(node)&&names.includes(node.name?.text));
     assert.equal(functions.length,names.length,'all requested actual main hooks found');
     const start=main.indexOf('let resumeAfterJourney ='),end=main.indexOf("$('start').onclick = ",start);
@@ -510,6 +510,7 @@ try {
       const BOSS_FORMS=['nick','guest07','sproto943','vela','vaudream'];
       const storyAnimationPlan=(id,story)=>({intro:[],outro:[],...(story&&BOSS_FORMS.includes(id)?{form:'boss'}:{})});const loadStoryBossArt=async()=>null;
       const versus={show:(...ids)=>versusCalls.push(ids),hide(){},skip(){skippedVersus++;}};
+      const dialogueJournal={mark:()=>false},hubUnlockLine=()=>null;
       const ensurePoseAtlases=async(ids)=>{assetRequests.push([...ids]);if(assetFailure)throw Error('asset failure');},ensurePowerArt=async()=>{};
       const setStage=id=>selectedStage=id,setActiveStoryLocation=value=>selectedLocation=value,loadStoryLocation=async()=>{};
       // updateStage now tells the pause-menu song pick the stage changed. This harness does not play audio.
@@ -583,12 +584,13 @@ try {
     for(const encounter of [ART,NICK_JUICY,FINAL]){
       const t=integration({disk:before(encounter.index)});await t.begin();assert.equal(t.inspect().mode,'cpu');
       assert.equal(t.inspect().state.fighters[1].id,encounter.opponents[0]);
-      assert.deepEqual(t.inspect().versusCalls.at(-1),[t.inspect().state.fighters[0].id,encounter.opponents[0]]);
+      assert.deepEqual(t.inspect().versusCalls.at(-1).slice(0,2),[t.inspect().state.fighters[0].id,encounter.opponents[0]]);
+      assert.ok(t.inspect().versusCalls.at(-1).length<3||typeof t.inspect().versusCalls.at(-1)[2]==='string');
       const hero=t.inspect().state.fighters[0].id,location=t.inspect().selectedLocation?.id??null;
       t.inspect().state.fighters[0].hp=17;t.inspect().state.fighters[0].pips=2;
       await finishWave(t);
       assert.equal(t.inspect().state.fighters[1].id,encounter.opponents[1]);assert.equal(t.inspect().state.fighters[0].id,hero);
-      assert.deepEqual(t.inspect().versusCalls.at(-1),[hero,encounter.opponents[1]],'second bout gets its own correct versus portraits');
+      assert.deepEqual(t.inspect().versusCalls.at(-1).slice(0,2),[hero,encounter.opponents[1]],'second bout gets its own correct versus portraits');
       assert.equal(t.inspect().state.fighters[0].hp,1000);assert.equal(t.inspect().state.fighters[0].pips,0);assert.equal(t.inspect().state.winner,null);
       assert.equal(t.inspect().selectedStage,encounter.stage);assert.equal(t.inspect().selectedLocation?.id??null,storyLocationForEncounter(encounter,STORY_ENCOUNTERS,1)?.id??null,'second wave uses its own regional scenery');
       assert.equal(t.progress.isCleared(encounter.index),false);assert.match(t.$('mode-label').textContent,/HEALTH REFILLED/);
