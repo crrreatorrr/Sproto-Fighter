@@ -451,6 +451,9 @@ function returnToSelection(confirmed = false) {
     story.leaveStory();
     running=false;started=false;held.clear();queued=0;queued2=0;accumulator=0;qaSingleStep=false;
     resumeAfterSettings=false;resumeAfterJourney=false;
+    // An online wait screen (Connecting, Finding an opponent, Loading) disables the overlay's button. Leaving it must
+    // re-enable it, or start() refuses every later local fight and the round freezes on its countdown.
+    ($('start') as HTMLButtonElement).disabled=!bootArtReady;
     $('fight-view').hidden=true;$('overlay').hidden=true;
     selection.show();
 }
@@ -1418,9 +1421,9 @@ $('start').setAttribute('disabled','');
 $('start').textContent='Loading fighter sprites…';
 // The menu is ready once the default picks' standing poses are in (one small image each);
 // Start Fight loads the full bodies itself. Resume plays the demo bodies, so it waits for them.
-let bootArtFailed=false;
+let bootArtFailed=false,bootArtReady=false;
 ensurePosePreviews(['highsproto','vela']).then(()=>{if(!bootArtFailed)selection.setReady(true);}).catch(error=>console.warn('Standing previews unavailable; waiting for the full bodies.',error));
-ensurePoseAtlases(['highsproto','vela'],{pin:true}).then(()=>{if(!online){$('start').removeAttribute('disabled');$('start').textContent='Resume';}selection.setReady(true);}).catch(error=>{bootArtFailed=true;const message='Fighter art could not load. Restart the local server and reload.';$('overlay-copy').textContent=message;selection.setReady(false,message);crashGuard.report(error,'boot');});
+ensurePoseAtlases(['highsproto','vela'],{pin:true}).then(()=>{bootArtReady=true;if(!online){$('start').removeAttribute('disabled');$('start').textContent='Resume';}selection.setReady(true);}).catch(error=>{bootArtFailed=true;const message='Fighter art could not load. Restart the local server and reload.';$('overlay-copy').textContent=message;selection.setReady(false,message);crashGuard.report(error,'boot');});
 document.fonts.load('600 16px "Pixelify Sans"').then(()=>selection.refresh());
 // The zone rail shows one preview per zone; the open zone's own stages load with the menu (selectionMenu.ts).
 loadStagePreviews(STAGE_ZONES.map(zone=>zone.id)).then(()=>selection.refresh()).catch(error=>console.warn('Stage preview uses local fallback.',error));
