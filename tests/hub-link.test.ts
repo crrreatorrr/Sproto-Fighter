@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HubLink } from '../src/hub/link';
 import { isFighterAvailable } from '../src/hub/roster';
-import type { HubSdk } from '@metaverse/hub-sdk';
+import { HubSdkError, type HubSdk } from '@metaverse/hub-sdk';
 
 /**
  * Shaped like the vendored SDK (vendor/hub-sdk/src/live.ts): `reportEvent` resolves `{ granted }` or `{}`
@@ -111,5 +111,24 @@ describe('HubLink', () => {
     link.attach({ playerId: 'p', ranked: false, relics: [], effects: {}, ticketsCapLeft: 200, serverTime: 0 });
     expect(await link.onRoundEnd({ ...win, storyWorld: null })).toBe(false);
     expect(sdk.calls).toEqual([]);
+  });
+
+  it('says what a refused or unsent boss report means for the Tickets, not a raw error code', async () => {
+    const cases: [unknown, string][] = [
+      [new HubSdkError('daily_ticket_cap', 'daily_ticket_cap', undefined, 0), 'Boss defeated | No Tickets credited: today\'s Ticket limit is reached'],
+      [new HubSdkError('session_ticket_cap', 'session_ticket_cap', undefined, 0), 'Boss defeated | No Tickets credited: this visit\'s Ticket limit is reached'],
+      [new TypeError('Failed to fetch'), 'Boss defeated | Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'],
+      [new HubSdkError('session_closed', 'session_closed'), 'Boss defeated | Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'],
+      [new HubSdkError('bad_event', 'Event data must be an object'), 'Boss defeated | No Tickets credited: the hub refused the report (bad_event)'],
+    ];
+    for (const [error, expected] of cases) {
+      const sdk = fakeSdk(undefined, 20);
+      (sdk.reportEvent as ReturnType<typeof vi.fn>).mockRejectedValueOnce(error);
+      const link = new HubLink(sdk);
+      link.attach({ playerId: 'p', ranked: false, relics: [], effects: {}, ticketsCapLeft: 200, serverTime: 0 });
+      const notes: string[] = [];
+      await link.onRoundEnd({ ...win, storyWorld: null, storyRival: 'vela' }, (t, sub) => notes.push(`${t} | ${sub}`));
+      expect(notes).toEqual([expected]);
+    }
   });
 });
