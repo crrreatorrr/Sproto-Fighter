@@ -347,6 +347,8 @@ export function render(c: CanvasRenderingContext2D, s: CombatState, presentation
         text(c,'GET READY',640,204,24,'#f4e8c5','center',900);
         text(c,'PREPARE FOR THE OPENING EXCHANGE',640,227,10,'#b4c3d3','center');
     }else if(presentation?.phase==='outro'){
-        drawKoBanner(c,presentation.winner===2?'DOUBLE K.O.':'K.O.',presentation.frame);
+        // The Best of 3 / chapter clock can end a round with both fighters standing (matchRules tickMatchDepth).
+        const timeOut=s.matchDepth?.remaining===0&&s.fighters.every(f=>f.hp>0);
+        drawKoBanner(c,timeOut?'TIME':presentation.winner===2?'DOUBLE K.O.':'K.O.',presentation.frame);
     }
 }
