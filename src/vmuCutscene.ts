@@ -1,23 +1,23 @@
 import type { StoryCutscene } from './storyCutscene';
 
 export const beforeVMU: StoryCutscene = {
-    folder: 'vmu',
-    speaker: 'VMU',
+    folder: "vmu",
+    speaker: "VMU",
     panels: [
         {
-            art: '01-the-guard',
-            description: 'VMU hovers over the Violet Final Threshold platform with its enormous blue gate behind him.',
-            line: 'Morelight was right to send you. My maker is yours. He built me to guard the way back to him.',
+            art: "11-wall",
+            description: "VMU floats at the closed gate beneath a violet eclipse.",
+            line: "You weren’t supposed to get this far. Not in this build.",
         },
         {
-            art: '02-the-creator',
-            description: 'The gate’s blue light reflects across VMU’s screen as the violet eclipse burns behind him.',
-            line: 'I know where to find THE CREATOR. The gate behind me leads to the room where he writes this world.',
+            art: "12-walls",
+            description: "Colors from the earlier rooms flicker across his blank screen.",
+            line: "I wrote half the walls you’ve been walking through.",
         },
         {
-            art: '03-the-last-order',
-            description: 'VMU tilts into a fighting stance in front of the gate, his screen glowing against the eclipsed sky.',
-            line: 'He gave me one order. Keep you here. If you want to ask him why he made you, get past me.',
+            art: "13-order",
+            description: "He tips forward into a fighting hover.",
+            line: "Everything here runs through me. Including the door. Not including you.",
         },
     ],
 };
