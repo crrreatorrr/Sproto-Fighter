@@ -9,6 +9,7 @@ by relative path. Use this page to find the current material first.
 | Document | What it is |
 | --- | --- |
 | [../README.md](../README.md) | How to run, play and check the game; architecture; hub notes |
+| [cutscene-art/README.md](cutscene-art/README.md) | Cutscene artwork briefs only. No game wiring. Style anchor, existing-scene audit, and ChatGPT prompts |
 | [GAMEPLAY-PLAN-20261105.md](GAMEPLAY-PLAN-20261105.md), [balance/README.md](balance/README.md) | Gameplay phases and reproducible balance measurements |
 | [balance/CPU-KIT-AWARE-20261112.md](balance/CPU-KIT-AWARE-20261112.md) | The balance tournament re-run after PR #54 at Normal, Hard and Expert, the CPU behaviours that favoured particular kits and their fix (new `SIM_VERSION` `84f964848ca02602`), the six-bot regression table and the story encounter measurements |
 | [GAMEPLAY-IMPROVEMENT-IMPLEMENTATION-20261111.md](GAMEPLAY-IMPROVEMENT-IMPLEMENTATION-20261111.md) | What shipped from the 2026-11-09 plan: presentation, sound, the CPU change (new `SIM_VERSION`), tutorial, story and hub rewards; measurements and open items |
