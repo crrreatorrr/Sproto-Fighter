@@ -89,9 +89,12 @@ export class HubLink {
           sub = sub ? `${sub} · On its plinth in the Bar` : 'On its plinth in the Bar';
         }
       } catch (err) {
-        const message = err instanceof HubSdkError && err.code === 'queued'
-          ? err.message
-          : err instanceof Error ? err.message : String(err);
+        if (call.eventId === BOSS_EVENT) {
+          title = 'Boss defeated';
+          sub = bossReportFailure(err);
+          continue;
+        }
+        const message = err instanceof Error ? err.message : String(err);
         if (!title) title = 'Hub';
         sub = sub ? `${sub} · ${message}` : message;
       }
@@ -116,6 +119,23 @@ export class HubLink {
     this.api.exit('return');
     if (!sdkNavigates) redirectToHub();
   }
+}
+
+/**
+ * What a boss report that did not resolve means for its Tickets. The SDK keeps a write it may still
+ * deliver (no answer, an HTTP error, a closed or expired session, a retry code) in its outbox and sends
+ * it again on a later init with the same key; it drops a final refusal. Mirrors `finalRefusal` in
+ * vendor/hub-sdk/src/live.ts.
+ */
+function bossReportFailure(err: unknown): string {
+  if (err instanceof HubSdkError) {
+    if (err.code === 'daily_ticket_cap') return 'No Tickets credited: today\'s Ticket limit is reached';
+    if (err.code === 'session_ticket_cap') return 'No Tickets credited: this visit\'s Ticket limit is reached';
+    const kept = err.status !== undefined || err.code === 'rpc_failed' || err.code === 'session_closed' || err.code === 'unauthorized'
+      || err.code === 'not_game_session' || err.code === 'rate_limited' || err.code === 'missing_ticket_key' || err.code === 'missing_recovery_pepper';
+    if (!kept) return `No Tickets credited: the hub refused the report (${err.code})`;
+  }
+  return 'Tickets not confirmed yet: the report is kept and sent again when the hub is reachable';
 }
 
 /** Redeem a portal ticket when the fragment has one, or resume a cached visit. Never throws. */

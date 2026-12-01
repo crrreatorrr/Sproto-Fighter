@@ -250,8 +250,13 @@ function hubToast(title:string,sub:string){
  toast.append(heading,document.createTextNode(sub));toast.hidden=false;
  clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>{toast.hidden=true;},6000);
 }
+/**
+ * True from the hub's START until its outcome: the hub has started the match (and holds both wager stakes), so
+ * leaving forfeits it. That includes loading and the versus card, before the first frame is played.
+ */
+function onlineUnsettled(){return online?.phase==='starting'||online?.phase==='playing';}
 /** Leaving a live online match forfeits it: the browser asks first, as the fighter select always has. */
-function confirmLeaveOnline(){return online?.phase!=='playing'||window.confirm('Leave this online match? Leaving forfeits it.');}
+function confirmLeaveOnline(){return !onlineUnsettled()||window.confirm('Leave this online match? Leaving forfeits it.');}
 /** Every menu's hub option: the hub session's own exit, or the hub page when the game was opened on its own. */
 function goToHub(){
  if(!confirmLeaveOnline())return;
@@ -359,16 +364,24 @@ function trackFeedbackEvents() {
     const paused = !running && !feedbackHold && !online && presentation.phase !== 'result';
     if (paused !== crumbs.paused) { crumbs.paused = paused; feedback.breadcrumb(paused ? 'pause' : 'resume', { frame: state.frame }); }
 }
-/** Called exactly once at result; story saves are already settled at KO. */
+/** True once this bout's result has gone to the hub. restart() clears it for the next bout. */
+let roundReported=false;
+/**
+ * Report a finished bout once. A story win is reported at the KO, right after it is saved, so restarting or
+ * leaving before the result screen cannot keep the win and lose its Tickets; the result screen calls this again
+ * for everything else. A hub visit still connecting is waited for rather than skipped.
+ */
 function reportRound(){
- if(!hub?.connected||state.winner===null)return;
+ if(roundReported||state.winner===null)return;
+ roundReported=true;
  const current=story.snapshot(),encounter=current.encounter;
  const beltVictory=encounter?.opponent===BELT_OPPONENT&&current.wave===0;
  // The rival actually beaten this round; a gauntlet reports each of its fighters in turn.
  const rival=encounter?state.fighters?.[1]?.id:undefined;
- void hub.onRoundEnd({winner:state.winner,mode,storyWorld:beltVictory?BELT_WORLD:null,
+ const win={winner:state.winner,mode,storyWorld:beltVictory?BELT_WORLD:null,
   storyRival:rival&&encounter!.opponents.includes(rival)?rival:null,chapter:encounter?.chapter,skill:matchCpuSkill,firstClear:matchFirstClear,
-  stage:current.active??selection.getSetup().stage,fighter:chosen,assisted:matchGodMode||godModeChanges.some(change=>change.enabled)},hubToast);
+  stage:current.active??selection.getSetup().stage,fighter:chosen,assisted:matchGodMode||godModeChanges.some(change=>change.enabled)};
+ void hubLink.then(link=>link.onRoundEnd(win,hubToast));
 }
 let currentStage:StageId=STAGES[0].id;
 function updateStage(stage:StageId) {
@@ -455,7 +468,7 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
 }
 /** Back to the fighter select (the main menu). `confirmed` when the caller already asked about forfeiting. */
 function returnToSelection(confirmed = false) {
-    if(online){if(!confirmed&&online.phase==='playing'&&!window.confirm('Leave this online match? Leaving forfeits it.'))return;void online.leave();online=null;stopHiddenClock();}
+    if(online){if(!confirmed&&onlineUnsettled()&&!window.confirm('Leave this online match? Leaving forfeits it.'))return;void online.leave();online=null;stopHiddenClock();}
     storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;
     versus.hide();
     countdown.hide();
@@ -562,7 +575,7 @@ function overlayChoices(): HTMLButtonElement[] {
     const restartAt = menu.findIndex(button => button.id === 'overlay-restart');
     const choices = restartAt >= 0 ? [...menu.slice(0, restartAt + 1), ...songButtons, ...menu.slice(restartAt + 1)] : [...menu.slice(0, 1), ...songButtons, ...menu.slice(1)];
     // While an unsettled online match is up, Main menu and the hub would forfeit through a browser confirm; the controller skips them.
-    return online?.phase === 'playing' ? choices.filter(b => b.id !== 'overlay-select' && b.id !== 'overlay-hub') : choices;
+    return onlineUnsettled() ? choices.filter(b => b.id !== 'overlay-select' && b.id !== 'overlay-hub') : choices;
 }
 /** Menu-style focus movement between the overlay's buttons (keyboard arrows / W S, controller D-pad / stick). */
 function moveOverlayFocus(direction: MenuDirection) {
@@ -616,7 +629,7 @@ function showMoveList() {
     panel.hidden = false;
 }
 function restart() {
-    storyAnimation.reset();storyBoss=null;bossStarts.length=0;godModeChanges.length=0;
+    storyAnimation.reset();storyBoss=null;bossStarts.length=0;godModeChanges.length=0;roundReported=false;
     matchTesting=testingGodMode&&mode!=='versus';// The tutorial keeps the player alive with a full meter: a practice God Mode, recorded like any other for replays.
     matchGodMode=(testingGodMode||matchEarnedGodMode||!!(training&&'invulnerable' in training))&&mode!=='versus';
     const partner=state.fighters[0].id===chosen?state.fighters[0].partner:undefined;
@@ -941,7 +954,7 @@ function pollPad(): number {
         // B backs out: from a pause it resumes; from a result or online screen it returns to fighter select.
         // Leaving an online match the hub has not settled asks a browser confirm a controller cannot answer, so B waits.
         const paused=started&&!online&&!(presentation.phase==='result'&&!storyAnimation.active);
-        if(buttons[PAD.b]&&!previousPad[PAD.b]){if(paused)start();else if(online?.phase!=='playing')returnToSelection();}
+        if(buttons[PAD.b]&&!previousPad[PAD.b]){if(paused)start();else if(!onlineUnsettled())returnToSelection();}
         else if((buttons[PAD.start]&&!previousPad[PAD.start])||secondStart){
             // Start presses the overlay's own button. An overlay with its own action (online notice, tutorial replay)
             // runs that action: start() there would hide an "Online match unavailable" notice over a fight that never begins.
@@ -1073,7 +1086,9 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
                 }, 30000);
             }
             else if (phase === 'queued') showOnlineOverlay('Finding an opponent…', wager ? 'Both players stake 10 Tickets; the winner takes 20. The hub verifies the result before paying.' : 'Looking for another player. Pick “Main menu” to stop searching.', 'Searching…', 'ONLINE', null);
-            if (phase === 'failed' && presentation.phase !== 'result') showOnlineOverlay('Online match unavailable', onlineFailureText(detail), 'Back to fighter select', 'ONLINE', returnToSelection);
+            if (phase === 'failed' && presentation.phase !== 'result') showOnlineOverlay('Online match unavailable', onlineFailureText(detail) + (match.start?.wager && !match.outcome ? ' The hub settles a wagered match it started without you: one that is left counts as a forfeit.' : ''), 'Back to fighter select', 'ONLINE', returnToSelection);
+            // After the KO, still waiting for the verdict: "Waiting for the hub" would never change.
+            else if (phase === 'failed' && match.start && !match.outcome) showOnlineOverlay('Connection lost', `The hub connection dropped before the result arrived. The hub settles this match from its own simulation${match.start.wager ? ' and pays or refunds the stakes there' : ''}.`, 'Back to fighter select', match.start.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', returnToSelection);
         },
         onStart: start => { if (match === online) void beginOnline(match, start.fighters as [FighterId, FighterId], start.stage, !!start.wager); },
         onEvent: event => {
@@ -1083,8 +1098,9 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
         },
         onOutcome: outcome => {
             if (match !== online) return;
-            // The opponent forfeited (left or stopped sending) before any KO: end the round now.
-            if (presentation.phase !== 'result' && outcome.status === 'settled' && outcome.reason === 'forfeit') { showOnlineResult(); return; }
+            // A forfeit, or a refund for a match nobody finished (timeout, both_left), comes without a KO: end the round
+            // now. A verified KO or draw waits for this side's own outro, which the same inputs are about to reach.
+            if (presentation.phase !== 'result' && outcome.status !== 'cancelled' && outcome.reason !== 'verified' && outcome.reason !== 'draw') { showOnlineResult(); return; }
             if (presentation.phase === 'result') showOnlineResult();
         },
     }, onlineInputDelay());
@@ -1101,6 +1117,10 @@ function onlineFailureText(reason?: string) {
         daily_wager_cap: 'Daily wager winnings limit reached. Unwagered online play is still open.',
         sim_mismatch: 'The other player is on a different game version. Reload to update.',
         join_timeout: 'The other player didn’t join in time.',
+        wager_guest: 'Wagers need a signed-in hub account on both sides. Unwagered online play is open to guests.',
+        stakes_disabled: 'Wagered matches are switched off on the hub right now. Unwagered online play is still open.',
+        hold_failed: 'The hub could not hold the stakes, so the match did not start. No Tickets were taken.',
+        server_shutdown: 'The hub restarted before the match finished. Any stakes held for it are refunded.',
     };
     return known[reason ?? ''] ?? reason ?? 'Could not reach the hub.';
 }
@@ -1166,7 +1186,9 @@ function onlineOutcomeText(outcome: DuelOutcome, seat: number) {
     if (outcome.status === 'cancelled') return onlineFailureText(outcome.reason);
     const won = outcome.winnerSeat === seat;
     if (outcome.status === 'refunded') return outcome.wager ? `Stakes refunded (${outcome.reason.replace(/_/g, ' ')}).` : 'No winner recorded.';
-    const tickets = outcome.wager ? (won ? ' +10 Tickets (20-Ticket pot).' : ' −10 Tickets.') : '';
+    // The stake the hub settled, not a constant here (the hub's STAKE is 10 today).
+    const stake = typeof outcome.stake === 'number' && Number.isFinite(outcome.stake) && outcome.stake > 0 ? outcome.stake : null;
+    const tickets = !outcome.wager ? '' : stake === null ? ' The hub settled the wager.' : won ? ` +${stake} Tickets (${stake * 2}-Ticket pot).` : ` −${stake} Tickets.`;
     return (outcome.reason === 'forfeit' ? (won ? 'Your opponent forfeited.' : 'You forfeited.') : 'The hub verified the result.') + tickets;
 }
 function showOnlineResult() {
@@ -1293,7 +1315,7 @@ function advanceRoundFrame(input: number, p2Input?: number) {
     if (state.winner !== null) {
         const nextPhase=state.winner===0&&storyAnimation.bossForm?
             (!storyBoss?'boss':storyBoss.form==='giant'?'mecha':null):null;
-        if(!nextPhase&&(storyBoss?.form!=='vmu'||state.winner!==0))story.finishMatch(state.winner);
+        if(!nextPhase&&(storyBoss?.form!=='vmu'||state.winner!==0)&&story.finishMatch(state.winner)&&state.winner===0)reportRound();
         const losers = state.fighters.filter((_, i) => state.winner === 2 || i !== state.winner);
         const fromFloor = losers.every(f => f.reaction?.kind === 'knockdown' && f.reaction.phase === 'down');
         beginRoundOutro(presentation, state.winner as 0 | 1 | 2, fromFloor);
