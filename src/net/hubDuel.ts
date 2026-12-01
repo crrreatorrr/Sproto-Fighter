@@ -52,6 +52,8 @@ export class HubDuel {
   private socket: Socket | null = null;
   private matchId: string | null = null;
   private ticket: string | null = null;
+  /** Set by leave(): a socket still connecting when the player left must not stay open. */
+  private left = false;
   private decoder = new TextDecoder();
   /** The current (or just-finished) match id, for a rematch tag. */
   get currentMatchId(): string | null { return this.matchId; }
@@ -67,6 +69,7 @@ export class HubDuel {
     socket.onmatchmakermatched = matched => { void this.join(matched); };
     socket.ondisconnect = () => this.handlers.onError?.(new Error('disconnected from hub'));
     await socket.connect(this.session, true);
+    if (this.left) { socket.disconnect(false); throw new Error('left before the hub connected'); }
     this.socket = socket;
   }
 
@@ -129,6 +132,7 @@ export class HubDuel {
   sendInputs(start: number, masks: number[]): void { if (masks.length) this.send(OP.INPUTS, { start, masks }); }
 
   async leave(): Promise<void> {
+    this.left = true;
     await this.cancelQueue();
     if (this.socket && this.matchId) await this.socket.leaveMatch(this.matchId).catch(() => undefined);
     this.matchId = null;
