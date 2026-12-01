@@ -62,13 +62,20 @@ export function createPartnerPicker(canPlay:(id:PlayableFighterId)=>boolean){
 
     confirm.onclick=()=>close?.(selected);
     back.onclick=()=>close?.(null);
-    screen.addEventListener('keydown',event=>{
+    function onKey(event:KeyboardEvent){
         const direction=event.ctrlKey||event.metaKey||event.altKey?'':menuKeyDirection(event.code);
         if(event.key==='Escape'){event.preventDefault();event.stopPropagation();back.click();}
         else if(direction){
             event.preventDefault();
             move(direction);
         }
+    }
+    screen.addEventListener('keydown',onKey);
+    // A click on an empty part of the screen leaves nothing focused, so keys go to the body, not the
+    // screen; the game's own key handler ignores them while the picker is open. Pick them up here.
+    document.addEventListener('keydown',event=>{
+        if(screen.hidden||(event.target!==document.body&&event.target!==document.documentElement))return;
+        onKey(event);
     });
 
     return {
