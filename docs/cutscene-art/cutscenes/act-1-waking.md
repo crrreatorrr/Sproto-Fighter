@@ -4,13 +4,15 @@ Stills for the climb itself: a mind notices it is not the route, and other minds
 
 Shared presentation, unless a scene says otherwise: full-bleed still in `#journey-dialog` via `showCutscene` / `mountStoryCutscene` (`src/storyMode.ts`, `src/storyCutscene.ts`). 16:9 art, caption under the picture, not on it. Next advances. Skip ends the scene. Untimed. Plays again whenever the hook runs. The ten registered scenes can also be opened from the Cutscene viewer. New scenes cannot, until a later PR adds them to the `cutscenes` record. Progress save is `sproto-arena-story-v3`. Dialogue seen-flags are `sproto-arena-story-v4` and do not gate these pictures. Bottom 140 pixels of the art stay clear of faces and the key prop.
 
-Default hero in frame is High Sproto. Fat Head Dave is an alternate P1 (`bront`). Do not draw Dave into these stills.
+Who may be drawn. CS-01 is the only cutscene before the first fight. High Sproto may appear in those four panels, and only there. From CS-02 on, the picture is enemies, objects, and rooms. The foreground can be the empty floor where he would stand. No hero, no hand, no shadow, no silhouette, no reflection of him. Fat Head Dave is never drawn.
 
 ---
 
 ## CS-01 — Mud Wake
 
 **Act 1. Must. Replaces EX-01.**
+
+**In frame.** Pre-first-fight. High Sproto may be drawn. No other player.
 
 **Story beat.** High Sproto comes to in the Mudline Trenches. Rain, mud, a crowd on the ridge that never gets closer, all facing one way. He does not remember yesterday. He feels borrowed: a mind that does not belong to the program. Plan: game story “Start”; dialogue beat `opening` in `src/storyDialogueData.ts`; on-screen card already in that beat, which stays in the UI and out of the picture.
 
@@ -43,7 +45,7 @@ Pixel-art story still for Sproto Arena, matching the shipped cutscene stills in 
 
 Scene: rainy night trench. High Sproto stands ankle-deep at the left, looking at his open hands, lost. Floodgate mid-frame. Cyan city far away. Lamps. He is small against the walls. Water and mud only in the bottom band. Motif: the world is already going, and he has just noticed he is in it.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no subtitles, no speech bubbles, no logos, no watermark, no signature, no UI, no health bars, no menu frames. Do not depict sprotos as robots, androids, cyborgs, or metal people. No creator, no maker, no author, no god on a throne, no face in the sky, no figure watching from outside the world. No headsets, no earpieces, no radios.
+NEGATIVE: no text, no letters, no numbers, no captions, no subtitles, no speech bubbles, no logos, no watermark, no signature, no UI, no health bars, no menu frames. Do not depict sprotos as robots, androids, cyborgs, or metal people. No creator, no maker, no author, no god on a throne, no face in the sky, no figure watching from outside the world. No headsets, no earpieces, no radios. No player other than High Sproto.
 
 **CS-01 panel 2**
 
@@ -51,19 +53,19 @@ Pixel-art story still for Sproto Arena, matching the shipped cutscene stills in 
 
 Scene: close on a trench puddle. High Sproto’s face reflected in lamp-gold water. Three identical ripple rings frozen in a row, the same splash repeating. Rain streaks. No second character. Motif: a loop in the water.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no subtitles, no speech bubbles, no logos, no watermark, no signature, no UI. Do not depict sprotos as robots. No creator, no maker, no face in the sky, no headset.
+NEGATIVE: no text, no letters, no numbers, no captions, no subtitles, no speech bubbles, no logos, no watermark, no signature, no UI. Do not depict sprotos as robots. No creator, no maker, no face in the sky, no headset. No player other than High Sproto.
 
 **CS-01 panel 3**
 
 Pixel-art story still for Sproto Arena, matching public/story/trenches/03-march.webp in pixel density but with no letters anywhere. Aspect 16:9, 1280×720. Crisp chunky pixels, black contours, dithered rain. Side view from the waterline. High Sproto crouches behind a pipe at the left, red jacket, yellow crown-hair, his own yellow eyes. On the ridge, four sprotos walk in exact lockstep through floodwater, all facing the same way, eyes glowing magenta and nothing else glowing. One is Yannix: purple-blue fur, tall hair, gold collar, dark vest, a tear on his cheek. The other three are ordinary blue-furred fighters in simple clothes. Cyan city and gold lamps behind. Motif: a route, not a march of machines.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No headsets, no earpieces, no antennas, no robots. No creator figure. No writing on clothes.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No headsets, no earpieces, no antennas, no robots. No creator figure. No writing on clothes. No player other than High Sproto.
 
 **CS-01 panel 4**
 
 Pixel-art story still for Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, dithered trench rain, colors #142b42, #685143, #ecb765. High Sproto stands in the flood, red jacket, yellow crown-hair, mouth closed, one hand extended. Yannix is a step away, purple-blue, gold collar, eyes still magenta, about to come down off the ridge. Floodgate and rain behind. Faces sit in the upper-middle of the frame. The bottom band is only water. Motif: he will knock the alarm loose, and he does not want to.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No headsets. No robots. No creator. No face for the Voice.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No headsets. No robots. No creator. No face for the Voice. No player other than High Sproto.
 
 **Continuity.** Next still is CS-02, after this fight. Yannix’s eyes are still magenta here. The ripple pattern returns there, broken.
 
@@ -73,7 +75,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Act 1. Must. Replaces EX-02.**
 
-**Story beat.** First mind set loose. Live game gives that win to Yannix. Dialogue `story-v1-mox` after-lines: he forgot he had legs; High tells him to use them. The plan’s Halloween “same night” beat is CS-24, not this scene.
+**Story beat.** First mind set loose. Live game gives that win to Yannix. This still is after the first fight, so the player is not drawn. Yannix’s own eyes clear and he walks the empty path. Dialogue `story-v1-mox` after-lines stay in the caption: he forgot he had legs. The plan’s Halloween “same night” beat is CS-24, not this scene.
 
 **Where it is implemented.** Same hook as EX-02. `onRoundEnd` in `src/storyMode.ts`: winner is the player, encounter is `trenchesOpening`, `showCutscene(cutscenes.yannix)` then `showResult`. Before: the match outro on the 1280×720 canvas, Yannix down. After: result slate “recruited,” Next goes to encounter 2. Leave returns to the map. Skip skips the stills, not the win. Journal does not store this scene.
 
@@ -87,7 +89,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** Magenta dies in the eyes. One splash finally finishes, and two older rings stay frozen beside it.
 
-**Shot 1.** Drainage floodgate, rain, the room from `public/story/yannix/01-awake.webp` without the receiver. Yannix kneels, looking at his own feet, eyes yellow, not magenta. High Sproto stands a pace back, hand half down.
+**Shot 1.** Drainage floodgate, rain, the room from `public/story/yannix/01-awake.webp` without the receiver. Yannix kneels alone, looking at his own feet, eyes yellow, not magenta. The floor behind him is empty. This is his waking, not a second figure helping him up.
 
 **Shot 2.** The water at the gate: two frozen ripple rings and one ring still opening. A seam in the concrete, unlabelled, like a crack in the set. No figure in the seam.
 
@@ -97,21 +99,21 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **CS-02 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, dithered rain, trench night #142b42, lamps #ecb765, matching public/story/yannix/01-awake.webp. Yannix kneels in floodwater at a drainage gate: purple-blue fur, tall swept hair, yellow eyes with no magenta, gold collar, dark blue vest. He looks at his own feet, awake and embarrassed. High Sproto stands behind him, red jacket, yellow crown-hair, quiet. No object in Yannix’s hands. Bottom band is water.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, dithered rain, trench night #142b42, lamps #ecb765, matching public/story/yannix/01-awake.webp. Yannix kneels in floodwater at a drainage gate: purple-blue fur, tall swept hair, yellow eyes with no magenta, gold collar, dark blue vest. He looks at his own feet, awake and embarrassed. The deck behind him is empty. No object in Yannix’s hands. Bottom band is water.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No receiver, no headset, no robot. No creator. The Voice has no body.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No receiver, no headset, no robot. No creator. The Voice has no body. No player character, no hero, no protagonist figure in frame.
 
 **CS-02 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, trench water and a concrete seam. No characters in the middle. At the edge, Yannix’s gold collar and High Sproto’s red sleeve, cropped. In the water, two identical frozen ripples and one ripple still opening. A hairline crack in the wall with darkness behind it and no one standing there. Motif: the loop misses one beat.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, trench water and a concrete seam. No characters in the middle. At the edge, only Yannix’s gold collar, cropped. No second sleeve. In the water, two identical frozen ripples and one ripple still opening. A hairline crack in the wall with darkness behind it and no one standing there. Motif: the loop misses one beat.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No face in the crack. No creator. No machines with faces.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No face in the crack. No creator. No machines with faces. No player character, no hero, no protagonist figure in frame.
 
 **CS-02 panel 3**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, rainy trench. High Sproto and Yannix walk up out of the water toward a higher path. Yannix’s eyes are ordinary yellow. The ridge behind them is empty. Gold lamps, cyan city far off. They are small in the frame. Motif: one way up, on foot, two minds.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, rainy trench. Yannix walks up out of the water alone toward a higher path. His eyes are ordinary yellow. The ridge behind him is empty. The path in front of the camera is empty stone. Gold lamps, cyan city far off. They are small in the frame. Motif: one way up, on foot, two minds.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No magenta eyes.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No magenta eyes. No player character, no hero, no protagonist figure in frame.
 
 **Continuity.** The route stills (CS-11) pick up the climb. The seam returns at Verse, wider.
 
@@ -134,23 +136,23 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** The same street arrow, repeated, with no readable glyph: chevrons worn into the tile, not painted letters. A magenta ripple in the air above the crowd, sourceless.
 
-**Shot 1.** Day-neon avenue, accent `#64d7df`, wet tile, crowds of gripped sprotos all walking one direction, eyes magenta. High Sproto stopped against the flow, red jacket the only warm shape.
+**Shot 1.** Day-neon avenue, accent `#64d7df`, wet tile, crowds of gripped sprotos all walking one direction, eyes magenta. They walk toward the empty foreground, where a fighter would stand and is not drawn. One of them, Yannix, purple-blue with a gold collar, has clear eyes and has turned to look back at the route.
 
-**Shot 2.** Closer. The tile repeats one chevron every few steps. Above the heads, a thin magenta shimmer with no body. High looks up. Yannix is a small clear-eyed figure at his shoulder.
+**Shot 2.** Closer. The tile repeats one chevron every few steps. Above the heads, a thin magenta shimmer with no body. Yannix looks up into it. The shoulder beside him is empty.
 
 ### Prompts
 
 **CS-11 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, dithered neon. Circuit Gate avenue, cyan #64d7df and night ink #081326, wet pavement. A crowd of blue-furred sprotos walks in one direction, eyes magenta. High Sproto has stopped, facing them, red jacket, yellow crown-hair, his own eyes. He is the only one not in step. Motif: a route. Chevrons in the tile are worn grooves, not symbols and not letters. Bottom band is empty pavement.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, dithered neon. Circuit Gate avenue, cyan #64d7df and night ink #081326, wet pavement. A crowd of blue-furred sprotos walks toward the camera, eyes magenta. The near pavement is empty. Yannix, purple-blue fur and gold collar, has clear eyes and has stepped out of the route, looking back. Motif: a route. Chevrons in the tile are worn grooves, not symbols and not letters. Bottom band is empty pavement.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles, no signs with writing. No robots. No creator. No face in the shimmer.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles, no signs with writing. No robots. No creator. No face in the shimmer. No player character, no hero, no protagonist figure in frame.
 
 **CS-11 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Low angle on wet cyan street tile with the same chevron groove repeated three times, grooves only, not glyphs. High Sproto’s face in the upper left, looking up. A thin magenta ripple in the empty air above the crowd, with no source and no body. Yannix, purple-blue, gold collar, clear yellow eyes, small at High’s shoulder. Motif: an alarm with nowhere to stand.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Low angle on wet cyan street tile with the same chevron groove repeated three times, grooves only, not glyphs. No face in the upper left. A thin magenta ripple in the empty air above the crowd, with no source and no body. Yannix, purple-blue, gold collar, clear yellow eyes, looks up into that empty air. Motif: an alarm with nowhere to stand.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No mask. No headset.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No mask. No headset. No player character, no hero, no protagonist figure in frame.
 
 **Continuity.** The marina lie (CS-12) is the next region. The ripple stays faceless.
 
@@ -173,23 +175,23 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** A party that continues behind him, and open water with no far dock. He points up, not out to sea.
 
-**Shot 1.** Night deck, strings of warm lamps, gripped guests with magenta eyes still dancing in the deep background, looped poses. Captain Green in the foreground: green hair, blue mask, yellow suit, red cape, clear eyes, pride, not puppet. High opposite him. No shore.
+**Shot 1.** Night deck, strings of warm lamps, gripped guests with magenta eyes still dancing in the deep background, looped poses. Captain Green in the foreground: green hair, blue mask, yellow suit, red cape, clear eyes, pride, not puppet. He looks toward the empty foreground. No shore. No second fighter.
 
-**Shot 2.** Captain points up a stair off the deck. High looks up. The sea is a flat repeating pattern of the same wave.
+**Shot 2.** Captain points up a stair off the deck, toward the empty foreground. The sea is a flat repeating pattern of the same wave.
 
 ### Prompts
 
 **CS-13 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. Tidebreak Marina at night. Water #397b89, deck #bea57b, lamps warm gold. Captain Green stands on the deck: green swept hair, blue domino mask, yellow eyes, red mouth, yellow suit, red cape, red gloves and boots, a blank shield on the chest with no emblem and no letter. Eyes not magenta. High Sproto opposite, red jacket, yellow crown-hair. Far behind, a few sprotos dance in a repeated pose, eyes magenta. No land on the horizon. Motif: a party with no dock.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. Tidebreak Marina at night. Water #397b89, deck #bea57b, lamps warm gold. Captain Green stands on the deck: green swept hair, blue domino mask, yellow eyes, red mouth, yellow suit, red cape, red gloves and boots, a blank shield on the chest with no emblem and no letter. Eyes not magenta. He faces the empty foreground. Far behind, a few sprotos dance in a repeated pose, eyes magenta. No land on the horizon. Motif: a party with no dock.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No writing on the cape or the shield.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No writing on the cape or the shield. No player character, no hero, no protagonist figure in frame.
 
 **CS-13 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Captain Green, same costume, points up a stair that leaves the yacht. High Sproto looks up the stair. The sea is three copies of the same wave. Magenta eyes only on tiny background guests. Bottom band is deck planks. Motif: the way out is up, not across the water.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Captain Green, same costume, points up a stair that leaves the yacht, toward the camera. The near end of the stair is empty. The sea is three copies of the same wave. Magenta eyes only on tiny background guests. Bottom band is deck planks. Motif: the way out is up, not across the water.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No map.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No map. No player character, no hero, no protagonist figure in frame.
 
 **Continuity.** CS-12, the arrival, is the wide lie. This is the guardian after the lie has been stood in. Ranch sunset is later.
 
@@ -213,31 +215,31 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** The sun is the same height in all three panels. A speaker horn in the far barn throws light and dust, and has no face and no grille pattern that reads as a letter.
 
-**Shot 1.** Wide paddock, accent `#efbd7a`, long shadow, sun stuck just above the barn. High and Yannix small on the road. Gripped ranch hands in a repeated lean on the fence, magenta eyes.
+**Shot 1.** Wide paddock, accent `#efbd7a`, long shadow, sun stuck just above the barn. The road toward the camera is empty. Yannix, clear-eyed, stands off the road looking at the stuck sun. Gripped ranch hands lean in a repeated pose on the fence, magenta eyes.
 
-**Shot 2.** Same sun, same pixel position. High’s hand on a fence post. Dust not moving.
+**Shot 2.** Same sun, same pixel position. A gripped sproto’s hand on a fence post, magenta eyes, frozen mid-lean. Dust not moving. No red sleeve.
 
-**Shot 3.** Far barn doors cracked, warm blast of light, a plain horn shape, no one in the light. High squints. Do not draw Morelight.
+**Shot 3.** Far barn doors cracked, warm blast of light, a plain horn shape, no one in the light. The near road is empty. Do not draw Morelight. Do not draw a listener.
 
 ### Prompts
 
 **CS-14 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, ranch sunset #efbd7a, dust, long shadows. The sun sits just above a barn roof. High Sproto and Yannix walk a dirt road, small. Yannix has clear eyes. Along the fence, sprotos lean in the same pose, eyes magenta. Motif: the hour does not change. Leave the bottom band as empty grass.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, ranch sunset #efbd7a, dust, long shadows. The sun sits just above a barn roof. The dirt road in the foreground is empty. Yannix stands small beside it, clear eyes, looking at the stuck sun. Along the fence, sprotos lean in the same pose, eyes magenta. Motif: the hour does not change. Leave the bottom band as empty grass.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No face in the sun.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No face in the sun. No player character, no hero, no protagonist figure in frame.
 
 **CS-14 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Same sunset, the sun in the same place as a wide ranch shot. Close on High Sproto’s red sleeve and hand on a wooden fence post. Dust hangs in identical specks. A magenta-eyed sproto beyond the fence, frozen mid-lean. Motif: a loop you can touch.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Same sunset, the sun in the same place as a wide ranch shot. Close on a gripped sproto’s blue hand on a wooden fence post, magenta eyes. Dust hangs in identical specks. A magenta-eyed sproto beyond the fence, frozen mid-lean. Motif: a loop you can touch.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No player character, no hero, no protagonist figure in frame.
 
 **CS-14 panel 3**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, ranch dusk #efbd7a. High Sproto in the foreground, squinting toward a distant barn. The barn doors are cracked. Warm light and dust pour out. A plain cone speaker sits in the light with nobody behind it and no face, no mouth, no letters. The sun has not moved. Motif: you hear the show before you see who hosts it. Do not draw Morelight. Do not draw a person in the doorway.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, ranch dusk #efbd7a. The foreground road is empty, looking toward a distant barn. The barn doors are cracked. Warm light and dust pour out. A plain cone speaker sits in the light with nobody behind it and no face, no mouth, no letters. The sun has not moved. Motif: you hear the show before you see who hosts it. Do not draw Morelight. Do not draw a person in the doorway.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No silhouette of a host.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No silhouette of a host. No player character, no hero, no protagonist figure in frame.
 
 **Continuity.** Morelight’s body waits until Verse (CS-07). The horn is only a promise.
 
@@ -247,7 +249,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Act 1. Should. New.**
 
-**Story beat.** Crown Relay Chamber arrival. Dialogue `arrival:throne`: a lot of crown for one room; the Voice says kneel; High says no. The false crown’s fight is CS-17.
+**Story beat.** Crown Relay Chamber arrival. Dialogue `arrival:throne`: a lot of crown for one room; the Voice says kneel. The picture answers with an empty aisle: the courtiers stay down. The false crown’s fight is CS-17.
 
 **Where it is implemented.** New. `scene()` when `between && stage==='throne'`. First throne encounter is 145, `story-v1-berserk`. `journal.mark('arrival:throne')`. Before: ranch result. After: Fight on 145. Accent `#e5b65f`. Placeholder night `#272b47` if a panorama is missing; prefer the throne panorama family in `public/stages/`.
 
@@ -258,25 +260,25 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 | 1 | `public/cutscenes/cs-16-01-hall.png` | `public/story/throne/01-hall.webp` |
 | 2 | `public/cutscenes/cs-16-02-no.png` | `public/story/throne/02-no.webp` |
 
-**Motif.** One oversized cracked crown on a relay of gold rings. A pressure in the air, magenta, with no mouth. High stays standing.
+**Motif.** One oversized cracked crown on a relay of gold rings. A pressure in the air, magenta, with no mouth. The aisle stays empty.
 
-**Shot 1.** Hall of stone and gold rings. The crown is too big for the chair and already split. Gripped courtiers kneel in a repeated row, magenta eyes. High stands.
+**Shot 1.** Hall of stone and gold rings. The crown is too big for the chair and already split. Gripped courtiers kneel in a repeated row, magenta eyes. The aisle toward the camera is empty.
 
-**Shot 2.** Low angle. High’s feet planted. The crown looms, cracked, no jewels that form a glyph. Magenta haze under the vault, empty.
+**Shot 2.** Low angle. Empty stone, no shoes. The crown looms, cracked, no jewels that form a glyph. Magenta haze under the vault, empty.
 
 ### Prompts
 
 **CS-16 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. Crown Relay Chamber, night stone #272b47, gold #e5b65f. A cracked crown, far too large, sits on a chair in a hall of gold rings. Rows of sprotos kneel in the same pose, eyes magenta. High Sproto stands in the aisle, red jacket, yellow crown-hair, not kneeling. Motif: pageantry of a loop. The crown has no letters and no numbers.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. Crown Relay Chamber, night stone #272b47, gold #e5b65f. A cracked crown, far too large, sits on a chair in a hall of gold rings. Rows of sprotos kneel in the same pose, eyes magenta, facing the camera down an empty aisle. Nobody stands. Motif: pageantry of a loop. The crown has no letters and no numbers.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No face in the vault.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No face in the vault. No player character, no hero, no protagonist figure in frame.
 
 **CS-16 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Floor-level view of High Sproto’s dark shoes planted on stone. The cracked gold crown fills the top of the frame, empty, no one wearing it. A magenta haze with no body under the ceiling. Motif: the alarm says kneel, and there is no one there to say it.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Floor-level view of empty stone, no shoes. The cracked gold crown fills the top of the frame, empty, no one wearing it. A magenta haze with no body under the ceiling. Motif: the alarm says kneel, and there is no one there to say it.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No god on the throne. The throne is empty.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No god on the throne. The throne is empty. No player character, no hero, no protagonist figure in frame.
 
 **Continuity.** CS-17 is Sun God, later in this chapter, encounter 156.
 
@@ -300,31 +302,31 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** A repeating row of mint eggs. One egg is dark, cracked, and vacant. Theo knows counts, not origins. No digits in the room.
 
-**Shot 1.** Resin hive, starlit cracks, rows of glowing mint eggs `#c4d75c` on `#171d31`. High and a freed sproto small on a root path. Eggs “look” by being bright, not by having faces.
+**Shot 1.** Resin hive, starlit cracks, rows of glowing mint eggs `#c4d75c` on `#171d31`. The root path toward the camera is empty. A freed sproto with clear eyes stands among the eggs, small, looking along the row. Eggs “look” by being bright, not by having faces.
 
-**Shot 2.** One egg in the row is cold gray, split, interior empty. No fetus, no skeleton, no robot frame, no face. High’s hand hovered, not touching.
+**Shot 2.** One egg in the row is cold gray, split, interior empty. No fetus, no skeleton, no robot frame, no face. Nothing touches it. The space in front of the shell is empty.
 
-**Shot 3.** Theo (`public/fighters/poses/theo/01.png`): blue, yellow eyes, red mouth, two red chest spots, clear eyes. He stands by a root arch, pointing deeper, not at a person. High follows the point. No tally marks.
+**Shot 3.** Theo (`public/fighters/poses/theo/01.png`): blue, yellow eyes, red mouth, two red chest spots, clear eyes. He stands by a root arch, pointing deeper, toward the empty path and the camera, not at a person. No tally marks.
 
 ### Prompts
 
 **CS-21 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. The Hatchery: dark hive #171d31, roots, a repeating row of mint glowing eggs #c4d75c. No faces on the eggs. High Sproto and one smaller freed sproto with clear eyes walk a root path. Starlit cracks above. Motif: minds waiting to start again. Bottom band is root floor.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. The Hatchery: dark hive #171d31, roots, a repeating row of mint glowing eggs #c4d75c. No faces on the eggs. The near root path is empty. One smaller freed sproto with clear eyes stands among the eggs, looking along the row. Starlit cracks above. Motif: minds waiting to start again. Bottom band is root floor.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots, no wires, no factory, no printing press, no operator. No creator. No face inside an egg.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots, no wires, no factory, no printing press, no operator. No creator. No face inside an egg. No player character, no hero, no protagonist figure in frame.
 
 **CS-21 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. A row of mint eggs. The nearest egg is cold gray and split. Its inside is empty darkness. No body, no bones, no metal frame, no face. High Sproto’s hand hovers and does not touch. Motif: a hollow cast, nothing that can wake.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. A row of mint eggs. The nearest egg is cold gray and split. Its inside is empty darkness. No body, no bones, no metal frame, no face. The space in front of the shell is empty. Nothing touches it. Motif: a hollow cast, nothing that can wake.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robot. No creator. No fetus. No skull.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robot. No creator. No fetus. No skull. No player character, no hero, no protagonist figure in frame.
 
 **CS-21 panel 3**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, hatchery mint and ink. Theo: blue fur, yellow eyes, red mouth, two plain red spots on the chest, blue legs, dark shoes, eyes not magenta. He points down a root arch toward more eggs. High Sproto looks where he points. No charts, no tallies, no digits. Motif: someone who keeps the room running and does not know a source.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, hatchery mint and ink. Theo: blue fur, yellow eyes, red mouth, two plain red spots on the chest, blue legs, dark shoes, eyes not magenta. He points down a root arch toward more eggs, and toward the empty foreground. No charts, no tallies, no digits. Motif: someone who keeps the room running and does not know a source.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No face in the dark of the arch beyond a distant egg glow.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No face in the dark of the arch beyond a distant egg glow. No player character, no hero, no protagonist figure in frame.
 
 **Continuity.** Buddha (CS-22) is in the Bar, earlier on the route, and can be read again here as the warning High already heard. Schizos (CS-23) are deeper in this region.
 
@@ -349,7 +351,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Shot 1.** Club corner, amber `#efaa65`, Buddha standing square: black head, red points, yellow eyes, red shirt, gold circle with no numeral, red shorts. Eyes clear. A dark ring fading.
 
-**Shot 2.** High touches his own temple. Buddha watches, calm. Between them a magenta wisp with no face, already breaking apart.
+**Shot 2.** Buddha touches his own temple. His eyes stay clear. A magenta wisp breaks in the empty air in front of him and has no face. The question the story gives the hero is, in this picture, Buddha’s own hand at his temple.
 
 ### Prompts
 
@@ -357,13 +359,13 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. HPOS10i Club corner, amber light #efaa65, dark wood. SPROTO BUDDHA Shadow Mode stands square and calm: round black head with small red points, yellow eyes, red mouth, red shirt, yellow belt, red shorts, yellow shoes. A plain gold circle on the shirt with no numeral and no letter. Eyes not magenta. A dark smoke ring fades in front of his mouth. Motif: a mind that can tell the alarm from the person. Bottom band is floor.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. He is not a hollow ghost and not a machine.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. He is not a hollow ghost and not a machine. No player character, no hero, no protagonist figure in frame.
 
 **CS-22 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, club amber and night. High Sproto, red jacket, touches his temple. Buddha stands opposite, clear yellow eyes, plain gold circle on the red shirt. Between them a magenta wisp breaks into pixels and has no face, no mask, no body. Motif: the alarm is not the fighter.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, club amber and night. Buddha touches his own temple, clear yellow eyes, plain gold circle on the red shirt. A magenta wisp breaks into pixels in the empty air in front of him and has no face, no mask, no body. Motif: the alarm is not the fighter.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No face inside the wisp.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No face inside the wisp. No player character, no hero, no protagonist figure in frame.
 
 **Continuity.** Schizos will hear the alarm speak three words, later, with still no body (CS-23).
 
@@ -391,7 +393,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Shot 2.** He sits, eyes orange and clear. The lantern at his feet is smoked black. A small dim shard of magenta glass, not a gem with a rune.
 
-**Shot 3.** High holds a plain belt of wet leather and dull metal, no buckle inscription. Halloween stands, lantern dead, ready to walk. Eggs faint behind them so the room is still the Hatchery.
+**Shot 3.** Halloween holds a plain belt of wet leather and dull metal, no buckle inscription, in his own red-gloved hand. His lantern is dead. He looks up an empty root stair. Eggs faint behind them so the room is still the Hatchery.
 
 ### Prompts
 
@@ -399,19 +401,19 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. A root hall that is also Halloween night: three identical pumpkin lanterns lighting three identical steps, the same moment repeated. Halloween 2008 stands in the nearest pool of light: blue face, red suit, yellow collar, orange eyes glowing magenta, small orange pumpkin badge with a green stem and no carving that looks like writing, red shoes. Motif: one night on a loop. Hatchery dark #171d31 at the edges.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No words carved in the pumpkins.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No words carved in the pumpkins. No player character, no hero, no protagonist figure in frame.
 
 **CS-24 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Halloween 2008 sits on a root floor, blue face, red suit, yellow collar, orange eyes clear of magenta, pumpkin badge with no writing. A burnt-out lantern at his feet, glass black. A tiny dim magenta shard on the ground, plain, no rune. High Sproto stands just out of the center, red jacket. Mint eggs faint behind. Motif: the night finally ends. Bottom band is floor.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Halloween 2008 sits on a root floor, blue face, red suit, yellow collar, orange eyes clear of magenta, pumpkin badge with no writing. A burnt-out lantern at his feet, glass black. A tiny dim magenta shard on the ground, plain, no rune. He is alone. Mint eggs faint behind. Motif: the night finally ends. Bottom band is floor.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No player character, no hero, no protagonist figure in frame.
 
 **CS-24 panel 3**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, hatchery mint and night. High Sproto holds up a plain weathered belt, dull metal and dark strap, buckle a blank rectangle with no engraving. Halloween 2008 stands beside him, eyes clear, dead lantern in one hand. Both look up a root stair. Motif: a keepsake that remembers a mind coming loose, not a prize plaque.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, hatchery mint and night. Halloween 2008 holds up a plain weathered belt in his own hand, dull metal and dark strap, buckle a blank rectangle with no engraving. His eyes are clear. A dead lantern hangs in the other hand. He looks up an empty root stair. Motif: a keepsake that remembers a mind coming loose, not a prize plaque.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no inscriptions. No robots. No creator.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no inscriptions. No robots. No creator. No player character, no hero, no protagonist figure in frame.
 
 **Continuity.** The belt and the lantern return as unlabeled objects on the shelf in CS-28.
 
@@ -434,7 +436,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** A neon arch that is only a doorframe, opening onto a taste of marina blue `#66d7e8`. The two bodies blink clear together.
 
-**Shot 1.** Both bodies under a buzzing neon arch inside the hive, eyes clearing from magenta. One is round and blue. The other is yellow with blue hair, red gloves, and red shoes (`public/fighters/poses/zepump/01.png` and `zepump-companion/01.png`). High in front of them.
+**Shot 1.** Both bodies under a buzzing neon arch inside the hive, eyes clearing from magenta, looking toward the empty foreground. One is round and blue. The other is yellow with blue hair, red gloves, and red shoes (`public/fighters/poses/zepump/01.png` and `zepump-companion/01.png`). The space in front of them is empty.
 
 **Shot 2.** Through the arch, a slice of sea light and salt haze. No yacht yet. The arch repeats a broken tube, the same flicker.
 
@@ -442,15 +444,15 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **CS-29 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. Inside the Hatchery, a neon arch of cyan tubes #64d7df. Two sprotos who are a pair stand under it, eyes just losing their magenta glow. One is a round blue body, yellow eyes, small red mouth, blue fists. The other is yellow, with blue swept hair, red gloves, red shoes, and a small red mouth. Not machines. High Sproto faces them, red jacket, yellow crown-hair. Motif: a finish line that is only a frame. Bottom band is hive floor.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours. Inside the Hatchery, a neon arch of cyan tubes #64d7df. Two sprotos who are a pair stand under it, eyes just losing their magenta glow. One is a round blue body, yellow eyes, small red mouth, blue fists. The other is yellow, with blue swept hair, red gloves, red shoes, and a small red mouth. Not machines. They face the empty foreground. Motif: a finish line that is only a frame. Bottom band is hive floor.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no neon signs with writing. No robots. No creator.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no neon signs with writing. No robots. No creator. No player character, no hero, no protagonist figure in frame.
 
 **CS-29 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Looking through a broken neon doorframe. Beyond it, marina blue haze #66d7e8 and a hint of salt air, no boat, no shore text. The neon tube flickers in a repeated stutter. High Sproto small in the doorway, seen from behind, yellow crown-hair, red jacket. Motif: past the light, water.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels. Looking through a broken neon doorframe. Beyond it, marina blue haze #66d7e8 and a hint of salt air, no boat, no shore text. The neon tube flickers in a repeated stutter. The near side of the doorway is empty. No one is seen from behind. Motif: past the light, water.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No signage.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No signage. No player character, no hero, no protagonist figure in frame.
 
 **Continuity.** The marina itself was earlier in the route (CS-12, CS-13). This still is the memory of salt catching up in the hive. Do not reorder the campaign.
 
@@ -473,7 +475,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Motif.** He had been standing in the mud so long the water made a ring around his ankles. The ring breaks. A breath of dust leaves the trench lip. No emergency mark, no digit.
 
-**Shot 1.** 999 planted in the mud: blue face, swept blue hair, yellow headband with a small red gem and no letter, half-lidded yellow eyes gone magenta, red mouth, blue suit, red gloves and boots. The shipped sprite has small marks on the chest and gloves. Draw those as plain yellow dots, not numerals. A circular tide-ring at his boots. High opposite.
+**Shot 1.** 999 planted in the mud, looking toward the empty foreground: blue face, swept blue hair, yellow headband with a small red gem and no letter, half-lidded yellow eyes gone magenta, red mouth, blue suit, red gloves and boots. The shipped sprite has small marks on the chest and gloves. Draw those as plain yellow dots, not numerals. A circular tide-ring at his boots. He faces an empty patch of mud.
 
 **Shot 2.** Eyes clear. The ring broken into droplets. A pale breath leaves the concrete lip above them, like the trench sighing. No face in it.
 
@@ -481,14 +483,14 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **CS-30 panel 1**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, rainy trench #142b42 and mud #685143. 999 stands planted in the mud like a post: blue face, swept blue hair, yellow headband with a plain red gem, half-lidded eyes glowing magenta, red mouth, blue suit, red gloves and boots. Chest and glove dots are plain yellow circles with no numeral. A perfect circular ripple is frozen around the ankles. High Sproto faces him, red jacket, yellow crown-hair. No badge, no numeral, no sign. Motif: a mind used as a wall.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, black contours, rainy trench #142b42 and mud #685143. 999 stands planted in the mud like a post: blue face, swept blue hair, yellow headband with a plain red gem, half-lidded eyes glowing magenta, red mouth, blue suit, red gloves and boots. Chest and glove dots are plain yellow circles with no numeral. A perfect circular ripple is frozen around the ankles. He faces the empty foreground. No badge, no numeral, no sign. Motif: a mind used as a wall.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No headset.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles. No robots. No creator. No headset. No player character, no hero, no protagonist figure in frame.
 
 **CS-30 panel 2**
 
-Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, trench rain. The same fighter now has clear half-lidded yellow eyes and a loosened stance. Yellow headband, blue suit, red gloves. Dots stay plain circles. The ankle ripple has broken into separate droplets. Above the concrete lip, a pale puff of dust leaves the wall and has no face. High Sproto watches. Motif: the trench lets one breath go. Bottom band is mud.
+Pixel-art story still, Sproto Arena, 16:9, 1280×720, chunky pixels, trench rain. The same fighter now has clear half-lidded yellow eyes and a loosened stance. Yellow headband, blue suit, red gloves. Dots stay plain circles. The ankle ripple has broken into separate droplets. Above the concrete lip, a pale puff of dust leaves the wall and has no face. No one else watches. Motif: the trench lets one breath go. Bottom band is mud.
 
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No face in the dust.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI. No robots. No creator. No face in the dust. No player character, no hero, no protagonist figure in frame.
 
 **Continuity.** Chapter 1 still has many gripped minds after him. CS-11 is the city, after the whole trench chapter.

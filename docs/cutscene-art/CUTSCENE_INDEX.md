@@ -4,9 +4,11 @@
 
 Priority: **must** is the spine. **should** is the set a full pass wants. Nothing here is only nice-to-have; the shelf (CS-28) is the softest, and it is still a should because the objects otherwise drift.
 
+**Pre-first-fight:** CS-01 only. It plays before Yannix, encounter 1. High Sproto may be in those panels. Every other row is enemy-only: no player, no hand, no shadow, no silhouette.
+
 | ID | Title | Act | Where | Trigger | Priority | Hook |
 | --- | --- | --- | --- | --- | --- | --- |
-| CS-01 | Mud Wake | 1 Waking | Mudline Trenches | Encounter 1, before Yannix | must | REPLACE EX-01 |
+| CS-01 | Mud Wake | 1 Waking | Mudline Trenches | Before the first fight | must | REPLACE EX-01. High Sproto allowed |
 | CS-02 | First Quiet | 1 Waking | Drainage floodgate | Win on encounter 1 | must | REPLACE EX-02 |
 | CS-11 | The Route | 1 Waking | Circuit Gate | Enter chapter, encounter 37 | must | NEW |
 | CS-13 | Not in the Water | 1 Waking | Tidebreak Marina | Win on encounter 83, Captain Green | should | NEW |

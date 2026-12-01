@@ -2,6 +2,8 @@
 
 Nothing in this table is wired. Paths are where a later change would point. Dialogue ids are the beats already in `src/storyDialogueData.ts`, read by `src/storyDialogue.ts`.
 
+The hooks do not change. What the picture contains does. **CS-01** is the only pre-first-fight still and may show High Sproto. Every other row is enemies, objects, and rooms. No player figure. Presentation (dialog, caption under the art, Next, Skip) is unchanged.
+
 Save keys, for the person wiring this later:
 
 - Route progress: `sproto-arena-story-v3` (`STORY_SAVE_KEY` in `src/storyProgress.ts`).

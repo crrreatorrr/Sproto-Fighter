@@ -18,7 +18,7 @@ On-screen name is Sproto Arena. The repo is Sproto-Fighter.
 
 ## How to generate
 
-1. Read [STYLE_GUIDE.md](STYLE_GUIDE.md). Generate the character sheets first, one chat per character. Keep that picture.
+1. Read [STYLE_GUIDE.md](STYLE_GUIDE.md). Generate the enemy sheets first, one chat per character. Generate the High Sproto sheet only for CS-01, and do not attach it to any later chat.
 2. New chat per batch of one region. Attach the sheets for whoever is in frame. Paste the style anchor, then **one** scene prompt. Do not paste two scenes into the same message.
 3. Ask for a single 16:9 picture, 1280×720. The game canvas is that size (`index.html`, `#game`).
 4. If a shirt, a screen, a sketch, or a buckle comes back with writing, reject it and send the same prompt again with the negative block repeated. Do not paint the letters out by hand in a way that leaves a scar of text.
@@ -33,6 +33,8 @@ The caption is not part of the picture. Today it types **under** the art in `.st
 - The Voice is unnamed and faceless. Magenta eyes mean a mind is still held. The alarm itself has no body.
 - VMU’s casing, Juicy’s empty spectacle shell, Morelight’s empty mecha, and Nick’s dragon may appear only where a brief names them. The mind beside the shell is a sproto.
 - No text, letters, numbers, captions, bubbles, logos, watermarks, or UI in the picture. Buddha’s shipped shirt mark is drawn as a plain gold circle. VMU’s screen stays blank. Sun God’s circles stay circles. Sprotel’s buckle is a blank square.
+- **No player character, no hero, no protagonist figure in frame.** That is the negative line on every prompt except the opening. No hand, shadow, silhouette, over-the-shoulder view, or reflection of him, and no likeness of him on a page or in a mirror.
+- **Exception, pre-first-fight only: CS-01 Mud Wake.** It plays before Yannix, encounter 1. High Sproto may be in those four panels. Those prompts say “no player other than High Sproto.” Fat Head Dave is never drawn. Every cutscene from the first fight onward is enemy-only.
 
 ## Story decisions
 
@@ -53,14 +55,16 @@ The whole climb is the saga’s waking. Acts 2–4 in the index are the hints th
 
 Motifs are drawn in the game’s own pixels. A seam is a shifted course of bricks. A loop is a repeated splash, sun, or street. The Voice is magenta in the eyes or a ripple with no source. A knowledge object is a prop with no label. The gate is a real opening with light beyond it. The Hatchery’s hollow is an egg with no one inside.
 
+Player in frame: **CS-01 only.** Every other row is enemies, objects, and rooms. Where the story beat was his action, the still shows the enemy’s eyes clearing, the enemy looking toward an empty foreground, or the object by itself.
+
 | Id | Waking | Loop | Voice | Knowledge | Gate / real world | Hatchery or hollow echo |
 | --- | --- | --- | --- | --- | --- | --- |
 | CS-01 | yes | ripple | magenta eyes | | floodgate, not a door yet | |
 | CS-02 | first mind loose | same splash | eyes go dark | | seam in concrete | |
 | CS-11 | route of minds | same street | ripple, no face | | gate as a doorframe | |
-| CS-13 | guardian lets him climb | party lights that do not end | | | water with no far shore | |
+| CS-13 | guardian points up | party lights that do not end | | | water with no far shore | |
 | CS-14 | | sun stuck | distant noise, no speaker’s face | | | |
-| CS-16 | he does not kneel | | pressure, no face | | crown room | |
+| CS-16 | empty aisle, courtiers stay down | | pressure, no face | | crown room | |
 | CS-21 | eggs waiting | egg row repeats | | | | one cold empty shell, no face |
 | CS-22 | a calm mind names the alarm | | “isn’t theirs,” faceless | | | he is not the hollow |
 | CS-24 | same night ends | lantern loop | quiet | Burnt Lantern, Tidebreaker Belt | | |
@@ -75,13 +79,13 @@ Motifs are drawn in the game’s own pixels. A seam is a shifted course of brick
 | CS-07 | | a bright lie of a sky | | | horizon | |
 | CS-08 | | | | Ranch Mic, dead | he walks off, question open | |
 | CS-23 | two minds, one life | | “find me,” no body | Cracked Mirror | | |
-| CS-18 | | a room he has already seen | Voice cannot quite hold | | copy of a bar, not the real street | |
+| CS-18 | | a copied room | Voice cannot quite hold | | bartender’s back, not the real street | |
 | CS-19 | | last call that already happened | | | stair toward eggs | |
 | CS-20 | ally, already loose | | he will not explain | Bar Matchbook, no writing | Bahamas only as a feeling of a real room, no map | |
 | CS-25 | | | | | he stays so others can leave | |
 | CS-28 | | objects out of their loops | | shelf of unlabeled keepsakes | | |
 | CS-09 | | | | | last wall, blank screen | |
 | CS-10 | | old-code flicker | | Old Build Key | gate splits, no one beyond | |
-| CS-27 | freed minds gather | | ripple only | Portal Compass, unmarked | white from the gate, no figure in it | |
+| CS-27 | freed minds look at the white | | ripple only | Portal Compass, unmarked | empty white, no one steps in | |
 
 Counts: 11 waking, 9 lies, 5 escape pieces, 3 breakthrough. 28 stills. 10 of them replace an existing hook. 18 are new. None of the 10 is also filed as a second, new scene.

@@ -16,6 +16,8 @@ The ten panel scripts name a maker, a creator, or “they built us.” That conf
 
 Current stills are the style target. They are dithered pixel illustrations, black contours, wide stages, sprotos as big-headed furry fighters. `public/story/trenches/03-march.webp` has letters on a shirt. New art does not.
 
+**Who is drawn.** The trenches stills show High Sproto. That scene is EX-01, and it plays before the first fight, so CS-01 keeps him and does not add anyone else on his side. The other nine shipped sets center the rival. The first draft of those replacements had put him in as a listener, a hand, a shadow, or a likeness on a page. The re-art drops all of that. From EX-02 on, the new picture is the enemy, the object, or an empty floor.
+
 ## EX-01 — The Signal Below
 
 | | |
@@ -25,7 +27,7 @@ Current stills are the style target. They are dithered pixel illustrations, blac
 | Art | Five pixel stills. High Sproto in a rainy concrete trench under a cyan city. Panel 3 marches Yannix, a blue clown-faced sproto, a yellow-spiked sproto, and a red-spiked sproto, all with magenta eyes. Panel 4 and 5 use handheld receivers and a magenta relay. |
 | Story job in the script | A radio signal is feeding orders. High Sproto pulls his receiver out and reaches for Yannix. |
 | Fit | The place and the cast are right for a trenches opening (live first fight is Yannix). The receivers and “they built the orders” reading fight the premise. The Voice is an alarm in a mind, not a headset. The plan’s opening is rain, a still ridge, and “Even I feel… borrowed.” (`opening` in `src/storyDialogueData.ts`). |
-| Verdict | **REPLACE.** Brief CS-01. Keep the folder `trenches` and this hook. New panel filenames so the current WebPs stay until Ken swaps `panels[].art`. |
+| Verdict | **REPLACE.** Brief CS-01. Keep the folder `trenches` and this hook. New panel filenames so the current WebPs stay until Ken swaps `panels[].art`. Current art shows High Sproto. Pre-first-fight exception: the new stills keep him, and only him. |
 
 **Proposed text replacement**
 
@@ -45,7 +47,7 @@ Current stills are the style target. They are dithered pixel illustrations, blac
 | Files | `src/yannixCutscene.ts`. Stills `public/story/yannix/01-awake.webp`, `04-rigged-market.webp`, `03-makers.webp`. |
 | Art | Yannix, purple-blue, gold collar, kneeling in rain at a floodgate with a dead receiver. Overhead market shot. A seam in the concrete. |
 | Fit | Right hook for the first mind set loose. Live first win is Yannix, not Halloween 2008. The plan’s “same night / lantern” beat stays on Halloween (CS-24, Hatchery 223). This scene should be Yannix waking, not a hunt for makers. The rigged-market line is not in his shipped dialogue. |
-| Verdict | **REPLACE.** Brief CS-02. |
+| Verdict | **REPLACE.** Brief CS-02. Shipped panels are Yannix. Re-art does not add the player. His waking is his own eyes and his own walk up the empty path. |
 
 **Proposed text replacement**
 
@@ -63,7 +65,7 @@ Current stills are the style target. They are dithered pixel illustrations, blac
 | Files | `src/artchickCutscenes.ts` `beforeArtchick`. Stills `public/story/artchick/01-witness.webp`, `07-over-the-switch.webp`, `02-price.webp`. |
 | Art | Artchick under a ringed planet in a mint nursery of eggs. Overhead, she points at a dark switch in the roots. She raises a guard in mint light. |
 | Fit | Right handoff from Artdude to Artchick. The switch, the “first word was a fault,” and “they built you to obey” are a maker scene. The plan: Artdude does not do origins; Artchick has a sketch she only copied. |
-| Verdict | **REPLACE.** Brief CS-03. Same hook. |
+| Verdict | **REPLACE.** Brief CS-03. Same hook. Shipped panels are Artchick. Re-art keeps Artdude and Artchick only. The sketch is seen from the back, so it is not a portrait of the player. |
 
 **Proposed text replacement**
 
@@ -81,7 +83,7 @@ Current stills are the style target. They are dithered pixel illustrations, blac
 | Files | `afterArtchick` in `src/artchickCutscenes.ts`. Stills `03-aftershock.webp`, `08-eggshell-confession.webp`, `04-makers.webp`. |
 | Art | She kneels in cracked armor (the growth form from `mega-woman-growth`). Close-up of a blue hand and a mint shell. She looks up in damaged armor. |
 | Fit | The growth form is a real fight animation (`storyAnimationPlan` case `sproto943`). Keep that silhouette if she is still transformed, then show her own face. The confession that she signed a report and that Nick and Juicy **made him to obey** overshoots the plan. The plan’s line is a copied sketch and a lead about his lines. |
-| Verdict | **REPLACE.** Brief CS-04. |
+| Verdict | **REPLACE.** Brief CS-04. Shipped panels are Artchick. Re-art does not put the player beside her, and does not draw his face on the page. |
 
 **Proposed text replacement**
 
@@ -99,7 +101,7 @@ Current stills are the style target. They are dithered pixel illustrations, blac
 | Files | `beforeNickJuicy` in `src/nickJuicyCutscenes.ts`. Stills `public/story/nick-juicy/01-projections.webp`, `07-red-glove.webp`, `02-choice.webp`. |
 | Art | Red-sun asteroid causeway (stage `18-verse-red-sun-asteroid-causeway`). Nick short, red crest, red gloves. Juicy taller, blue, orange muzzle. A red glove in the foreground. |
 | Fit | Right door into the art duo. “The real Nick and Juicy made all three of us. We’re projections” is a creator scene. The plan: they drew the gremlins, the little ones, not him. |
-| Verdict | **REPLACE.** Brief CS-05. First new panel is the verse threshold this hook currently skips. That is an extend of the same scene, not a second hook. |
+| Verdict | **REPLACE.** Brief CS-05. First new panel is the verse threshold this hook currently skips. That is an extend of the same scene, not a second hook. Shipped panels are Nick and Juicy. The new threshold panel is Golden at an empty step, not the player walking through. |
 
 **Proposed text replacement**
 
@@ -118,7 +120,7 @@ Current stills are the style target. They are dithered pixel illustrations, blac
 | Files | `afterNickJuicy`. Stills `03-after-the-fight.webp`, `08-observatory-from-above.webp`, `04-morelight.webp`. |
 | Art | Nick on a worn dragon, Juicy inside a damaged mecha, at an observatory with golden rings. Overhead of the same. |
 | Fit | Dragon and mecha match `storyAnimationPlan` (`nick` dragon, `guest07` juicy robot). Show Juicy **out** of the shell, shell empty, so the still does not read as “Juicy is a robot.” The plan’s after-lines: they drew the little ones, not him; Juicy names Morelight. |
-| Verdict | **REPLACE.** Brief CS-06. |
+| Verdict | **REPLACE.** Brief CS-06. Shipped panels are Nick, the dragon, and Juicy. Re-art does not add the player facing them. |
 
 **Proposed text replacement**
 
@@ -136,7 +138,7 @@ Current stills are the style target. They are dithered pixel illustrations, blac
 | Files | `src/morelightCutscene.ts`. Stills `public/story/morelight/01-the-horizon.webp`, `02-the-truth.webp`, `04-stand-your-ground.webp`. |
 | Art | Morelight, small and blue with a yellow belly and red bow, on a stone deck at Iceblue Event Horizon. Black hole, icy portals, floating isles. Floor-level fists. |
 | Fit | Right room and right body. “Sprotos were created to spread truth” is a creation sermon. The plan: he is loud, Ranch-show loud, and he is not the real Morelight. That last part belongs after the fight (EX-08). |
-| Verdict | **REPLACE.** Brief CS-07. |
+| Verdict | **REPLACE.** Brief CS-07. Shipped panels are Morelight alone on the deck. Re-art keeps it that way: he plays to an empty foreground. |
 
 **Proposed text replacement**
 
@@ -154,7 +156,7 @@ Current stills are the style target. They are dithered pixel illustrations, blac
 | Files | `src/morelightMechaCutscene.ts`. Stills `public/story/morelight-mecha/01-disabled.webp`, `02-the-maker.webp`, `04-core-failing.webp`. |
 | Art | A damaged blue-gold mecha on the iceblue deck. Cockpit close-up. A red warning on the chest. Code paints the empty cockpit `#111d34` (`src/storyAnimation.ts`). |
 | Fit | The shell matches the fight. “I didn’t create you either. You’ll meet the one who did” names a maker one bout too early, and names him as a person you are about to meet. The plan’s line, after the smoke and the exit: “I’m not the real Morelight. I’m here to have fun.” He walks off. Nobody is revealed. |
-| Verdict | **REPLACE.** Brief CS-08. |
+| Verdict | **REPLACE.** Brief CS-08. Shipped panels are Morelight and the shell. Re-art does not add a listener on the deck. |
 
 **Proposed text replacement**
 
@@ -172,7 +174,7 @@ Current stills are the style target. They are dithered pixel illustrations, blac
 | Files | `src/vmuCutscene.ts`. Stills `public/story/vmu/01-the-guard.webp`, `02-the-creator.webp`, `03-the-last-order.webp`. |
 | Art | VMU, blue spiked floating casing, yellow eyes, blank screen, over a violet platform and a huge blue gate. Eclipse. Gold inlay. |
 | Fit | Right last wall. The script says “My maker is yours,” “THE CREATOR,” and “the room where he writes this world.” That is the Coop-Battle reveal, moved into this game. VMU’s shipped lines are “Not in this build,” “I wrote half the walls,” and “Everything here runs through me.” Those can stay as a last-wall taunt. They must not grow a person. |
-| Verdict | **REPLACE.** Brief CS-09. Rename the middle file off `02-the-creator`. |
+| Verdict | **REPLACE.** Brief CS-09. Rename the middle file off `02-the-creator`. Shipped panels are VMU. Re-art does not put the player on the left of the deck. |
 
 **Proposed text replacement**
 
@@ -190,7 +192,7 @@ Current stills are the style target. They are dithered pixel illustrations, blac
 | Files | `src/vmuAfterCutscene.ts`. Stills `public/story/vmu-after/01-the-silence.webp`, `02-the-look.webp`, `03-the-gate.webp`. |
 | Art | Wide eclipse threshold, VMU low over the deck. Close-up, half-lidded, scuffed blue casing, gate behind. High angle of the gold floor and the blue rim. |
 | Fit | Right door. “Audience with my maker” / “Bore him instead” sends the hero to a person. The plan’s ending is a portal like old code, freed sprotos, a white step, and the Voice still only saying “Find me.” The result line “Ok, enough. I’ll send you to your maker.” is already in `story-v1` finale bout data and the plan keeps it as a **taunt**, not a naming. It can stay in the caption under CS-10’s last panel if Ken wants that exact line. The picture still has no one waiting on the other side. |
-| Verdict | **REPLACE.** Brief CS-10. The campaign-clear picture is a separate new still, CS-27, on the congratulations slate. CS-10 stays this hook. |
+| Verdict | **REPLACE.** Brief CS-10. The campaign-clear picture is a separate new still, CS-27, on the congratulations slate. CS-10 stays this hook. Shipped panels are VMU and the gate. Re-art does not add a hand reaching into the slit. CS-27 is the freed enemies looking at empty white, with no one stepping in. |
 
 **Proposed text replacement**
 

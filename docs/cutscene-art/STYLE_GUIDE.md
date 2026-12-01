@@ -67,7 +67,7 @@ Placeholder paints in `buildPlaceholder()` (`src/stage.ts`) are the fallback whe
 
 Fighter HUD colors are the roster `color` fields in `src/sim/roster.ts` (health bar uses that hex). They are accent lights, not a license to recolor the sprite.
 
-Particles in `src/render.ts`: sparks `#ffd084` and `#ff771f`; heal glow `#54f5a7` to `#bdffdf`. Smoke for High Sproto stays warm gray-gold, not a laser. Magenta eye-glow for a gripped mind is the stills’ existing signal color (see `public/story/trenches/03-march.webp`). Use about `#d24ad4`. It is light in the eyes only.
+Particles in `src/render.ts`: sparks `#ffd084` and `#ff771f`; heal glow `#54f5a7` to `#bdffdf`. Magenta eye-glow for a gripped mind is the stills’ existing signal color (see `public/story/trenches/03-march.webp`). Use about `#d24ad4`. It is light in the eyes only.
 
 ## Line, light, mood
 
@@ -95,19 +95,25 @@ The Voice is an alarm. If it is in frame at all, it is magenta pressure in the e
 
 No creator, no Egregore, no “person who wrote this,” no face in the white of the last door. Unnamed unease is a seam in the wall or a repeated ripple. That is the ceiling.
 
+## Who may be in the picture
+
+**CS-01 only.** It plays before the first fight (Yannix, encounter 1). High Sproto may be in those four panels. Use his sheet below, and only for that batch. The negative line on those prompts is “no player other than High Sproto.”
+
+**Every other still.** Enemies, regulars, bosses, the Voice as a faceless pressure, objects, and rooms. The camera can sit where he would stand: empty floor, an enemy looking toward the lens. Do not draw him, a stand-in, a silhouette, a hand, a shadow, an over-the-shoulder view, or a reflection. Do not draw his likeness on a page or in a mirror. Fat Head Dave is the other starter and is never in these stills. The negative line is “no player character, no hero, no protagonist figure in frame.”
+
+A beat that was his waking or his action is redrawn as the enemy’s own eyes clearing, the enemy looking at an object, or the room with nobody in the foreground.
+
 ## Character sheets
 
 Generate these **before** the scene batch. One chat per character. Then attach that sheet to later chats in the same batch. Match the idle sprite named here. Roster `color` is the health-bar accent, listed so it is not used to repaint the body.
 
 Turnaround ask, for each prompt below: three views on one 1280×720 sheet (front three-quarter, side, back three-quarter) plus four small heads (calm, gripped with magenta eyes, newly awake, hurt). Plain dark backdrop `#0b0d18`. Same pixel style. No floor text, no names, no turnaround labels, no arrows, no numbers.
 
-### High Sproto (`highsproto`)
+### High Sproto (`highsproto`) — CS-01 only
 
-Sprite: `art/highsproto/reference.png`, fight poses under `art/highsproto/processed/`. Accent `#79a9e8` / dark `#243458`. Blue fur, yellow jagged crown-hair, half-lidded yellow eyes with red pupils, wide red mouth, red jacket, white cuffs, dark shoes. Relaxed stance. Smoke is a warm wisp, not a weapon icon.
+Use this sheet only when generating Mud Wake. Do not attach it to any later batch.
 
-### Fat Head Dave (`bront`)
-
-Sprite: `public/fighters/poses/bront/01-breathe.png`. Accent `#ed9471` / `#8b493f`. Optional P1 only. Large round red head, one yellow eye, blue body, yellow shoulder and hip pads, red braid of beads down the chest. He is not in the default stills. Do not swap him in for High Sproto.
+Sprite: `art/highsproto/reference.png`, fight poses under `art/highsproto/processed/`. Accent `#79a9e8` / dark `#243458`. Blue fur, yellow jagged crown-hair, half-lidded yellow eyes with red pupils, wide red mouth, red jacket, white cuffs, dark shoes. Relaxed stance. Smoke is a warm wisp, not a weapon icon. Fat Head Dave is not a cutscene subject.
 
 ### Yannix (`mox`)
 
@@ -139,7 +145,7 @@ Two bodies, one life. `public/fighters/poses/sproto1625/01.png`: yellow spiked h
 
 ### Artdude (`sproto865`) and Artchick (`sproto943`)
 
-Artdude: `public/fighters/poses/sproto865/01.png`. Blue fur, purple-red crest, yellow eyes, light blue shirt, dark blue legs, white shoes with red soles. Artchick: `public/fighters/poses/sproto943/01.png` and `public/story/artchick/01-witness.webp`. Blue fur, tall yellow starburst hair, red eyes, red jacket, blue legs, red shoes with white soles. Her sketch of High Sproto is a pencil scribble of his crown and jacket. The page is blank of writing.
+Artdude: `public/fighters/poses/sproto865/01.png`. Blue fur, purple-red crest, yellow eyes, light blue shirt, dark blue legs, white shoes with red soles. Artchick: `public/fighters/poses/sproto943/01.png` and `public/story/artchick/01-witness.webp`. Blue fur, tall yellow starburst hair, red eyes, red jacket, blue legs, red shoes with white soles. In the stills the sketch is seen from the back. Do not draw High Sproto on the page. The paper is blank of writing.
 
 ### Nick (`nick`) and Juicy (`guest07`)
 
@@ -168,11 +174,17 @@ Sprite: `public/fighters/poses/vaudream/01.png` and `public/story/vmu/01-the-gua
 ## Style anchor (paste into every prompt)
 
 ```
-Pixel-art story still for Sproto Arena, matching the shipped cutscene stills in public/story/ and the 1280×720 stage panoramas. Aspect 16:9, 1280×720. Crisp chunky pixels, visible square pixels, nearest-neighbor edges, dithered light, no anti-aliasing, no soft painting, no 3D, no photo. Thick black contour around every character. Side-view fighting-game stage, horizon in the upper half, floor band in the lower third. Sprotos are consciousnesses: big-headed, small-bodied, blue-furred fighters with flat colors. They are not machines. High Sproto, when in frame: blue fur, yellow jagged crown-hair, half-lidded yellow eyes with red pupils, wide red mouth, red jacket, white cuffs, dark shoes. When a mind is still gripped, only the eyes glow magenta. The Voice has no body and no face. Colors to hold: night ink #070911, #0b0d18, #081326; trench concrete #142b42 and mud #685143; lamp gold #ecb765 and trench accent #d6a05c; circuit cyan #64d7df; marina water #66d7e8 and #397b89; ranch sunset #efbd7a; throne gold #e5b65f; club amber #efaa65; hatchery mint #c4d75c on hive ink #171d31; verse violet #ad92f4 and gate cyan #69d5ef.
+Pixel-art story still for Sproto Arena, matching the shipped cutscene stills in public/story/ and the 1280×720 stage panoramas. Aspect 16:9, 1280×720. Crisp chunky pixels, visible square pixels, nearest-neighbor edges, dithered light, no anti-aliasing, no soft painting, no 3D, no photo. Thick black contour around every character. Side-view fighting-game stage, horizon in the upper half, floor band in the lower third. Sprotos are consciousnesses: big-headed, small-bodied, blue-furred fighters with flat colors. They are not machines. When a mind is still gripped, only the eyes glow magenta. The Voice has no body and no face. Colors to hold: night ink #070911, #0b0d18, #081326; trench concrete #142b42 and mud #685143; lamp gold #ecb765 and trench accent #d6a05c; circuit cyan #64d7df; marina water #66d7e8 and #397b89; ranch sunset #efbd7a; throne gold #e5b65f; club amber #efaa65; hatchery mint #c4d75c on hive ink #171d31; verse violet #ad92f4 and gate cyan #69d5ef.
 ```
 
-## Negative block (paste at the end of every prompt)
+Add this sentence only inside CS-01 prompts, after the anchor: “High Sproto, when in frame: blue fur, yellow jagged crown-hair, half-lidded yellow eyes with red pupils, wide red mouth, red jacket, white cuffs, dark shoes.”
+
+## Negative block
+
+Every prompt except CS-01 ends with:
 
 ```
-NEGATIVE: no text, no letters, no numbers, no captions, no subtitles, no speech bubbles, no logos, no watermark, no signature, no UI, no health bars, no menu frames. Do not depict sprotos as robots, androids, cyborgs, or metal people. No creator, no maker, no author, no god on a throne, no face in the sky, no figure watching from outside the world.
+NEGATIVE: no text, no letters, no numbers, no captions, no subtitles, no speech bubbles, no logos, no watermark, no signature, no UI, no health bars, no menu frames. Do not depict sprotos as robots, androids, cyborgs, or metal people. No creator, no maker, no author, no god on a throne, no face in the sky, no figure watching from outside the world. No player character, no hero, no protagonist figure in frame.
 ```
+
+CS-01, and only CS-01, ends with “no player other than High Sproto” instead of that last sentence.
