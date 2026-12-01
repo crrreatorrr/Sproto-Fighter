@@ -359,16 +359,24 @@ function trackFeedbackEvents() {
     const paused = !running && !feedbackHold && !online && presentation.phase !== 'result';
     if (paused !== crumbs.paused) { crumbs.paused = paused; feedback.breadcrumb(paused ? 'pause' : 'resume', { frame: state.frame }); }
 }
-/** Called exactly once at result; story saves are already settled at KO. */
+/** True once this bout's result has gone to the hub. restart() clears it for the next bout. */
+let roundReported=false;
+/**
+ * Report a finished bout once. A story win is reported at the KO, right after it is saved, so restarting or
+ * leaving before the result screen cannot keep the win and lose its Tickets; the result screen calls this again
+ * for everything else. A hub visit still connecting is waited for rather than skipped.
+ */
 function reportRound(){
- if(!hub?.connected||state.winner===null)return;
+ if(roundReported||state.winner===null)return;
+ roundReported=true;
  const current=story.snapshot(),encounter=current.encounter;
  const beltVictory=encounter?.opponent===BELT_OPPONENT&&current.wave===0;
  // The rival actually beaten this round; a gauntlet reports each of its fighters in turn.
  const rival=encounter?state.fighters?.[1]?.id:undefined;
- void hub.onRoundEnd({winner:state.winner,mode,storyWorld:beltVictory?BELT_WORLD:null,
+ const win={winner:state.winner,mode,storyWorld:beltVictory?BELT_WORLD:null,
   storyRival:rival&&encounter!.opponents.includes(rival)?rival:null,chapter:encounter?.chapter,skill:matchCpuSkill,firstClear:matchFirstClear,
-  stage:current.active??selection.getSetup().stage,fighter:chosen,assisted:matchGodMode||godModeChanges.some(change=>change.enabled)},hubToast);
+  stage:current.active??selection.getSetup().stage,fighter:chosen,assisted:matchGodMode||godModeChanges.some(change=>change.enabled)};
+ void hubLink.then(link=>link.onRoundEnd(win,hubToast));
 }
 let currentStage:StageId=STAGES[0].id;
 function updateStage(stage:StageId) {
@@ -616,7 +624,7 @@ function showMoveList() {
     panel.hidden = false;
 }
 function restart() {
-    storyAnimation.reset();storyBoss=null;bossStarts.length=0;godModeChanges.length=0;
+    storyAnimation.reset();storyBoss=null;bossStarts.length=0;godModeChanges.length=0;roundReported=false;
     matchTesting=testingGodMode&&mode!=='versus';// The tutorial keeps the player alive with a full meter: a practice God Mode, recorded like any other for replays.
     matchGodMode=(testingGodMode||matchEarnedGodMode||!!(training&&'invulnerable' in training))&&mode!=='versus';
     const partner=state.fighters[0].id===chosen?state.fighters[0].partner:undefined;
@@ -1293,7 +1301,7 @@ function advanceRoundFrame(input: number, p2Input?: number) {
     if (state.winner !== null) {
         const nextPhase=state.winner===0&&storyAnimation.bossForm?
             (!storyBoss?'boss':storyBoss.form==='giant'?'mecha':null):null;
-        if(!nextPhase&&(storyBoss?.form!=='vmu'||state.winner!==0))story.finishMatch(state.winner);
+        if(!nextPhase&&(storyBoss?.form!=='vmu'||state.winner!==0)&&story.finishMatch(state.winner)&&state.winner===0)reportRound();
         const losers = state.fighters.filter((_, i) => state.winner === 2 || i !== state.winner);
         const fromFloor = losers.every(f => f.reaction?.kind === 'knockdown' && f.reaction.phase === 'down');
         beginRoundOutro(presentation, state.winner as 0 | 1 | 2, fromFloor);

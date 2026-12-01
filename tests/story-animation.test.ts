@@ -48,8 +48,9 @@ async function harness(id:string,win=0){
         const held=new Set();let queued=0,queued2=0,padNeedsRelease=false;
         const training=null,depthRoundStarts=[];
         const online=null,mode='cpu',qaPanel=null,qaRecord=()=>{},qaStopAtOutro=()=>{};
-        const matchCpuSkill=4,cpuInput=()=>0,playRetainCallout=()=>{},reportRound=()=>calls.push('report');
-        const story={beforeBossOutro,finishMatch:()=>calls.push('save'),onRoundEnd:()=>{calls.push('result');return true;}};
+        const matchCpuSkill=4,cpuInput=()=>0,playRetainCallout=()=>{},reportRoundOnce={done:false},reportRound=()=>{if(!reportRoundOnce.done){reportRoundOnce.done=true;calls.push('report');}};
+        // finishMatch saves and returns true, as the real one does; main reports a saved win once per bout (roundReported).
+        const story={beforeBossOutro,finishMatch:()=>{calls.push('save');return true;},onRoundEnd:()=>{calls.push('result');return true;}};
         const step=()=>{state.winner=win;};
         ${compiled}
         return advanceRoundFrame;
@@ -127,13 +128,14 @@ describe('story animation ordering and lifecycle',()=>{
         expect(t.state.winner).toBe(null);
         t.run(0);
         expect(t.animation.active).toBeNull();
-        expect(t.calls).toEqual(['save','dialogue']);
+        // The mecha KO saves the win and reports it at once, before the defeat dialogue.
+        expect(t.calls).toEqual(['save','report','dialogue']);
         t.advanceDefeatDialogue();
         expect(t.animation.snapshot().clip).toBe('morelight-ejection');
         const seen:string[]=[];
         while(t.animation.active){const id=t.animation.snapshot().clip!;if(seen.at(-1)!==id)seen.push(id);t.run(0);}
         expect(seen).toEqual(storyAnimationPlan('vela',true).outro);
-        expect(t.calls).toEqual(['save','dialogue','report','result']);
+        expect(t.calls).toEqual(['save','report','dialogue','result']);
         expect(t.frames).toHaveLength(3);
     });
     it.each([['nick','nick-mount'],['guest07','juicy-robot'],['sproto943','art-fusion']])(
@@ -146,7 +148,8 @@ describe('story animation ordering and lifecycle',()=>{
             t.animation.skip();t.run(0);
             expect(t.state.winner).toBe(null);
             t.run(0);
-            expect(t.calls).toEqual(['save']);
+            // The boss form's KO saves the win and reports it before the outro.
+            expect(t.calls).toEqual(['save','report']);
         });
     it('skip completes the result once without leaking input or replay frames',async()=>{
         const t=await harness('vaudream');t.run(0);t.endBlackout();t.run(0);t.advanceDefeatDialogue();t.animation.skip();t.run(255);
