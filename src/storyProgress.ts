@@ -272,11 +272,14 @@ export function createStoryProgress(storage?:SaveStorage|null,encounters:readonl
         /** True when a `storage` event for this key changes the progress shown. */
         watches:(key:string|null)=>store.watches(key),
         /** A hub visit is starting: wins are held until the account is known. */
-        hold:()=>{run=null;store.hold();},
+        // A bout in progress belongs to the save it was fought in. Re-asserting the owner it already has (play
+        // without a hub releases the device copy it never left; the same account attaching again) keeps it, and
+        // so does a pending visit settling, whose held wins are merged into the save it settles on.
+        hold:()=>{if(store.owner().kind!=='pending')run=null;store.hold();},
         /** Show and save `playerId`'s progress, synced with their hub cloud save. */
-        attach:(cloud:StoryCloud,playerId:string)=>{run=null;return store.attach(cloud,playerId);},
+        attach:(cloud:StoryCloud,playerId:string)=>{const o=store.owner();if(o.kind==='device'||(o.kind==='account'&&o.playerId!==playerId))run=null;return store.attach(cloud,playerId);},
         /** Back to this browser's own progress, for play without a hub session. */
-        release:()=>{run=null;store.release();},
+        release:()=>{if(store.owner().kind==='account')run=null;store.release();},
         flush:()=>store.flush(),
         /** Leaving the page: send unsynced account progress with a request that outlives it. */
         flushKeepalive:()=>store.flushKeepalive(),
