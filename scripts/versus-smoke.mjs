@@ -95,6 +95,16 @@ check('actual gamepad preview consumes only fresh A, requires neutral after skip
  }
  current.buttons[0].pressed=true;assert.equal(c.pollPad(),core.A.light);
 });
+check('a resting right stick or axis-reported trigger does not hold the fight controller in its release gate',()=>{
+ // Non-standard mappings report triggers as axes resting at -1; a worn right stick can rest past 0.3.
+ let current={connected:true,axes:[0,0,.45,-1,-1],buttons:Array.from({length:16},()=>({pressed:false}))};
+ const c={...optionalMainState(),storyBoss:null,storyBossArt:null,bossStarts:[],godModeChanges:[],storyAnimation:{active:null,reset(){},clear(){},start(){return false;},replaceDefeat:false},online:null,document:{querySelector:()=>null},...core,...gamepad,padMask:localInput.padMask,padInput:new gamepad.PadInput(),menuRepeat:new gamepad.MenuRepeat(),padP2:null,mode:'cpu',noteDevice(){},previousPad2:[],selection:{isOpen:false,pollPad(){}},story:{isOpen:false},dialog:{open:false},running:true,remapping:null,previousPad:[],previousStart:false,padNeedsRelease:true,started:true,presentation:{phase:'fight'},navigator:{getGamepads:()=>[current]},$:()=>({}),padKeys:{light:0},performance:{now:()=>0},start(){},pause(){}};
+ const {screen}=ui();c.versus=screen;vm.createContext(c);vm.runInContext(compile(fn('pollPad')),c);
+ c.pollPad();assert.equal(c.padNeedsRelease,false,'a neutral left stick and no buttons is a release');
+ current.buttons[0].pressed=true;assert.equal(c.pollPad(),core.A.light);
+ current.buttons[0].pressed=false;c.pollPad();c.padNeedsRelease=true;current.axes=[.8,0,0,0,0];c.pollPad();
+ assert.equal(c.padNeedsRelease,true,'a held left stick still has to be released');
+});
 check('actual restart refreshes both fighter identities and return to selection removes the preview',()=>{
  const {screen,cards}=ui(),elements=new Map();
  const c={...optionalMainState(),storyBoss:null,storyBossArt:null,bossStarts:[],godModeChanges:[],storyAnimation:{active:null,reset(){},clear(){},start(){return false;},replaceDefeat:false},online:null,matchCpuSkill:4,matchDifficultyAssist:false,...core,...events,countdown:{hide(){}},versus:screen,chosen:'guest08',opponent:'guest09',mode:'dummy',testingGodMode:false,matchEarnedGodMode:false,matchTesting:false,matchGodMode:false,state:core.createState(),presentation:events.createRoundPresentation(),frames:[],qaEvents:[],accumulator:0,held:new Set(),queued:0,started:false,running:false,qaSingleStep:false,resumeAfterSettings:false,resumeAfterJourney:false,story:{leaveStory(){}},selection:{show(){}},updateGodModeLabel(){},start(){},$:id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);}};

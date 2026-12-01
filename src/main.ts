@@ -942,7 +942,8 @@ function pollPad(): number {
         else if(buttons[PAD.a]&&!previousPad[PAD.a]){const active=document.activeElement as HTMLButtonElement,choices=overlayChoices();if(choices.includes(active))active.click();else (choices[0]??$('start')).focus();}
     }
     if(wasSelection||wasModal||wasOverlay||selection.isOpen||story.isOpen||dialog.open){padNeedsRelease=true;previousStart=!!buttons[PAD.start];previousPad=buttons;return 0;}
-    if(padNeedsRelease){previousStart=!!buttons[PAD.start];previousPad=buttons;if(!buttons.some(Boolean)&&pad.axes.every(axis=>Math.abs(axis)<.3))padNeedsRelease=false;return 0;}
+    // Only the left stick moves a fighter: a resting right stick or an axis-reported trigger (non-standard mappings rest at -1) must not hold the gate shut.
+    if(padNeedsRelease){previousStart=!!buttons[PAD.start];previousPad=buttons;if(!buttons.some(Boolean)&&Math.abs(pad.axes[0]??0)<.3&&Math.abs(pad.axes[1]??0)<.3)padNeedsRelease=false;return 0;}
     if(versus.isOpen){
         const skip=!!buttons[PAD.a]&&!previousPad[PAD.a];
         previousStart=!!buttons[PAD.start];previousPad=buttons;
