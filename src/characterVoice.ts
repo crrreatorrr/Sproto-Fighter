@@ -3,6 +3,10 @@ const asset=(path:string)=>{
  const base=typeof document==='undefined'?'/':(document.querySelector?.('meta[name="sproto-asset-base"]') as HTMLMetaElement|null)?.content||'/';
  return base+path.replace(/^\/+/, '');
 };
+/**
+ * Move callout only. Story lines are captions in storyDialogue.ts / storyDialogueView.ts.
+ * Do not route quest dialogue through this clip.
+ */
 /** A short local callout triggered once when the move starts, never by rendering. */
 let retainVoice: HTMLAudioElement | undefined;
 export function playRetainCallout() {

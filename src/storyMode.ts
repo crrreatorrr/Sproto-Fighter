@@ -12,6 +12,8 @@ import {storySceneryChoices,setStorySceneryChoice,getStorySceneryChoice} from '.
 import {STAGES,STORY_STAGE_IDS,stageImageSource,webpCopy,type StageId} from './stage';
 import {ROSTER,type PlayableFighterId} from './core';
 import {STORY_ENCOUNTERS,STORY_OPPONENTS,isStoryRecruitable,type Encounter,type StoryProgress} from './storyProgress';
+import {arrivalDialogue,CAMPAIGN_WIN_TITLE,clearDialogue,endingDialogue,gameDialogueJournal,isFatHeadDave,menuLine,previewLines,resultDialogue,versusQuote,type SpokenLine} from './storyDialogue';
+import {storyLineList} from './storyDialogueView';
 
 type Hooks={beforeStory?:()=>Promise<boolean>;pause:()=>void;resume:()=>void;launch:(stage:StageId,story:boolean,opponent?:PlayableFighterId,difficulty?:{skill:number;assisted:boolean},startWithCountdown?:boolean)=>boolean|Promise<boolean>;ready:()=>boolean;testing?:()=>boolean;godMode?:()=>boolean;selectedFighter?:()=>PlayableFighterId;canPlayFighter?:(id:PlayableFighterId)=>boolean;map?:(parent:HTMLElement,progress:StoryProgress,choose:(encounter:Encounter)=>void)=>void};
 type Cutscene = {title:string;location:string;script:StoryCutscene};
@@ -40,6 +42,16 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     const total=STORY_ENCOUNTERS.length;
     const trenchesOpening=STORY_ENCOUNTERS.find(encounter=>encounter.stage==='trenches'&&encounter.opponent==='mox');
     const difficultyRetry=createDifficultyRetry();
+    const journal=gameDialogueJournal();
+    let pendingNotice='';
+    let card:{rival:string;text:string}|null=null;
+    const armCard=(encounter:Encounter,nextWave:number)=>{
+        const line=versusQuote(encounter.id,nextWave,encounter.stage).text;
+        const notice=pendingNotice;pendingNotice='';
+        card={rival:encounter.opponents[nextWave],text:notice?`${line} ${notice}`:line};
+    };
+    const playerId=()=>hooks.selectedFighter?.()??'highsproto';
+    const grantCards=(names:readonly string[])=>names.filter(name=>journal.grant(name)).map(name=>`REMEMBERED: ${name}`);
     let assisted=false;
     /** Every third clear also recruits a fighter from further down the route. */
     const bonusNote=()=>{const bonus=progress.lastBonus();return bonus?`Bonus recruit: ${ROSTER[bonus].name} joins your roster early. `:'';};
@@ -103,6 +115,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             $('journey-content').replaceChildren();
         }
         modal.close();
+        if(encounter)armCard(encounter,nextWave);else card=null;
         try{
             if(!await hooks.launch(id,!!encounter,encounter?.opponents[nextWave],encounter?{skill:storyDifficulty(encounter,STORY_ENCOUNTERS,assist),assisted:assist}:undefined,startWithCountdown))throw new Error('Fighter art could not load.');
             active=encounter??null;wave=nextWave;settled=null;assisted=assist;carryStage=null;status();
@@ -128,14 +141,32 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         if(encounter.gauntlet==='nick-juicy')return cutscenes.nickJuicyBefore;
         if(encounter.gauntlet==='final'&&encounter.opponent==='vela')return cutscenes.morelightBefore;
     }
-    function scene(encounter:Encounter,between=false){
+    function scene(encounter:Encounter,between=false,from?:Encounter){
+        const player=playerId();
+        const kind=encounter.index===0&&encounter.stage==='trenches'&&!between?'opening':between?'arrival':'return';
+        const arrival=arrivalDialogue(encounter.stage,kind,player);
+        const cleared=between&&from?clearDialogue(from.stage):undefined;
+        const prior=between&&from?resultDialogue(from.id,from.opponents.length-1,from.stage,'win',player,from.opponents.length>1):undefined;
+        const remembered=[...grantCards(prior?.pickups??[]),...grantCards(cleared?.pickups??[])];
+        if(kind==='opening')journal.mark('opening');
+        if(between){journal.mark(`arrival:${encounter.stage}`);if(from)journal.mark(`clear:${from.stage}`);}
         const opening=openingFor(encounter);
-        if(opening){openingCutscene(encounter,opening);return;}
+        if(opening){
+            const handoff=[prior?.quotes[0]?.text,...remembered].filter(Boolean).join(' ');
+            if(handoff)pendingNotice=handoff;
+            openingCutscene(encounter,opening);return;
+        }
         view='scene';const level=STAGES.find(s=>s.id===encounter.stage)!;
-        $('journey-kicker').textContent='PLACEHOLDER CUTSCENE / MAJOR STAGE';
-        $('journey-title').textContent=between?`Next stop: ${level.name}`:encounter.gauntlet==='final'?`Final gauntlet: ${level.name}`:encounter.index===0?`${level.name}: the journey begins`:`Return to ${level.name}`;
-        $('journey-copy').textContent=`Chapter story and cutscene script pending approval. ${gauntletNote(encounter)}Next: encounter ${encounter.index+1} of ${total} against ${names(encounter)}. ${storageNote()}`;
-        $('journey-content').innerHTML=`<div class="story-slate" style="--stage-accent:${level.accent}"><span>MAJOR STAGE ${encounter.chapter}</span><strong>${level.theme}</strong><p>CUTSCENE PLACEHOLDER / SCRIPT PENDING APPROVAL</p></div>`;
+        const lines=[...(prior?.quotes??[]),...(prior?.aftermath??[]),...(cleared?.lines??[]),...arrival.lines];
+        const cards=[...(prior?.onScreen??[]),...remembered,...(cleared?.onScreen??[]),...arrival.onScreen];
+        $('journey-kicker').textContent=`STORY / ${level.name.toUpperCase()}`;
+        $('journey-title').textContent=between?`Next stop: ${level.name}`:encounter.gauntlet==='final'?`Final gauntlet: ${level.name}`:kind==='opening'?'One Way Up':`Return to ${level.name}`;
+        $('journey-copy').textContent=`${gauntletNote(encounter)}Next: encounter ${encounter.index+1} of ${total} against ${names(encounter)}. ${storageNote()}`;
+        const slate=document.createElement('div');slate.className='story-slate';slate.style.setProperty('--stage-accent',level.accent);
+        const label=document.createElement('span');label.textContent=`STAGE ${encounter.chapter}`;
+        const theme=document.createElement('strong');theme.textContent=level.theme;
+        slate.append(label,theme,storyLineList(lines,cards));
+        $('journey-content').replaceChildren(slate);
         sceneryPicker(encounter);
         buttons([{label:`Fight ${ROSTER[encounter.opponent].name}`,run:()=>{void launch(encounter.stage,encounter);}},{label:'Story route',run:()=>selector(true)}]);
         back=()=>selector(true);open();
@@ -143,8 +174,9 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     function encounterPreview(encounter:Encounter,startWithCountdown=false){
         view='result';$('journey-kicker').textContent=`STORY / ENCOUNTER ${encounter.index+1} OF ${total}`;
         $('journey-title').textContent=`Challenge ${names(encounter)}.`;
+        const spoken=previewLines(encounter.id,0,encounter.stage,playerId());
         $('journey-copy').textContent=`${gauntletNote(encounter)}${recruitNote(encounter)} Advance toward Verse Gate. ${storageNote()}`;
-        $('journey-content').replaceChildren();sceneryPicker(encounter);
+        $('journey-content').replaceChildren(storyLineList(spoken));sceneryPicker(encounter);
         buttons([{label:'Start encounter',run:()=>{void launch(encounter.stage,encounter,{startWithCountdown});}},{label:'Story route',run:()=>selector(true)}]);back=()=>selector(true);open();
     }
     const firstInRegion=(encounter:Encounter)=>encounter.index===0||STORY_ENCOUNTERS[encounter.index-1].stage!==encounter.stage;
@@ -170,12 +202,16 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     }
     function showEncounter(encounter:Encounter,between=false){if(openingFor(encounter)||firstInRegion(encounter))scene(encounter,between);else encounterPreview(encounter);}
     function selector(story:boolean){
-        syncRoute();carryStage=null;
+        syncRoute();carryStage=null;pendingNotice='';
         view=story?'worlds':'levels';modal.classList.toggle('story-map-open',story);const save=progress.snapshot();
         $('journey-kicker').textContent=story?`STORY / ${save.cleared.length} OF ${total} ENCOUNTERS CLEARED`:'FREE PLAY / LEVEL SELECT';
         $('journey-title').textContent=story?'The road to Verse Gate.':'Pick a place to fight.';
-        $('journey-copy').textContent=story?`${STORY_OPPONENTS.length} distinct rivals across ${total} encounters. Victories recruit story fighters; the three Relic guardians keep their Hub-only player unlocks. Sproto Ranch is the middle chapter. The final three zones are HPOS10i Club (Bar), The Hatchery, then Verse Gate. The art duo closes the Hatchery; Nick then Juicy lead into the Morelight and VMU finale at Verse Gate. ${storageNote()}`:`Standalone matches with your sparring settings. ${storageNote()}`;
+        const routeCopy=`${STORY_OPPONENTS.length} distinct rivals across ${total} encounters. Victories recruit story fighters; the three Relic guardians keep their Hub-only player unlocks. Sproto Ranch is the middle chapter. The final three zones are HPOS10i Club (Bar), The Hatchery, then Verse Gate. The art duo closes the Hatchery; Nick then Juicy lead into the Morelight and VMU finale at Verse Gate. ${storageNote()}`;
+        const once=(id:'journey'|'free-play'|'god-mode')=>{const line=menuLine(id);if(!line||journal.seen(id))return '';journal.mark(id);return `${line.speaker}: ${line.text} `;};
+        $('journey-copy').textContent=story?`${once('journey')}${save.openRoute?once('god-mode'):''}${routeCopy}`:`${once('free-play')}Standalone matches with your sparring settings. ${storageNote()}`;
         if(story&&save.openRoute)$('journey-copy').textContent=`GOD MODE: every encounter is open. Pick any rival on the map. Wins still save and recruit. ${$('journey-copy').textContent}`;
+        const leaving=menuLine('return-hub');
+        if(leaving)for(const id of ['return-hub','journey-hub'])document.getElementById(id)?.setAttribute('title',leaving.text);
         const content=$('journey-content');content.replaceChildren();const grid=document.createElement('div');grid.className='world-grid'+(story?' campaign-chapter-list':'');content.append(grid);
         for(const level of story?worlds:STAGES){
             const encounters=STORY_ENCOUNTERS.filter(e=>e.stage===level.id),first=encounters[0],last=encounters.at(-1);
@@ -245,6 +281,9 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         if(result===0){
             const nextWave=finishedWave+1;
             if(nextWave<encounter.opponents.length){
+                const handoff=resultDialogue(encounter.id,finishedWave,encounter.stage,'win',playerId(),encounter.opponents.length>1);
+                const remembered=handoff.pickups.filter(name=>journal.grant(name)).map(name=>`REMEMBERED: ${name}`);
+                pendingNotice=[handoff.quotes[0]?.text,...remembered].filter(Boolean).join(' ');
                 const nextOpponent=encounter.opponents[nextWave];
                 const intro=encounter.gauntlet==='art'&&nextOpponent===ARTCHICK?cutscenes.artchickBefore
                     :encounter.gauntlet==='final'&&nextOpponent==='vaudream'?cutscenes.vmu:undefined;
@@ -278,11 +317,18 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         if(result===0){
             const save=progress.snapshot(),next=save.openRoute?STORY_ENCOUNTERS[encounter.index+1]??null:save.nextIndex===null?null:STORY_ENCOUNTERS[save.nextIndex];
             const finaleWon=encounter.opponents[finishedWave]==='vaudream';
-            if(!finaleWon&&next&&(next.stage!==encounter.stage||next.gauntlet==='nick-juicy')){scene(next,true);return;}
-            $('journey-title').textContent=save.completed||finaleWon?'Congratulations! You beat Sproto Fighter!':`${names(encounter)} ${encounter.opponents.every(isStoryRecruitable)?'recruited':'defeated'}!`;
+            if(!finaleWon&&next&&(next.stage!==encounter.stage||next.gauntlet==='nick-juicy')){scene(next,true,encounter);return;}
+            const spoken=resultDialogue(encounter.id,finishedWave,encounter.stage,'win',playerId(),encounter.opponents.length>1);
+            const ending=finaleWon?endingDialogue(isFatHeadDave(playerId())):undefined;
+            const cards=[...spoken.onScreen,...grantCards(spoken.pickups),...(ending?.onScreen??[]),...grantCards(ending?.pickups??[])];
+            const lines:SpokenLine[]=[...spoken.quotes,...spoken.aftermath,...(ending?.lines??[])];
+            if(lines.length||cards.length)$('journey-content').append(storyLineList(lines,cards));
+            $('journey-title').textContent=save.completed||finaleWon?CAMPAIGN_WIN_TITLE:`${names(encounter)} ${encounter.opponents.every(isStoryRecruitable)?'recruited':'defeated'}!`;
             $('journey-copy').textContent=save.completed?`All ${STORY_OPPONENTS.length} installed rivals defeated. God Mode is unlocked and stays unlocked as the roster grows. ${storageNote()}`:`${save.cleared.length} of ${total} encounters cleared. ${bonusNote()}${recruitNote(encounter)} ${storageNote()}`;
             buttons(next?[{label:`Next: ${ROSTER[next.opponent].name}`,run:()=>{if(openingFor(next))scene(next);else void launch(next.stage,next);}},{label:'Story route',run:()=>selector(true)}]:[{label:'Story route',run:()=>selector(true)},{label:'Free-play levels',run:()=>selector(false)}]);
         }else{
+            const spoken=resultDialogue(encounter.id,finishedWave,encounter.stage,result===2?'draw':'lose',playerId(),encounter.opponents.length>1);
+            if(spoken.quotes.length)$('journey-content').append(storyLineList(spoken.quotes));
             $('journey-title').textContent=result===2?'Draw — try this encounter again.':'Retry this encounter.';
             $('journey-copy').textContent=`${gauntletNote(encounter)}${ROSTER[encounter.opponent].name} is waiting. Defeats and draws do not advance the route. Already earned recruits are kept. ${storageNote()}`;
             const actions=[{label:'Retry match',run:()=>{void launch(encounter.stage,encounter);}},{label:'Story route',run:()=>selector(true)}];
@@ -304,6 +350,12 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     modal.addEventListener('cancel',e=>{e.preventDefault();if(typeof document.dispatchEvent==='function'&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('sproto-menu-ui',{bubbles:true}));back();});progress.subscribe(status);status();
     return {
         get isOpen(){return modal.open;},get isActive(){return !!active;},finishMatch,onRoundEnd,beforeBossOutro,
+        /** Rival line for the versus card. A gauntlet handoff can add the bout that just ended. */
+        versusLine(rivalId:string){
+            if(card?.rival===rivalId)return card.text;
+            if(!active||active.opponents[wave]!==rivalId)return undefined;
+            return versusQuote(active.id,wave,active.stage).text;
+        },
         /** Stage of the next story fight while the player is between two fights, else null. Main keeps the song when its zone matches. */
         get musicCarry():StageId|null{return active&&settled!==null?nextFightStage(active,settled,wave):carryStage;},
         retryMatch(){

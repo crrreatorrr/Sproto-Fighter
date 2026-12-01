@@ -110,6 +110,7 @@ body:has(#fight-view:not([hidden])) #app main { padding: 0; }
 #fight-view .arena-bar { grid-column: 2; grid-row: 1; align-items: center; padding: 6px 14px; min-width: 0; gap: 12px; }
 #fight-view .arena-bar > div { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #fight-view .canvas-wrap {
+  position: relative;
   grid-column: 1 / -1; grid-row: 2; min-height: 0; overflow: hidden;
   background: #04060c; border-block: 1px solid #8a735366;
 }
