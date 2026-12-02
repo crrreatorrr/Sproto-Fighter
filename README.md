@@ -329,6 +329,7 @@ npm run check      # TypeScript
 npm run test:all   # vitest, then every check under scripts/ in parallel
 npm run test:fast  # the same without the four slow roster-wide audits
 node scripts/run-all.mjs throw duo   # only checks whose name matches
+QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   # one fixed dev-server port per worker
 ```
 
 GitHub Actions runs the typecheck, vitest, the build and every check on each
