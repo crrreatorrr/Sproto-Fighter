@@ -9,7 +9,7 @@ const compile = source => ts.transpileModule(source, {compilerOptions:{module:ts
 const load = async name => import('data:text/javascript;base64,'+Buffer.from(compile(read(name))).toString('base64'));
 const core=await import('data:text/javascript;base64,'+Buffer.from(bundledCore()).toString('base64')), events=await load('animationEvents.ts');
 const main=ts.createSourceFile('main.ts',read('main.ts'),ts.ScriptTarget.Latest,true);
-const names=['advanceRoundFrame','start','pause','restart'];
+const names=['advanceRoundFrame','start','pause','resultShowing','restart'];
 const declarations=main.statements.filter(n=>ts.isFunctionDeclaration(n)&&names.includes(n.name?.text));
 assert.equal(declarations.length,names.length);
 const functions=declarations.map(n=>n.getText(main)).join('\n');

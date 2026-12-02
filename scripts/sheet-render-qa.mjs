@@ -138,7 +138,7 @@ window.ready = true;
 
 const server = await createServer({
   root, configFile: false, publicDir: dist, logLevel: 'error',
-  server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/art/**', '**/docs/**', '**/public/**', '**/dist/**'] } },
+  server: { host: '127.0.0.1', port: Number(process.env.QA_PORT) || 0, strictPort: !!process.env.QA_PORT, watch: { ignored: ['**/art/**', '**/docs/**', '**/public/**', '**/dist/**'] } },
   optimizeDeps: { noDiscovery: true, include: [] },
   plugins: [{
     name: 'sheet-render-qa-harness',

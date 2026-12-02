@@ -616,7 +616,8 @@ function start() {
 }
 /** A finished round's screen, or TUTORIAL COMPLETE (the tutorial's round never ends, so its phase stays 'fight'). */
 function resultShowing() {
-    return (presentation.phase === 'result' && !storyAnimation.active) || (training === tutorialCoach && tutorialCoach.complete);
+    // `typeof` so the presentation harness can run pause() without the tutorial coach.
+    return (presentation.phase === 'result' && !storyAnimation.active) || (typeof tutorialCoach !== 'undefined' && training === tutorialCoach && tutorialCoach.complete);
 }
 function pause() {
     if (!started || resultShowing() || online)

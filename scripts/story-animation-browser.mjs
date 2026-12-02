@@ -6,7 +6,7 @@ import {writeFileSync} from 'node:fs';
 //   STORY_EVIDENCE=1 node scripts/story-animation-browser.mjs
 // or STORY_EVIDENCE=<directory> to write somewhere else. A normal run leaves the tree clean.
 const evidenceDir=!process.env.STORY_EVIDENCE?null:process.env.STORY_EVIDENCE==='1'?'docs/evidence/story-animations-20261104':process.env.STORY_EVIDENCE;
-const server=process.env.BASE_URL?null:await createServer({server:{host:'127.0.0.1',port:0}});
+const server=process.env.BASE_URL?null:await createServer({server:{host:'127.0.0.1',port:Number(process.env.QA_PORT)||0,strictPort:!!process.env.QA_PORT}});
 if(server)await server.listen();
 const base=process.env.BASE_URL||'http://127.0.0.1:'+server.httpServer.address().port+'/';
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined)}).catch(async error=>{await server?.close();throw error;});

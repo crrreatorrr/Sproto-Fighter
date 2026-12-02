@@ -5,6 +5,7 @@
 //   node scripts/run-all.mjs --fast     skip the slow roster-wide audits
 //   node scripts/run-all.mjs -j 2       limit parallel processes (default: CPU count)
 //   node scripts/run-all.mjs throw duo  only checks whose file name contains a filter
+//   QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   one fixed dev-server port per worker
 //
 // Exit status is non-zero when any check fails. Each failing check's output is
 // printed in full after the summary; passing output is kept quiet.
@@ -52,10 +53,15 @@ if (!checks.length) {
 const started = Date.now();
 const results = [];
 let next = 0;
-function run(file) {
+// QA_PORTS=5405,5415 gives each parallel worker its own fixed port (QA_PORT for the browser checks), so
+// two checks never ask for the same one. Without it each check's dev server picks its own port.
+const ports = (process.env.QA_PORTS ?? '').split(',').map(Number).filter(Boolean);
+if (ports.length && ports.length < jobs) jobs = ports.length;
+function run(file, worker) {
   return new Promise(resolve => {
     const t0 = Date.now();
-    const child = spawn(process.execPath, [join('scripts', file)], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const env = ports.length ? { ...process.env, QA_PORT: String(ports[worker]) } : process.env;
+    const child = spawn(process.execPath, [join('scripts', file)], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     child.stdout.on('data', d => { output += d; });
     child.stderr.on('data', d => { output += d; });
@@ -67,11 +73,11 @@ function run(file) {
     });
   });
 }
-async function worker() {
-  while (next < checks.length) await run(checks[next++]);
+async function worker(index) {
+  while (next < checks.length) await run(checks[next++], index);
 }
 console.log(`Running ${checks.length} checks with ${Math.min(jobs, checks.length)} parallel jobs${fast ? ' (--fast)' : ''}.`);
-await Promise.all(Array.from({ length: Math.min(jobs, checks.length) }, worker));
+await Promise.all(Array.from({ length: Math.min(jobs, checks.length) }, (_, index) => worker(index)));
 
 const failed = results.filter(r => r.code !== 0);
 for (const r of failed) {

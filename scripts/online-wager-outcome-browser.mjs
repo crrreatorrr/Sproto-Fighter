@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch { console.log('SKIP: playwright not installed.'); process.exit(0); }
 const { createServer } = await import('vite');
-const server = await createServer({ server: { host: '127.0.0.1', port: Number(process.env.QA_PORT) || 0 }, logLevel: 'error' });
+const server = await createServer({ server: { host: '127.0.0.1', port: Number(process.env.QA_PORT) || 0, strictPort: !!process.env.QA_PORT }, logLevel: 'error' });
 await server.listen();
 const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
 const OP = { START: 2, OUTCOME: 6 };

@@ -6,7 +6,7 @@
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import assert from 'node:assert/strict';
-const server=process.env.BASE_URL?null:await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});
+const server=process.env.BASE_URL?null:await createServer({server:{host:'127.0.0.1',port:Number(process.env.QA_PORT)||0,strictPort:!!process.env.QA_PORT},logLevel:'error'});
 if(server)await server.listen();
 const base=process.env.BASE_URL||'http://127.0.0.1:'+server.httpServer.address().port+'/';
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined}).catch(async error=>{await server?.close();throw error;});
