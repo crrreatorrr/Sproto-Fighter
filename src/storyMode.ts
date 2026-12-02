@@ -154,11 +154,13 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         const cleared=between&&from?clearDialogue(from.stage):undefined;
         const prior=between&&from?resultDialogue(from.id,from.opponents.length-1,from.stage,'win',player,from.opponents.length>1):undefined;
         const remembered=[...grantCards(prior?.pickups??[]),...grantCards(cleared?.pickups??[])];
+        // A clear that leads straight into the next region skips the result screen, so its bonus recruit is told here.
+        const bonus=between&&from?bonusNote().trim():'';
         if(kind==='opening')journal.mark('opening');
         if(between){journal.mark(`arrival:${encounter.stage}`);if(from)journal.mark(`clear:${from.stage}`);}
         const opening=openingFor(encounter);
         if(opening){
-            const handoff=[prior?.quotes[0]?.text,...remembered].filter(Boolean).join(' ');
+            const handoff=[prior?.quotes[0]?.text,...remembered,bonus].filter(Boolean).join(' ');
             if(handoff)pendingNotice=handoff;
             openingCutscene(encounter,opening);return;
         }
@@ -167,7 +169,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         const cards=[...(prior?.onScreen??[]),...remembered,...(cleared?.onScreen??[]),...arrival.onScreen];
         $('journey-kicker').textContent=`STORY / ${level.name.toUpperCase()}`;
         $('journey-title').textContent=between?`Next stop: ${level.name}`:encounter.gauntlet==='final'?`Final gauntlet: ${level.name}`:kind==='opening'?'One Way Up':`Return to ${level.name}`;
-        $('journey-copy').textContent=`${gauntletNote(encounter)}Next: encounter ${encounter.index+1} of ${total} against ${names(encounter)}. ${storageNote()}`;
+        $('journey-copy').textContent=`${bonus?bonus+' ':''}${gauntletNote(encounter)}Next: encounter ${encounter.index+1} of ${total} against ${names(encounter)}. ${storageNote()}`;
         const slate=document.createElement('div');slate.className='story-slate';slate.style.setProperty('--stage-accent',level.accent);
         const label=document.createElement('span');label.textContent=`STAGE ${encounter.chapter}`;
         const theme=document.createElement('strong');theme.textContent=level.theme;

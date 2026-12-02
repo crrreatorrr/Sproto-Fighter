@@ -475,6 +475,22 @@ try {
     const after=t.progress.snapshot().nextIndex;assert.ok(after===null||after>next);
     if(after!==null){await t.action(0);await flush();assert.equal(t.story.snapshot().encounter.index,after,'continuation skips preserved clears');}
   });
+  await check('every bonus recruit is announced, including at a region boundary',async()=>{
+    const t=fresh();await t.begin();const missed=[];let bonuses=0;
+    for(const encounter of STORY_ENCOUNTERS){
+      for(let wave=0;wave<encounter.opponents.length;wave++){
+        assert.equal(t.story.finishMatch(0),true);
+        const bonus=wave===encounter.opponents.length-1?t.progress.lastBonus():null;
+        assert.equal(t.story.onRoundEnd(0),true);
+        const line=bonus&&`Bonus recruit: ${ROSTER[bonus].name}`;
+        let seen=!!bonus&&t.$('journey-copy').textContent.includes(line);
+        t.skipCutscene();await flush();
+        if(bonus){bonuses++;seen||=t.$('journey-copy').textContent.includes(line);if(!seen)missed.push(`${encounter.index+1}:${bonus}`);}
+      }
+      if(encounter.index<TOTAL-1){if(!t.skipCutscene()){await t.action(0);t.skipCutscene();}await flush();}
+    }
+    assert.ok(bonuses>0);assert.deepEqual(missed,[]);
+  });
   await check('full installed route in normal and God Mode follows every wave and ends with a durable reward',async()=>{
     const outcomes=[];
     for(const testing of [false,true]){
