@@ -119,4 +119,18 @@ check('online matches equal offline replays at every checksum across latency, ji
   }
   console.log('  ' + summary.filter((_, i) => i % 5 === 0).join('\n  '));
 });
+check('a packet carries at most four checksums and the rest go out in the next packets', () => {
+  // checksumEvery 1 and a remote side that catches up in one burst: many frames confirm before one packet goes out.
+  const a = new RollbackSession(createState('rivet', 'versus', 'vela'), { localSlot: 0, inputDelay: 1, checksumEvery: 1 });
+  for (let i = 0; i < 12; i++) { a.addLocalInput(0); a.advance(); }
+  a.addRemoteInputs(0, new Array(12).fill(0), 12, 12);
+  a.advance();
+  const confirmed = a.confirmedFrame;
+  assert.ok(confirmed >= 8, `confirmed ${confirmed}`);
+  const sent = [];
+  for (let n = 0; n < 6; n++) { const { checksums } = a.makePacket(n); assert.ok(checksums.length <= 4); sent.push(...checksums.map(([f]) => f)); }
+  const expected = Array.from({ length: confirmed + 1 }, (_, f) => f);
+  assert.deepEqual([...new Set(sent)].sort((x, y) => x - y), expected, 'every confirmed checksum is sent once');
+  assert.equal(new Set(sent).size, sent.length, 'none twice');
+});
 console.log(`${checks} rollback groups passed.`);
