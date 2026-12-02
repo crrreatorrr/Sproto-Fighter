@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SAVE_MAX_BYTES, createProgressStore, type ProgressCloud, type SaveResult } from '@metaverse/hub-sdk';
+import { SAVE_MAX_BYTES, createHubSdk, createNakamaClient, createProgressStore, memoryKeyValue, type ProgressCloud, type SaveResult } from '@metaverse/hub-sdk';
 
 type Disk = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
 const disk = (seed: Record<string, string> = {}): Disk => {
@@ -83,6 +83,30 @@ describe('story progress per hub account', () => {
     await p.attach(server.as('alice'), 'alice');
     expect(p.isCleared(e.index)).toBe(true);
     expect(createStoryProgress(browser, undefined, undefined, createProgressStore).isCleared(e.index)).toBe(false);
+  });
+
+  it('gives held wins to this browser when the hub visit never answers (SDK request timeout)', async () => {
+    const { STORY_ENCOUNTERS, createStoryProgress } = await import('../src/storyProgress');
+    const { connectHub } = await import('../src/hub/link');
+    const browser = disk(), e = STORY_ENCOUNTERS[0];
+    const p = createStoryProgress(browser, undefined, undefined, createProgressStore);
+    p.hold();
+    expect(p.begin(e.index)).toBe(true);
+    for (let wave = 0; wave < e.opponents.length; wave++) expect(p.win(e.index, wave)).toBe(true);
+    // A portal ticket and a hub that accepts the connection but never answers. Before hub SDK 0.12, init
+    // waited forever, so src/main.ts never settled the owner and these wins lived only in memory.
+    const hung = () => new Promise<Response>(() => {});
+    const sdk = createHubSdk({
+      client: createNakamaClient({ serverUrl: 'http://hub.invalid', serverKey: 'k', fetchImpl: hung, requestTimeoutMs: 25 }),
+      local: memoryKeyValue(), session: memoryKeyValue(), readHash: () => '#t=ticket', writeHash: () => {}, assign: () => {},
+    });
+    const link = await connectHub(sdk);
+    expect(link.connected).toBe(false);
+    expect(link.error).toMatch(/time/i);
+    // What src/main.ts does with a visit that did not connect.
+    if (link.connected && link.playerId) await p.attach(link.sdk, link.playerId); else p.release();
+    expect(p.snapshot().owner).toBe('device');
+    expect(createStoryProgress(browser, undefined, undefined, createProgressStore).isCleared(e.index)).toBe(true);
   });
 
   it('sends unsynced account progress with a keepalive save when the page is left', async () => {
