@@ -216,8 +216,9 @@ Story difficulty follows the actual 248-encounter route and offers an optional
 easier retry after three losses on an encounter.
 
 The fighter select's **Rules** choice switches CPU and local versus fights between
-Classic (one untimed round) and **Best of 3**: best of three round wins, a
-60-second combat clock, counter-hits, defense meter and just-defend. **Rival
+Classic (one untimed round) and **Best of 3**: best of three round wins (a
+drawn round scores for nobody, and a second drawn round ends the match on the
+rounds already won), a 60-second combat clock, counter-hits, defense meter and just-defend. **Rival
 behavior** also offers the **Tutorial** (six guided lessons on the practice dummy:
 move and block, chain to a finisher, throw and tech, dash cancel, jump cancel and
 quick rise, Team Special) and **Training** (exact collision rectangles,
