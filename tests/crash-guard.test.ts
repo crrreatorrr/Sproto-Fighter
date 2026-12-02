@@ -350,4 +350,33 @@ describe('frame accounting and the panel (review fixes)', () => {
     expect(story.open).toBe(false);
     expect(appended).toHaveLength(1);
   });
+  it('answers a controller: A or Start presses Reload once released and pressed again', () => {
+    const listeners: (() => void)[] = [];
+    const el = (tag: string) => ({
+      tag, isConnected: true, children: [] as unknown[], setAttribute() {}, append(...c: unknown[]) { this.children.push(...c); },
+      addEventListener(type: string, fn: () => void) { if (type === 'click') listeners.push(fn); }, focus() {}, remove() { this.isConnected = false; },
+      click() { for (const fn of listeners) fn(); },
+    });
+    const doc = { createElement: el, querySelectorAll: () => [], pointerLockElement: null };
+    const parent = { ownerDocument: doc, querySelector: () => null, append() {} };
+    const reload = vi.fn();
+    let pressed: number[] = [0];
+    const frames: (() => void)[] = [];
+    const overlay = showCrashPanel(
+      { source: 'frame', message: 'x', stack: '', count: 3, fatal: true },
+      { parent: parent as unknown as HTMLElement, reload,
+        getGamepads: () => [{ buttons: Array.from({ length: 10 }, (_, i) => ({ pressed: pressed.includes(i) })) }],
+        nextFrame: fn => { frames.push(fn); } },
+    );
+    const tick = () => frames.shift()?.();
+    tick(); tick();
+    expect(reload).not.toHaveBeenCalled(); // A was already held when the panel opened
+    pressed = []; tick();
+    pressed = [0]; tick();
+    expect(reload).toHaveBeenCalledTimes(1);
+    pressed = []; tick(); pressed = [9]; tick();
+    expect(reload).toHaveBeenCalledTimes(2);
+    overlay.remove(); tick();
+    expect(frames).toHaveLength(0); // stops polling once the panel is gone
+  });
 });

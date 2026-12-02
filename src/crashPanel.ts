@@ -7,7 +7,13 @@ import type { CrashReport } from './crash';
  */
 export function showCrashPanel(
   report: CrashReport,
-  opts: { parent?: HTMLElement; reload?: () => void } = {},
+  opts: {
+    parent?: HTMLElement;
+    reload?: () => void;
+    /** Defaults to `navigator.getGamepads` and `requestAnimationFrame`; tests pass their own. */
+    getGamepads?: () => ArrayLike<{ buttons: ArrayLike<{ pressed: boolean }> } | null>;
+    nextFrame?: (fn: () => void) => void;
+  } = {},
 ): HTMLElement {
   const parent = opts.parent ?? document.body;
   const doc = parent.ownerDocument;
@@ -59,5 +65,36 @@ export function showCrashPanel(
   parent.append(overlay);
   if (doc.pointerLockElement) doc.exitPointerLock?.();
   button.focus();
+  pollControllers(overlay, button, opts.getGamepads, opts.nextFrame);
   return overlay;
+}
+
+/** Standard-mapping A and Start. */
+const CONFIRM_BUTTONS = [0, 9];
+
+/**
+ * The game's own controller polling stops with the paused frame loop, so the panel watches the
+ * controllers itself: a fresh A or Start press (after everything held when it opened is released)
+ * presses its button. Polling ends when the panel leaves the page.
+ */
+function pollControllers(
+  overlay: HTMLElement,
+  button: HTMLButtonElement,
+  getGamepads: (() => ArrayLike<{ buttons: ArrayLike<{ pressed: boolean }> } | null>) | undefined =
+    typeof navigator !== 'undefined' && navigator.getGamepads ? () => navigator.getGamepads() : undefined,
+  nextFrame = typeof requestAnimationFrame === 'function' ? (fn: () => void) => { requestAnimationFrame(fn); } : undefined,
+): void {
+  if (!getGamepads || !nextFrame) return;
+  let armed = false;
+  const tick = () => {
+    if (!overlay.isConnected) return;
+    let confirm = false;
+    try {
+      for (const pad of Array.from(getGamepads())) if (pad) for (const i of CONFIRM_BUTTONS) confirm ||= !!pad.buttons[i]?.pressed;
+    } catch { /* no controller access */ }
+    if (!confirm) armed = true;
+    else if (armed) { armed = false; button.click(); }
+    nextFrame(tick);
+  };
+  nextFrame(tick);
 }

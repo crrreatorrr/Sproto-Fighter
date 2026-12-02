@@ -244,6 +244,15 @@ async function chooseFightPartner(setup:SelectionSetup){
     if(partner)await launchSelection({...setup,partner});
 }
 let toastTimer=0;
+let controllerAudioHinted=false;
+/**
+ * Browsers start Web Audio only after a key press, click or tap: a controller button is not one, so a player who
+ * uses only a controller would hear nothing and not know why. Say so once, if sound is still off shortly after.
+ */
+function hintControllerAudio(){
+ if(controllerAudioHinted)return;controllerAudioHinted=true;
+ window.setTimeout(()=>{if(audio.status().context!=='running')hubToast('Sound is off',' Browsers start sound only after a key press or a click. Press any key or click once to turn it on.');},800);
+}
 function hubToast(title:string,sub:string){
  const toast=$('hub-toast');toast.replaceChildren();
  const heading=document.createElement('b');heading.textContent=title;
@@ -892,6 +901,11 @@ window.addEventListener('keydown', e => {
     if (remapping) { remapping = null; updateControls(); }
     if (running && started && !online) pause();
 }, { capture: true });
+// Browsers usually keep the Escape that ends full screen to themselves, so the keydown above may never arrive.
+// Leaving full screen while a local round runs pauses it either way (only while running: pause() toggles).
+document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && running && started && !online) pause();
+});
 window.addEventListener('blur', () => {
     blockedKeys.clear();
     held.clear();
@@ -925,7 +939,7 @@ function pollPad(): number {
     if (!online) $('device').textContent = frame.count > 1 ? '2 CONTROLLERS CONNECTED' : 'CONTROLLER CONNECTED';
     const buttons = pad.buttons.map(b => b.pressed ? 1 : 0);
     // `typeof` so the versus harness can run this function without the audio module.
-    if ((buttons.some(Boolean) || menuDirection(buttons, pad.axes)) && typeof audio !== 'undefined') audio.unlock();
+    if ((buttons.some(Boolean) || menuDirection(buttons, pad.axes)) && typeof audio !== 'undefined' && !audio.unlock()) hintControllerAudio();
     if(document.querySelector?.('#partner-picker:not([hidden])')&&!dialog.open){
         if(wasPartnerOpen)partnerPicker.pollPad(pad,buttons,previousPad);
         previousPad=buttons;
