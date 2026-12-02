@@ -37,8 +37,10 @@ is a late rival. Every story win, including a God Mode win, recruits the defeate
 fighter and opens the next encounter. Locked fighters can be previewed but
 cannot be P1 until recruited; CPU rival selection is unrestricted.
 
-The first rival plays at CPU skill 2 and the route rises to 10 (`STORY_START_SKILL`
-in `src/difficulty.ts`). Every third cleared encounter also recruits one fighter
+The first rival plays at CPU skill 2 and the route rises to 3.83, with each
+chapter's closing fight and every gauntlet a step above it and the finale at
+3.95 (`STORY_START_SKILL`, `STORY_ROUTE_END` and `STORY_FINAL_SKILL` in
+`src/difficulty.ts`). Every third cleared encounter also recruits one fighter
 from far down the route (never from the last two chapters, a gauntlet or a
 Relic-only fighter), so the roster opens faster than one fighter per win; that
 fighter still has to be beaten to clear their own encounter. The bonus comes
@@ -48,9 +50,10 @@ projectiles; chapter 3 keeps standard rules); the transformed bosses keep their
 own rules. No CPU rival gets Team Special meter it has not earned: God Mode
 fills only P1's meter.
 
-The route runs Trenches → City → Yacht → Castle → Bar → Verse → Hatchery,
-using the existing approved stage variations. The end of Verse is a sequential
-Artdude → Artchick encounter. The final encounter is Morelight → VMU. Each
+The route runs Trenches → City → Marina → Sproto Ranch → Castle → Bar →
+Hatchery → Verse, using the existing approved stage variations. The Hatchery
+ends with a sequential Artdude → Artchick encounter; the Verse holds Nick →
+Juicy. The final encounter is Morelight → VMU. Each
 refills health for its second bout. Losing, restarting, leaving or reloading
 restarts that encounter from its first opponent; the first fighter's earned
 recruitment is retained. There is no saved halfway checkpoint.
@@ -61,8 +64,9 @@ Mode. Newly installed rivals create new gaps to clear without erasing old wins.
 Continue selects the first uncleared encounter, not the number of old wins.
 
 **Settings → Testing → God Mode for testing** is immediately available. It
-prevents health loss and refills Team Special charge; changing it restarts the
-current encounter. Story wins persist in either mode; free-play wins do not.
+prevents health loss and refills Team Special charge. Changing it during a
+round applies at once, without a restart, and that round then counts as
+assisted (no hub rewards); in local versus it waits for the next round. Story wins persist in either mode; free-play wins do not.
 Testing mode turns off on reload. Completing the campaign also grants a durable
 God Mode selection reward. God Mode does not bypass P1 recruitment locks.
 
@@ -408,7 +412,7 @@ NAKAMA_URL=http://127.0.0.1:7350 HUB_DATABASE_URL=postgres://... node scripts/on
 
 ## Metaverse Hub integration
 
-The optional hub adapter uses the vendored `@metaverse/hub-sdk` 0.12.0 (see `vendor/hub-sdk/VENDOR.md`). A hub that never answers no longer holds a visit open: the SDK gives up after 15 seconds, and story progress made meanwhile stays in this browser. Story progress (cleared encounters, recruited fighters, God Mode) belongs to whoever plays: a visit from the hub saves it to that hub account, in this browser and in the account's cloud save, so it loads on any device and never shows up in another account. Play without a hub session keeps its own progress in this browser, and so does progress saved before accounts did; it never moves into an account. `src/storyProgress.ts` advances progress only through the SDK's `createProgressStore`. A linked visit can return to the hub, earn Tickets for defeating a story boss, and earn the Tidebreaker Belt after defeating the first story enemy, Halloween 2008. The client reports `fighter.boss_defeated` for the ten bosses the hub lists (`STORY_BOSSES` in `src/hub/config.ts`: the three Relic guardians, Golden Sproto, the art duo, Nick, Juicy, Morelight and VMU); the server pays 20 Tickets once per boss per day and the toast shows what it credited. Ordinary CPU wins report nothing, because the hub has no rule that pays them (its `fighter_win` ceiling is 0). CPU difficulty and first-clear travel as event data for a future per-difficulty rule. Losses, draws, practice and God Mode award no hub rewards: an assisted round reports nothing, so the SDK's `godMode` option is not needed (sending the event with it would still grant the Belt, and a hub without `trust_godmode_tickets` would pay it). God Mode still saves local story progression normally.
+The optional hub adapter uses the vendored `@metaverse/hub-sdk` 0.12.0 (see `vendor/hub-sdk/VENDOR.md`). A hub that never answers no longer holds a visit open: the SDK gives up after 15 seconds, and story progress made meanwhile stays in this browser. Story progress (cleared encounters, recruited fighters, God Mode) belongs to whoever plays: a visit from the hub saves it to that hub account, in this browser and in the account's cloud save, so it loads on any device and never shows up in another account. Play without a hub session keeps its own progress in this browser, and so does progress saved before accounts did; it never moves into an account. `src/storyProgress.ts` advances progress only through the SDK's `createProgressStore`. A linked visit can return to the hub, earn Tickets for defeating a story boss, and earn the Tidebreaker Belt after defeating Halloween 2008 (encounter 223, in the Hatchery chapter). That report still sends `world: 1`, the server's Belt rule from when Halloween 2008 was the first rival; it is a fixed wire value, not the chapter. The client reports `fighter.boss_defeated` for the ten bosses the hub lists (`STORY_BOSSES` in `src/hub/config.ts`: the three Relic guardians, Golden Sproto, the art duo, Nick, Juicy, Morelight and VMU); the server pays 20 Tickets once per boss per day and the toast shows what it credited. Ordinary CPU wins report nothing, because the hub has no rule that pays them (its `fighter_win` ceiling is 0). CPU difficulty and first-clear travel as event data for a future per-difficulty rule. Losses, draws, practice and God Mode award no hub rewards: an assisted round reports nothing, so the SDK's `godMode` option is not needed (sending the event with it would still grant the Belt, and a hub without `trust_godmode_tickets` would pay it). God Mode still saves local story progression normally.
 
 Five fighters require Hub Relics for new player recruitment:
 
