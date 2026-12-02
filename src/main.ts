@@ -1133,7 +1133,6 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
 function onlineFailureText(reason?: string) {
     const known: Record<string, string> = {
         insufficient_tickets: 'One player has fewer than 10 Tickets. Story bosses pay Tickets.',
-        not_eligible: 'This account cannot place wagers yet. Unwagered online play is open.',
         pair_limit: 'You two have played 5 wagered matches today. Try another opponent or play unwagered.',
         daily_wager_cap: 'Daily wager winnings limit reached. Unwagered online play is still open.',
         sim_mismatch: 'The other player is on a different game version. Reload to update.',
