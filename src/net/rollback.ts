@@ -117,9 +117,12 @@ export class RollbackSession<E = never> {
     this.compareChecksum(frame);
   }
 
-  /** Checksums of confirmed frames not yet sent: [frame, hash][] (call each tick, send, and forget). */
-  takeLocalChecksums(): [number, number][] {
-    const out = [...this.localChecksums.entries()].filter(([f]) => !this.sentChecksums.has(f));
+  /**
+   * Up to `limit` checksums of confirmed frames not yet sent, oldest first: [frame, hash][] (call each tick,
+   * send, and forget). Only the ones returned count as sent, so a backlog goes out over the next packets.
+   */
+  takeLocalChecksums(limit = Infinity): [number, number][] {
+    const out = [...this.localChecksums.entries()].filter(([f]) => !this.sentChecksums.has(f)).sort((x, y) => x[0] - y[0]).slice(0, limit);
     for (const [f] of out) this.sentChecksums.add(f);
     return out;
   }
@@ -145,7 +148,7 @@ export class RollbackSession<E = never> {
   makePacket(nowMs: number): InputPacket {
     const { start, inputs } = this.unacknowledgedLocal();
     return { start, inputs, frame: this.frame, ack: this.remoteFrame, advantage: this.localAdvantage,
-      checksums: this.takeLocalChecksums().slice(0, 4), stamp: nowMs >>> 0, echo: this.lastEchoStamp };
+      checksums: this.takeLocalChecksums(4), stamp: nowMs >>> 0, echo: this.lastEchoStamp };
   }
 
   /** Apply a received packet. `nowMs` is used with the echoed stamp to measure round-trip time. */

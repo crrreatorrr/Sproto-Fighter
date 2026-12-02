@@ -63,7 +63,7 @@ export class TutorialCoach {
     lesson = 0; cleared = 0; complete = false;
     private done: boolean[] = [];
     private walked = 0; private blocks = 0; private dashed = false; private dashCombo = 0;
-    private previous: { x: number; blockstun: number; combo: number; launcherHit: boolean; notice: string; caught: boolean } | null = null;
+    private previous: { frame: number; x: number; blockstun: number; combo: number; launcherHit: boolean; notice: string; caught: boolean } | null = null;
     private clock = 0;
 
     /** Start over from lesson one. */
@@ -92,7 +92,8 @@ export class TutorialCoach {
     }
 
     private observe(s: CombatState): void {
-        const [f, rival] = s.fighters, before = this.previous;
+        // A restarted round starts its frame count again: the jump back to the start mark is not walking.
+        const [f, rival] = s.fighters, before = this.previous && s.frame > this.previous.frame ? this.previous : null;
         const caught = s.throwState?.phase === 'hold' && s.throwState.victim === 0;
         const notice = s.noticeLife > 0 ? s.notice : '';
         if (before) {
@@ -125,7 +126,7 @@ export class TutorialCoach {
                     break;
             }
         }
-        this.previous = { x: f.x, blockstun: f.blockstun, combo: f.combo, launcherHit: f.move?.id === 'launcher' && !!f.move.hitConfirmed, notice, caught };
+        this.previous = { frame: s.frame, x: f.x, blockstun: f.blockstun, combo: f.combo, launcherHit: f.move?.id === 'launcher' && !!f.move.hitConfirmed, notice, caught };
     }
 
     /** The dummy only attacks when a lesson needs something to block, break or be hit by. */

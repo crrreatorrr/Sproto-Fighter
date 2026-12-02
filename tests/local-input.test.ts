@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { A } from '../src/core';
-import { DOUBLE_TAP_FRAMES, DoubleTapDash, FEEDBACK_KEY, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, padMask, pressedMask, rebindKey, rebindPad, resolveKeyConflicts } from '../src/localInput';
+import { DOUBLE_TAP_FRAMES, DoubleTapDash, FEEDBACK_KEY, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, padMask, pressedMask, rebindKey, rebindPad, resolveKeyConflicts, restoreKeyDefaults } from '../src/localInput';
 import { PAD, canBindPadButton } from '../src/gamepad';
 
 const P1_DEFAULTS = ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'ShiftLeft'];
@@ -92,6 +92,17 @@ describe('per-player remapping', () => {
     resolveKeyConflicts(p1(), p2);
     expect(p2.light).toBe(UNBOUND);
     expect(p2.medium).toBe('Period');
+  });
+  it('restores either player\'s defaults in full after a swap across players, without unbinding the other', () => {
+    for (const player of [0, 1]) {
+      const sets = [p1(), { ...P2_KEYS }];
+      rebindKey(sets, 0, 'light', 'Comma'); // P1 takes P2's Light key; P2 gets KeyJ.
+      restoreKeyDefaults(sets, player, [p1(), { ...P2_KEYS }]);
+      expect(sets[player]).toEqual(player === 0 ? p1() : { ...P2_KEYS });
+      expect(Object.values(sets[1 - player]).filter(code => code === UNBOUND)).toEqual([UNBOUND]); // only Dash, unbound by default
+      const all = [...Object.values(sets[0]), ...Object.values(sets[1])].filter(code => code !== UNBOUND);
+      expect(new Set(all).size).toBe(all.length);
+    }
   });
   it('keeps the feedback key (N) out of every mapping', () => {
     expect([...Object.values(p1()), ...Object.values(P2_KEYS)]).not.toContain(FEEDBACK_KEY);

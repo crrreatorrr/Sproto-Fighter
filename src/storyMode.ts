@@ -15,6 +15,8 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     const modal=$<HTMLDialogElement>('journey-dialog');
     const worlds=STORY_STAGE_IDS.map(id=>STAGES.find(s=>s.id===id)!);
     let active:Encounter|null=null,wave=0,settled:number|null=null,launching=false;
+    /** Bumped by leaveStory: a launch still loading when the player left must not start its run afterwards. */
+    let runGeneration=0;
     let view:'worlds'|'levels'|'cutscenes'|'scene'|'result'='worlds';
     /** Stage of the fight the result screen leads straight into (retry, next bout, next rival). Keeps that zone's song going. */
     let carryStage:StageId|null=null;
@@ -91,6 +93,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             else if(progress.currentWave(encounter.index)!==nextWave)return;
         }
         launching=true;
+        const generation=runGeneration;
         if(stopCutscene){
             stopCutscene();stopCutscene=null;
             $('journey-content').replaceChildren();
@@ -98,10 +101,13 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         modal.close();
         if(encounter)armCard(encounter,nextWave);else card=null;
         try{
-            if(!await hooks.launch(id,!!encounter,encounter?.opponents[nextWave],encounter?{skill:storyDifficulty(encounter,STORY_ENCOUNTERS,assist),assisted:assist}:undefined,startWithCountdown))throw new Error('Fighter art could not load.');
+            const launched=await hooks.launch(id,!!encounter,encounter?.opponents[nextWave],encounter?{skill:storyDifficulty(encounter,STORY_ENCOUNTERS,assist),assisted:assist}:undefined,startWithCountdown);
+            if(generation!==runGeneration)return;
+            if(!launched)throw new Error('Fighter art could not load.');
             active=encounter??null;wave=nextWave;settled=null;assisted=assist;carryStage=null;status();
         }catch(error){
             progress.abandonRun();active=null;settled=null;wave=0;carryStage=null;
+            if(generation!==runGeneration)return;
             $('journey-title').textContent='This match could not load.';
             $('journey-copy').textContent=`Your earned progress is unchanged. ${encounter&&encounter.opponents.length>1?'The two-bout encounter restarts from its first opponent. ':''}Try again or choose another destination.`;
             buttons([{label:encounter?'Retry encounter':'Retry match',run:()=>{void launch(id,encounter,{startWithCountdown});}},{label:'Story route',run:()=>selector(true)}]);
@@ -129,11 +135,13 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         const cleared=between&&from?clearDialogue(from.stage):undefined;
         const prior=between&&from?resultDialogue(from.id,from.opponents.length-1,from.stage,'win',player,from.opponents.length>1):undefined;
         const remembered=from ? rememberedAtKO.splice(0) : [];
+        // A clear that leads straight into the next region skips the result screen, so its bonus recruit is told here.
+        const bonus=between&&from?bonusNote().trim():'';
         if(kind==='opening')journal.mark('opening');
         if(between){journal.mark(`arrival:${encounter.stage}`);if(from)journal.mark(`clear:${from.stage}`);}
         const opening=openingFor(encounter);
         if(opening){
-            const handoff=[prior?.quotes[0]?.text,...remembered].filter(Boolean).join(' ');
+            const handoff=[prior?.quotes[0]?.text,...remembered,bonus].filter(Boolean).join(' ');
             if(handoff)pendingNotice=handoff;
             openingCutscene(encounter,opening);return;
         }
@@ -148,7 +156,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             const cards=[...(prior?.onScreen??[]),...remembered,...(cleared?.onScreen??[]),...arrival.onScreen];
             $('journey-kicker').textContent=`STORY / ${level.name.toUpperCase()}`;
             $('journey-title').textContent=between?`Next stop: ${level.name}`:encounter.gauntlet==='final'?`Final gauntlet: ${level.name}`:kind==='opening'?'One Way Up':`Return to ${level.name}`;
-            $('journey-copy').textContent=`${gauntletNote(encounter)}Next: encounter ${encounter.index+1} of ${total} against ${names(encounter)}. ${storageNote()}`;
+            $('journey-copy').textContent=`${bonus?bonus+' ':''}${gauntletNote(encounter)}Next: encounter ${encounter.index+1} of ${total} against ${names(encounter)}. ${storageNote()}`;
             const slate=document.createElement('div');slate.className='story-slate';slate.style.setProperty('--stage-accent',level.accent);
             const label=document.createElement('span');label.textContent=`STAGE ${encounter.chapter}`;
             const theme=document.createElement('strong');theme.textContent=level.theme;
@@ -374,7 +382,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             if(active){const encounter=active;progress.abandonRun();settled=null;void launch(encounter.stage,encounter);return true;}
             settled=null;progress.abandonRun();return false;
         },
-        leaveStory(){progress.abandonRun();active=null;settled=null;wave=0;carryStage=null;status();},
+        leaveStory(){runGeneration++;progress.abandonRun();active=null;settled=null;wave=0;carryStage=null;status();},
         snapshot:()=>({active:active?.stage??null,encounter:active?{...active,opponents:[...active.opponents]}:null,wave,assisted,cpuSkill:active?storyDifficulty(active,STORY_ENCOUNTERS,assisted):null,opponent:active?.opponents[wave]??null,view,launching,...progress.snapshot()}),
     };
 }

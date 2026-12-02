@@ -2,7 +2,7 @@ import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
-const server=await createServer({server:{host:'127.0.0.1',port:0}});await server.listen();
+const server=await createServer({server:{host:'127.0.0.1',port:Number(process.env.QA_PORT)||0,strictPort:!!process.env.QA_PORT}});await server.listen();
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined)}).catch(async e=>{await server.close();throw e;});
 const base='http://127.0.0.1:'+server.httpServer.address().port+'/',out=process.env.CAMPAIGN_BROWSER_OUTPUT,errors=[],failures=[];
 if(out)mkdirSync(out,{recursive:true});

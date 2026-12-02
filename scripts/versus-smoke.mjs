@@ -23,7 +23,7 @@ class Element{
 globalThis.document={createElement:tag=>new Element(tag)};
 let checks=0;const check=(name,fn)=>{fn();checks++;console.log('PASS:',name);};
 // Explicit ambient main state for hooks extracted into their own VM context.
-const optionalMainState=()=>({bootArtReady:true,training:null,depthRoundStarts:[],matchDepthOptions:null,cpuSkill:4});
+const optionalMainState=()=>({bootArtReady:true,leaveGeneration:0,training:null,depthRoundStarts:[],matchDepthOptions:null,cpuSkill:4});
 function ui(done=()=>{}){const host=new Element('div'),screen=createVersusScreen(host,done),root=host.children[0],lineup=root.children[1];return {screen,root,cards:[lineup.children[0],lineup.children[2]],button:root.children[2]};}
 check('all installed portraits exist and all ordered matchups preserve exact selector names, original images and pair identity',()=>{
  const t=ui();for(const id of core.PLAYABLE_FIGHTERS)assert.ok(existsSync(new URL('../public'+portraitLarge(id),import.meta.url)),id+' versus portrait exists');

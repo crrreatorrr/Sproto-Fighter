@@ -104,8 +104,11 @@ export function step(s: CombatState, inputs: [
     // Inputs can begin hitstop (for example a throw break). Advance known
     // commitment only after that early return, with the same ticks as physics.
     for (const memory of s.cpu!) memory.combatTicks++;
+    // Where both stood before either moved. Seat 0 moves first in this loop, so reading the
+    // rival's live position would give seat 1 a later (post-move) view than seat 0 gets.
+    const startX = [s.fighters[0].x, s.fighters[1].x], startFacing = [s.fighters[0].facing, s.fighters[1].facing];
     for (let i = 0; i < 2; i++) {
-        const f = s.fighters[i], other = s.fighters[1 - i];
+        const f = s.fighters[i], other = s.fighters[1 - i], otherX = startX[1 - i];
         if(f.slow>0)f.slow--;
         if(f.throwInvuln>0)f.throwInvuln--;
         if(f.strikeInvuln>0)f.strikeInvuln--;
@@ -127,7 +130,7 @@ export function step(s: CombatState, inputs: [
             f.dashLock--;
         if(s.throwState && (i===s.throwState.attacker || (s.throwState.phase==='hold'&&i===s.throwState.victim))){f.vx=0;f.vy=0;f.prev=f.input;continue;}
         if (grounded(f) && !f.move && !f.stun && !f.blockstun && !f.dash)
-            f.facing = other.x >= f.x ? 1 : -1;
+            f.facing = otherX >= f.x ? 1 : -1;
         // Once its three committed frames finish, crouch or an opposite
         // direction can brake a dash. Neutral release alone keeps the tap dash.
         const horizontal=((f.input&A.right)?1:0)-((f.input&A.left)?1:0);
@@ -157,7 +160,7 @@ export function step(s: CombatState, inputs: [
                 const target = (f.input & (A.down|A.block)) ? 0 : dir * speed * (running?1.35:1);
                 const acceleration = target === 0 ? speed * .7 : target * f.vx < 0 ? speed * 1.45 : speed * .55;
                 approach(target, acceleration);
-            } else if(f.move.id==='special' && f.move.t>=6 && f.move.t<=COMBAT_STYLES[f.id].specialFrames.at(-1)!){f.vx=f.facing*Math.min(COMBAT_STYLES[f.id].advance??0,Math.max(0,(other.x-f.x)*f.facing-65));}
+            } else if(f.move.id==='special' && f.move.t>=6 && f.move.t<=COMBAT_STYLES[f.id].specialFrames.at(-1)!){f.vx=f.facing*Math.min(COMBAT_STYLES[f.id].advance??0,Math.max(0,(otherX-f.x)*f.facing-65));}
             else f.vx *= .7;
         }
         else
@@ -190,7 +193,7 @@ export function step(s: CombatState, inputs: [
                     f.vx*=.25;effect(s,f.x,FLOOR-8,'hit',ROSTER[f.id].color);
                 }
                 // Resolve a cross-up before executing a buffered grounded action.
-                if(!f.move&&!f.stun&&!f.blockstun&&!f.dash)f.facing=other.x>=f.x?1:-1;
+                if(!f.move&&!f.stun&&!f.blockstun&&!f.dash)f.facing=otherX>=f.x?1:-1;
                 // Consume buffered jump/attack on touchdown, not one input frame later.
                 act(s, f);
             }
@@ -216,7 +219,10 @@ export function step(s: CombatState, inputs: [
         // At a flush wall a back throw can land exactly on the holder's x.
         // Preserve the throw's side in that tie; do not send the victim back
         // to the front merely because player zero is processed first.
-        const tieDirection=a.reaction?.kind==='knockdown'?-a.reaction.direction:b.reaction?.kind==='knockdown'?b.reaction.direction:1;
+        // Otherwise keep the sides they had before this frame (positions, then facing), and only when
+        // nothing tells them apart alternate by frame, so seat 0 is not always the one cornered.
+        const tieDirection=a.reaction?.kind==='knockdown'?-a.reaction.direction:b.reaction?.kind==='knockdown'?b.reaction.direction:
+            startX[0]!==startX[1]?(startX[0]<startX[1]?1:-1):startFacing[0]!==startFacing[1]?startFacing[0]:(s.frame&1?-1:1);
         const d = Math.abs(a.x-b.x)<.001 ? tieDirection : a.x<b.x?1:-1;
         // Expand the floor contact over several ticks; a full-width correction
         // on touchdown would jerk a stationary holder sideways in one frame.
@@ -282,8 +288,10 @@ export function step(s: CombatState, inputs: [
         const contact = rectanglesOverlap(getHitbox(f, attack.id, m), meleeHurtboxes[1-i]);
         const throwable = attack.id !== 'grab' || (!s.throwState && grounded(f) && grounded(other) && other.stun === 0 && other.blockstun === 0 && other.throwInvuln === 0);
         if (!endingKO && !specialImmune[1-i] && active && !m.projectile && (attack.id === 'special' || !isDown(other)) && throwable && contact && (attack.id === 'grab' || other.strikeInvuln === 0)) {
+            // `connected` (chain and dash-cancel eligibility) is set by damage() when the strike lands or is
+            // guarded, and by beginThrow for a grab. A contact damage() refuses (the juggle cap, a downed or
+            // protected body) spends the attack but does not count as connected.
             attack.hit = true;
-            attack.connected = true;
             hits.push({ i, m, id: attack.id });
         }
         if (attack.t >= m.startup + m.active + m.recovery)

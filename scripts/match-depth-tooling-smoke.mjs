@@ -33,9 +33,11 @@ if(typeof core.enableMatchDepth!=='function') {
   assert.equal(between.rawOutcome,'timeout');assert.equal(between.resolution,'round-score');
   const neutral={...core,cpuInput:()=>0};
   const drawn=playMatch(neutral,['rivet','vela'],{...options,maxFrames:7201});
-  assert.equal(drawn.matchDepth.complete,false,'drawn timer rounds do not decide a best-of-three match');
-  assert.deepEqual(drawn.rounds.map(r=>r.outcome),['timer','timer','frame-cap']);
-  assert.equal(drawn.rawWinner,null);assert.equal(drawn.rawOutcome,'timeout');
+  // A drawn round scores for nobody; the second one ends the match as a draw (it used to run until the frame cap).
+  assert.equal(drawn.matchDepth.complete,true,'the second drawn timer round ends a best-of-three match');
+  assert.deepEqual(drawn.matchDepth.wins,[0,0]);
+  assert.deepEqual(drawn.rounds.map(r=>r.outcome),['timer','timer']);
+  assert.equal(drawn.rawWinner,null,'a drawn match has no winner');
   const summary=summarize(core,[match,capped]);
   assert.equal(summary.rounds.completed,match.rounds.filter(r=>r.complete).length);
   assert.equal(summary.rounds.partial,1);assert.equal(summary.rawDraws,1);

@@ -26,9 +26,13 @@ export const TICKETS_PER_VERSE = 10;
 export type DifficultyTier = 'easy' | 'normal' | 'hard' | 'expert';
 export const difficultyTier = (skill: number): DifficultyTier => skill >= 10 ? 'expert' : skill >= 7 ? 'hard' : skill >= 4 ? 'normal' : 'easy';
 
-/** Relic trigger. The server grants the Tidebreaker Belt for `{ world: 1 }` only. */
+/**
+ * Relic trigger. The server grants the Tidebreaker Belt for `{ world: 1 }` only. `world: 1` is a fixed
+ * wire value from when Halloween 2008 opened the campaign; he is now encounter 223 (chapter 7), and the
+ * boss event carries the real chapter. Changing it would stop the Belt until the hub's rule changes too.
+ */
 export const STORY_EVENT = 'fighter.story_level_complete';
-/** Halloween 2008, the first story rival. Keep the existing world-1 wire contract. */
+/** Halloween 2008 (encounter 223, chapter 7; once the first story rival). Keep the existing world-1 wire contract. */
 export const BELT_OPPONENT = 'zephyr';
 export const BELT_WORLD = 1;
 export const BELT_RELIC = 'tidebreaker_belt';

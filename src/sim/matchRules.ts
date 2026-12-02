@@ -1,6 +1,7 @@
 // Optional match-depth rules. Absent configuration preserves the online ruleset.
 import { A, GRAVITY, TICK_RATE } from './constants';
 import { createState } from './combat';
+import { createCpuMemory } from './cpuState';
 import type { CombatState } from './types';
 import type { PlayableFighterId } from './roster';
 export type MatchModifier = 'none' | 'double-meter' | 'low-gravity' | 'specials-only' | 'sudden-death' | 'reflect-projectiles';
@@ -45,7 +46,10 @@ export function tickMatchDepth(s: CombatState): void {
     if (s.winner !== null && !m.roundRecorded) {
         m.roundRecorded = true;
         if (s.winner < 2) m.wins[s.winner]++;
-        m.complete = !m.rounds || m.wins.some(w => w >= 2);
+        // A drawn round scores for nobody, so repeated draws could go on forever: the second draw ends the
+        // match, which the rounds already won then decide (equal means a drawn match).
+        const draws = m.round - m.wins[0] - m.wins[1];
+        m.complete = !m.rounds || m.wins.some(w => w >= 2) || draws >= 2;
     }
 }
 /** Between-round presentation calls this; input-only replay calls it on its next step. */
@@ -61,6 +65,9 @@ export function nextMatchRound(s: CombatState): boolean {
     s.throwState = null; s.winner = null; s.notice = 'ROUND ' + (m.round + 1); s.noticeLife = 120;
     m.round++; m.remaining = 60 * TICK_RATE; m.roundRecorded = false;
     m.meter = [0, 0]; m.backPressed = [-100, -100]; m.juggles = [0, 0];
+    // The CPU starts the round fresh, like a new match: last round's observations, timers and habits
+    // describe positions and health that no longer exist. Only the random seed carries on.
+    if (s.cpu) s.cpu = [createCpuMemory(s.cpu[0].seed), createCpuMemory(s.cpu[1].seed)];
     for (let i = 0; i < 2; i++) { s.fighters[i].hp = m.startHp[i]; if (m.modifier === 'specials-only') s.fighters[i].pips = 3; }
     s.frame = frame; if (godMode) s.godMode = true;
     return true;

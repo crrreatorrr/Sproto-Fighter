@@ -16,7 +16,7 @@ import './storyCutscene.css';
 import {createVersusScreen} from './versusScreen';
 import {createFightCountdown} from './fightCountdown';
 import {mountCampaignMap} from './campaignMap';
-import { DoubleTapDash, FEEDBACK_KEY, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, pressedMask, padMask, rebindKey, rebindPad, resolveKeyConflicts } from './localInput';
+import { DoubleTapDash, FEEDBACK_KEY, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, pressedMask, padMask, rebindKey, rebindPad, resolveKeyConflicts, restoreKeyDefaults } from './localInput';
 import { PAD, PadInput, MenuRepeat, menuDirection, padButtonName, canBindPadButton, clampDeadzone, LEFT_STICK_DEADZONE, type MenuDirection, type PadView } from './gamepad';
 import { FIXED_CONTROLS, loadControls, saveControls } from './controlsStorage';
 import { bindFullscreenButtons, escapeLeavesFullscreenOnly } from './fullscreen';
@@ -244,6 +244,15 @@ async function chooseFightPartner(setup:SelectionSetup){
     if(partner)await launchSelection({...setup,partner});
 }
 let toastTimer=0;
+let controllerAudioHinted=false;
+/**
+ * Browsers start Web Audio only after a key press, click or tap: a controller button is not one, so a player who
+ * uses only a controller would hear nothing and not know why. Say so once, if sound is still off shortly after.
+ */
+function hintControllerAudio(){
+ if(controllerAudioHinted)return;controllerAudioHinted=true;
+ window.setTimeout(()=>{if(audio.status().context!=='running')hubToast('Sound is off',' Browsers start sound only after a key press or a click. Press any key or click once to turn it on.');},800);
+}
 function hubToast(title:string,sub:string){
  const toast=$('hub-toast');toast.replaceChildren();
  const heading=document.createElement('b');heading.textContent=title;
@@ -393,7 +402,10 @@ function updateStage(stage:StageId) {
     $('stage-title').textContent=location.name.toUpperCase();
     $('stage-subtitle').textContent=stage==='ranch'?' / BONUS STAGE':' / '+location.theme.toUpperCase();
 }
+/** Bumped when the player goes back to the fighter select: a launch still loading then gives up instead of starting. */
+let leaveGeneration=0;
 async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{skill:number;assisted:boolean},startWithCountdown=false) {
+    const generation=leaveGeneration;
     // Best of 3 is the menu's Rules choice; `?matchDepth` still forces it for every CPU and local versus round.
     let requestedMatchDepthOptions = (depthEnabled || setup.rules === 'bo3') && !isStory && (setup.mode === 'cpu' || setup.mode === 'versus') ? { rounds: true, modifier: depthModifier } : null;
     if(!isStory&&(setup.mode==='online'||setup.mode==='online-wager')){void queueOnline(setup);return true;}
@@ -426,6 +438,8 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
         return bossArt;
     })().then(bossArt=>({bossArt}),(error:unknown)=>({error}));
     const [sceneryLoaded]=await Promise.all([sceneryLoad,stageLoad,fightersLoad,storyLoad]);
+    // The player left (Main menu) while this loaded: the run it was for is gone.
+    if(generation!==leaveGeneration){audio.prepareBed(null);return false;}
     if(!sceneryLoaded){
         scenery=null;
         if(getStageArtStatus().errors[setup.stage]){
@@ -472,7 +486,7 @@ function returnToSelection(confirmed = false) {
     storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;
     versus.hide();
     countdown.hide();
-    story.leaveStory();
+    story.leaveStory();leaveGeneration++;
     running=false;started=false;held.clear();queued=0;queued2=0;accumulator=0;qaSingleStep=false;
     resumeAfterSettings=false;resumeAfterJourney=false;
     // An online wait screen (Connecting, Finding an opponent, Loading) disables the overlay's button. Leaving it must
@@ -600,8 +614,13 @@ function start() {
     $('overlay').hidden = true;
     canvas.focus();
 }
+/** A finished round's screen, or TUTORIAL COMPLETE (the tutorial's round never ends, so its phase stays 'fight'). */
+function resultShowing() {
+    // `typeof` so the presentation harness can run pause() without the tutorial coach.
+    return (presentation.phase === 'result' && !storyAnimation.active) || (typeof tutorialCoach !== 'undefined' && training === tutorialCoach && tutorialCoach.complete);
+}
 function pause() {
-    if (!started || (presentation.phase === 'result'&&!storyAnimation.active) || online)
+    if (!started || resultShowing() || online)
         return;
     if (running)
         showOverlay('Take a breath.', 'Your round is paused. Resume when you’re ready.', 'Resume', 'COMBAT LAB / PAUSED', true, true);
@@ -783,8 +802,10 @@ dialog.addEventListener('cancel', e => {
         closeSettings(true);
 });
 $('defaults').onclick = () => {
-    if (controlsPlayer === 1) { keys = { ...defaults }; padKeys = { ...padDefaults }; }
-    else { keys2 = { ...P2_KEYS }; padKeys2 = { ...padDefaults }; }
+    const sets = [keys, keys2];
+    restoreKeyDefaults(sets, controlsPlayer - 1, [defaults, P2_KEYS]);
+    [keys, keys2] = sets;
+    if (controlsPlayer === 1) padKeys = { ...padDefaults }; else padKeys2 = { ...padDefaults };
     stickDeadzone = LEFT_STICK_DEADZONE; syncDeadzone();
     resolveKeyConflicts(keys, keys2); remapping = null; save(); updateControls();
 };
@@ -829,7 +850,10 @@ window.addEventListener('keydown', e => {
         e.preventDefault();
         if (!e.repeat) {
             menuSound('menuBack');
-            pause();
+            // Escape is Back on a result screen, as B is on a controller: it returns to the fighter select.
+            // Leaving an online match the hub has not settled still needs its confirm, so Escape waits there.
+            if (started && !running && !$('overlay').hidden && (resultShowing() || online)) { if (!onlineUnsettled()) returnToSelection(); }
+            else pause();
         }
         return;
     }
@@ -878,6 +902,11 @@ window.addEventListener('keydown', e => {
     if (remapping) { remapping = null; updateControls(); }
     if (running && started && !online) pause();
 }, { capture: true });
+// Browsers usually keep the Escape that ends full screen to themselves, so the keydown above may never arrive.
+// Leaving full screen while a local round runs pauses it either way (only while running: pause() toggles).
+document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && running && started && !online) pause();
+});
 window.addEventListener('blur', () => {
     blockedKeys.clear();
     held.clear();
@@ -911,7 +940,7 @@ function pollPad(): number {
     if (!online) $('device').textContent = frame.count > 1 ? '2 CONTROLLERS CONNECTED' : 'CONTROLLER CONNECTED';
     const buttons = pad.buttons.map(b => b.pressed ? 1 : 0);
     // `typeof` so the versus harness can run this function without the audio module.
-    if ((buttons.some(Boolean) || menuDirection(buttons, pad.axes)) && typeof audio !== 'undefined') audio.unlock();
+    if ((buttons.some(Boolean) || menuDirection(buttons, pad.axes)) && typeof audio !== 'undefined' && !audio.unlock()) hintControllerAudio();
     if(document.querySelector?.('#partner-picker:not([hidden])')&&!dialog.open){
         if(wasPartnerOpen)partnerPicker.pollPad(pad,buttons,previousPad);
         previousPad=buttons;
@@ -953,7 +982,8 @@ function pollPad(): number {
         if(menuRepeat.next(direction,performance.now()))moveOverlayFocus(direction);
         // B backs out: from a pause it resumes; from a result or online screen it returns to fighter select.
         // Leaving an online match the hub has not settled asks a browser confirm a controller cannot answer, so B waits.
-        const paused=started&&!online&&!(presentation.phase==='result'&&!storyAnimation.active);
+        const tutorialDone=typeof tutorialCoach!=='undefined'&&training===tutorialCoach&&tutorialCoach.complete;
+        const paused=started&&!online&&!(presentation.phase==='result'&&!storyAnimation.active)&&!tutorialDone;
         if(buttons[PAD.b]&&!previousPad[PAD.b]){if(paused)start();else if(!onlineUnsettled())returnToSelection();}
         else if((buttons[PAD.start]&&!previousPad[PAD.start])||secondStart){
             // Start presses the overlay's own button. An overlay with its own action (online notice, tutorial replay)
@@ -1023,7 +1053,13 @@ function noteDevice(device: 'key' | 'pad') {
 }
 window.addEventListener('keydown', () => noteDevice('key'));
 // Optional, visible read-only diagnostics for manual QA; never changes combat state.
-const qaPanel = new URLSearchParams(location.search).has('qa') ? document.createElement('pre') : null;
+/**
+ * QA URL switches (`?qa` diagnostics with freeze and single-step, `?autoplay`) exist only in the dev server and tests.
+ * A production build ignores them: autoplay would let the CPU play a wagered online match, and freezing the loop is
+ * no part of the released game.
+ */
+const QA_URL_FLAGS = import.meta.env.DEV || import.meta.env.MODE === 'test';
+const qaPanel = QA_URL_FLAGS && new URLSearchParams(location.search).has('qa') ? document.createElement('pre') : null;
 const trainingPanel = document.createElement('pre'), trainingControls = document.createElement('div');
 let trainingPlayButton: HTMLButtonElement | null = null;
 {
@@ -1112,7 +1148,6 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
 function onlineFailureText(reason?: string) {
     const known: Record<string, string> = {
         insufficient_tickets: 'One player has fewer than 10 Tickets. Story bosses pay Tickets.',
-        not_eligible: 'This account cannot place wagers yet. Unwagered online play is open.',
         pair_limit: 'You two have played 5 wagered matches today. Try another opponent or play unwagered.',
         daily_wager_cap: 'Daily wager winnings limit reached. Unwagered online play is still open.',
         sim_mismatch: 'The other player is on a different game version. Reload to update.',
@@ -1169,7 +1204,7 @@ async function beginOnline(match: OnlineMatch, fighters: [FighterId, FighterId],
 }
 /** One online fight frame: the rollback session owns the state; the outro waits for a KO both inputs confirm. */
 /** QA: `?autoplay` lets the built-in CPU play the local side of an online match (soak and end-to-end tests). */
-const qaAutoplay = new URLSearchParams(location.search).has('autoplay');
+const qaAutoplay = QA_URL_FLAGS && new URLSearchParams(location.search).has('autoplay');
 function advanceOnlineFrame(input: number) {
     if (!online) return;
     if (qaAutoplay && online.start) input = cpuInput(state, online.start.seat);

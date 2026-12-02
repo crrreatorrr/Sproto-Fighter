@@ -131,8 +131,10 @@ function bossReportFailure(err: unknown): string {
   if (err instanceof HubSdkError) {
     if (err.code === 'daily_ticket_cap') return 'No Tickets credited: today\'s Ticket limit is reached';
     if (err.code === 'session_ticket_cap') return 'No Tickets credited: this visit\'s Ticket limit is reached';
+    // Hub SDK 0.12 keeps a request timeout (no status) and a too_soon refusal queued too.
     const kept = err.status !== undefined || err.code === 'rpc_failed' || err.code === 'session_closed' || err.code === 'unauthorized'
-      || err.code === 'not_game_session' || err.code === 'rate_limited' || err.code === 'missing_ticket_key' || err.code === 'missing_recovery_pepper';
+      || err.code === 'not_game_session' || err.code === 'rate_limited' || err.code === 'too_soon' || err.code === 'timeout'
+      || err.code === 'missing_ticket_key' || err.code === 'missing_recovery_pepper';
     if (!kept) return `No Tickets credited: the hub refused the report (${err.code})`;
   }
   return 'Tickets not confirmed yet: the report is kept and sent again when the hub is reachable';

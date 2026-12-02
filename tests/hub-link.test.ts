@@ -120,6 +120,9 @@ describe('HubLink', () => {
       [new TypeError('Failed to fetch'), 'Boss defeated | Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'],
       [new HubSdkError('session_closed', 'session_closed'), 'Boss defeated | Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'],
       [new HubSdkError('bad_event', 'Event data must be an object'), 'Boss defeated | No Tickets credited: the hub refused the report (bad_event)'],
+      // Hub SDK 0.12: a timed-out request has no status, and the outbox keeps it (and a too_soon refusal) queued.
+      [new HubSdkError('timeout', 'request timed out', undefined, undefined, undefined, undefined, { timeoutMs: 15000 }), 'Boss defeated | Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'],
+      [new HubSdkError('too_soon', 'too_soon'), 'Boss defeated | Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'],
     ];
     for (const [error, expected] of cases) {
       const sdk = fakeSdk(undefined, 20);

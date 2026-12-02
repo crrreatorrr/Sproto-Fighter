@@ -152,6 +152,8 @@ export function damage(s: CombatState, index: number, m: Move, kind: MoveId, pro
         if (s.matchDepth) grantMeter(s, 1-index, (justDefend ? 800 : 300) + (chipHpBefore - b.hp) * 15);
         effect(s, b.x, b.y - 65, 'block', justDefend ? '#fff3ad' : '#85c8ff');
         s.freeze = Math.max(s.freeze, 3);
+        // Guard contact still counts as connected for chains and dash cancels.
+        if (!projectile && a.move) { a.move.hit = true; a.move.connected = true; }
         return false;
     }
     if(heldAttacker)interruptThrow(s);
