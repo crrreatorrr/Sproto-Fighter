@@ -143,6 +143,24 @@ export function rebindPad(map: Partial<Record<Action, number>>, action: Action, 
   map[action] = button;
 }
 
+/**
+ * Restore one player's default keys (Restore defaults). The other player keeps their bindings, except a key
+ * the restored set now uses: that action goes back to its own default when it is free, and is unbound only
+ * when it is not. Resetting with resolveKeyConflicts alone left player 2 unable to recover a key player 1
+ * had swapped away. Mutates `sets`.
+ */
+export function restoreKeyDefaults(sets: Record<Action, string>[], player: number, defaults: readonly Readonly<Record<Action, string>>[]): void {
+  sets[player] = { ...defaults[player] };
+  const other = 1 - player, mine = new Set(Object.values(sets[player]).filter(code => code !== UNBOUND));
+  const theirs = sets[other];
+  for (const a of ACTIONS) {
+    if (theirs[a] !== FEEDBACK_KEY && !mine.has(theirs[a])) continue;
+    const fallback = defaults[other][a];
+    const free = fallback !== FEEDBACK_KEY && !mine.has(fallback) && !ACTIONS.some(b => b !== a && theirs[b] === fallback);
+    theirs[a] = free ? fallback : UNBOUND;
+  }
+}
+
 /** After loading or resetting, unbind player 2 keys that player 1 already uses (player 1 wins) or that is the reserved feedback key. Mutates `p2`. */
 export function resolveKeyConflicts(p1: Readonly<Record<Action, string>>, p2: Record<Action, string>): void {
   for (const a of ACTIONS) if (p2[a] === FEEDBACK_KEY) p2[a] = UNBOUND;

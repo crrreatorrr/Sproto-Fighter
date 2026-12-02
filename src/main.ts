@@ -16,7 +16,7 @@ import './storyCutscene.css';
 import {createVersusScreen} from './versusScreen';
 import {createFightCountdown} from './fightCountdown';
 import {mountCampaignMap} from './campaignMap';
-import { DoubleTapDash, FEEDBACK_KEY, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, pressedMask, padMask, rebindKey, rebindPad, resolveKeyConflicts } from './localInput';
+import { DoubleTapDash, FEEDBACK_KEY, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, pressedMask, padMask, rebindKey, rebindPad, resolveKeyConflicts, restoreKeyDefaults } from './localInput';
 import { PAD, PadInput, MenuRepeat, menuDirection, padButtonName, canBindPadButton, clampDeadzone, LEFT_STICK_DEADZONE, type MenuDirection, type PadView } from './gamepad';
 import { FIXED_CONTROLS, loadControls, saveControls } from './controlsStorage';
 import { bindFullscreenButtons, escapeLeavesFullscreenOnly } from './fullscreen';
@@ -788,8 +788,10 @@ dialog.addEventListener('cancel', e => {
         closeSettings(true);
 });
 $('defaults').onclick = () => {
-    if (controlsPlayer === 1) { keys = { ...defaults }; padKeys = { ...padDefaults }; }
-    else { keys2 = { ...P2_KEYS }; padKeys2 = { ...padDefaults }; }
+    const sets = [keys, keys2];
+    restoreKeyDefaults(sets, controlsPlayer - 1, [defaults, P2_KEYS]);
+    [keys, keys2] = sets;
+    if (controlsPlayer === 1) padKeys = { ...padDefaults }; else padKeys2 = { ...padDefaults };
     stickDeadzone = LEFT_STICK_DEADZONE; syncDeadzone();
     resolveKeyConflicts(keys, keys2); remapping = null; save(); updateControls();
 };
