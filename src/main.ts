@@ -605,8 +605,12 @@ function start() {
     $('overlay').hidden = true;
     canvas.focus();
 }
+/** A finished round's screen, or TUTORIAL COMPLETE (the tutorial's round never ends, so its phase stays 'fight'). */
+function resultShowing() {
+    return (presentation.phase === 'result' && !storyAnimation.active) || (training === tutorialCoach && tutorialCoach.complete);
+}
 function pause() {
-    if (!started || (presentation.phase === 'result'&&!storyAnimation.active) || online)
+    if (!started || resultShowing() || online)
         return;
     if (running)
         showOverlay('Take a breath.', 'Your round is paused. Resume when you’re ready.', 'Resume', 'COMBAT LAB / PAUSED', true, true);
@@ -836,7 +840,10 @@ window.addEventListener('keydown', e => {
         e.preventDefault();
         if (!e.repeat) {
             menuSound('menuBack');
-            pause();
+            // Escape is Back on a result screen, as B is on a controller: it returns to the fighter select.
+            // Leaving an online match the hub has not settled still needs its confirm, so Escape waits there.
+            if (started && !running && !$('overlay').hidden && (resultShowing() || online)) { if (!onlineUnsettled()) returnToSelection(); }
+            else pause();
         }
         return;
     }
@@ -960,7 +967,8 @@ function pollPad(): number {
         if(menuRepeat.next(direction,performance.now()))moveOverlayFocus(direction);
         // B backs out: from a pause it resumes; from a result or online screen it returns to fighter select.
         // Leaving an online match the hub has not settled asks a browser confirm a controller cannot answer, so B waits.
-        const paused=started&&!online&&!(presentation.phase==='result'&&!storyAnimation.active);
+        const tutorialDone=typeof tutorialCoach!=='undefined'&&training===tutorialCoach&&tutorialCoach.complete;
+        const paused=started&&!online&&!(presentation.phase==='result'&&!storyAnimation.active)&&!tutorialDone;
         if(buttons[PAD.b]&&!previousPad[PAD.b]){if(paused)start();else if(!onlineUnsettled())returnToSelection();}
         else if((buttons[PAD.start]&&!previousPad[PAD.start])||secondStart){
             // Start presses the overlay's own button. An overlay with its own action (online notice, tutorial replay)
@@ -1030,7 +1038,13 @@ function noteDevice(device: 'key' | 'pad') {
 }
 window.addEventListener('keydown', () => noteDevice('key'));
 // Optional, visible read-only diagnostics for manual QA; never changes combat state.
-const qaPanel = new URLSearchParams(location.search).has('qa') ? document.createElement('pre') : null;
+/**
+ * QA URL switches (`?qa` diagnostics with freeze and single-step, `?autoplay`) exist only in the dev server and tests.
+ * A production build ignores them: autoplay would let the CPU play a wagered online match, and freezing the loop is
+ * no part of the released game.
+ */
+const QA_URL_FLAGS = import.meta.env.DEV || import.meta.env.MODE === 'test';
+const qaPanel = QA_URL_FLAGS && new URLSearchParams(location.search).has('qa') ? document.createElement('pre') : null;
 const trainingPanel = document.createElement('pre'), trainingControls = document.createElement('div');
 let trainingPlayButton: HTMLButtonElement | null = null;
 {
@@ -1176,7 +1190,7 @@ async function beginOnline(match: OnlineMatch, fighters: [FighterId, FighterId],
 }
 /** One online fight frame: the rollback session owns the state; the outro waits for a KO both inputs confirm. */
 /** QA: `?autoplay` lets the built-in CPU play the local side of an online match (soak and end-to-end tests). */
-const qaAutoplay = new URLSearchParams(location.search).has('autoplay');
+const qaAutoplay = QA_URL_FLAGS && new URLSearchParams(location.search).has('autoplay');
 function advanceOnlineFrame(input: number) {
     if (!online) return;
     if (qaAutoplay && online.start) input = cpuInput(state, online.start.seat);

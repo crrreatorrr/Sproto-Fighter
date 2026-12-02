@@ -42,6 +42,17 @@ describe('tutorial lessons', () => {
         expect(coach.lesson > 0 || done()[1]).toBe(true);
         expect(s.fighters[0].hp).toBe(1000);
     });
+    it('restarting the round does not count the jump back to the start as walking', () => {
+        const t = round(0), start = t.s.fighters[0].x;
+        while (t.s.fighters[0].x - start < 50) t.run(1, A.right);
+        t.run(10, 0);
+        expect(t.done()[0]).toBe(false);
+        // Restart round: main replaces the state, so the player is back on the start mark.
+        const restarted = createState('highsproto', 'dummy', 'vela'); restarted.godMode = true; restarted.fighters[0].pips = 3;
+        Object.assign(t.s, restarted);
+        t.run(5, 0);
+        expect(t.done()[0]).toBe(false);
+    });
     it('lesson 2: light, medium, finisher as one combo', () => {
         const { s, run, coach } = round(1);
         run(120, s2 => gap(s2) > 70 ? towards(s2) : 0);

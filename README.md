@@ -338,7 +338,9 @@ trimmed, or a portrait over budget; `sheet-render-qa` needs a packed `dist/`
 (`npm run build && python3 scripts/build-sheets.py dist`) and renders the
 sheets against the frame PNGs in Chromium. The older grouped commands (`npm run qa`,
 `npm run partners-qa`, `npm run versus-smoke`, ...) still work. Add `?qa` to
-the game URL for visible diagnostics.
+the game URL for visible diagnostics (freeze and single-step), and `?autoplay`
+to let the CPU play the local side of an online match; both work only on the
+dev server (`npm run dev`) and in tests, never in a production build.
 
 The dev server excludes the large static `art/`, `docs/` and `public/` archives
 from watching. Reload after installing static assets. Application source still
