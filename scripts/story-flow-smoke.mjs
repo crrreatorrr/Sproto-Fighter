@@ -443,6 +443,17 @@ try {
     t.$('story-worlds').onclick();await t.action(0);t.skipCutscene();t.action(0);t.action(0);assert.equal(t.launches().length,1);assert.equal(t.story.snapshot().launching,true);
     release(true);await flush();assert.equal(t.story.snapshot().launching,false);assert.equal(t.story.snapshot().encounter.index,0);
   });
+  await check('leaving while an encounter loads does not start it afterwards or report a load failure',async()=>{
+    for(const ok of [true,false]){
+      const t=fresh();let release;t.setLaunch(()=>new Promise(resolve=>release=resolve));
+      t.$('story-worlds').onclick();await t.action(0);t.skipCutscene();t.action(0);assert.equal(t.story.snapshot().launching,true);
+      t.story.leaveStory();
+      const warn=console.warn;console.warn=()=>{};try{release(ok);await flush();}finally{console.warn=warn;}
+      assert.equal(t.story.snapshot().launching,false);assert.equal(t.story.isActive,false,'the abandoned encounter must not become the active run');
+      assert.equal(t.story.isOpen,false,'no "could not load" panel for a launch the player left');
+      assert.equal(t.progress.snapshot().cleared.length,0);
+    }
+  });
   await check('free play, Back and Escape do not award story progress',async()=>{
     const t=fresh();await t.begin();t.story.leaveStory();assert.equal(t.story.finishMatch(0),false);
     t.$('free-levels').onclick();await t.pick(STAGES.findIndex(s=>s.id==='ranch'));await flush();assert.equal(t.story.onRoundEnd(0),false);assert.equal(t.progress.snapshot().cleared.length,0);
@@ -496,7 +507,7 @@ try {
       const {createStoryMode,storyProgress,STAGES,ROSTER,$,createRoundPresentation,createState,STORY_ENCOUNTERS,STORY_OPPONENTS,storyLocationForEncounter,isFreePlayAddition,depthEnabled,enableMatchDepth,storyChapterRule,PLAYABLE_FIGHTERS}=dependencies;
       const canPlayFighter=id=>storyProgress.isUnlocked(id),lockedFighter=()=> 'Defeat this fighter in story mode to recruit them.';
       let setup={fighter:'highsproto',opponent:'vela',stage:'ranch',mode:'guard',godMode:false};
-      let online=null,queued2=0,storyBoss=null,storyBossArt=null,bootArtReady=true;const bossStarts=[],godModeChanges=[];const stopHiddenClock=()=>{};const audio={prepareFighters(){},prepareBed(){}};
+      let online=null,queued2=0,storyBoss=null,storyBossArt=null,bootArtReady=true,leaveGeneration=0;const bossStarts=[],godModeChanges=[];const stopHiddenClock=()=>{};const audio={prepareFighters(){},prepareBed(){}};
       let matchCpuSkill=4,matchDifficultyAssist=false,matchFirstClear=false;
       let mode='guard',running=false,started=false,chosen='highsproto',opponent='vela',matchGodMode=false,matchEarnedGodMode=false,testingGodMode=false,matchTesting=false;
       const depthModifier='none',depthRoundStarts=[];let matchDepthOptions=null;
@@ -546,6 +557,14 @@ try {
     t.failAssets();const savedError=console.error;console.error=()=>{};
     try{assert.equal(await t.launchSelection({fighter:'bront',opponent:'vela',stage:'bar',mode:'guard'}),false);}finally{console.error=savedError;}
     assert.equal(t.inspect().state,before.state);assert.equal(t.inspect().matchDepthOptions,options);
+  });
+  await check('actual main does not start a fight that finished loading after the player went back to the menu',async()=>{
+    const t=integration(),before=t.inspect().state;
+    const pending=t.launchSelection({fighter:'highsproto',opponent:'vela',stage:'ranch',mode:'cpu'});
+    t.returnToSelection();
+    assert.equal(await pending,false);
+    assert.equal(t.inspect().state,before,'no new round was set up');assert.equal(t.inspect().running,false);assert.equal(t.inspect().selectionOpen,true);
+    assert.equal(await t.launchSelection({fighter:'highsproto',opponent:'vela',stage:'ranch',mode:'cpu'}),true,'the next launch still works');
   });
   await check('actual main rejects every unrecruited campaign P1 including former free-play additions',async()=>{
     const t=integration(),original=t.inspect().state;

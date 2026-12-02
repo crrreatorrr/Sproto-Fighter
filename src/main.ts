@@ -393,7 +393,10 @@ function updateStage(stage:StageId) {
     $('stage-title').textContent=location.name.toUpperCase();
     $('stage-subtitle').textContent=stage==='ranch'?' / BONUS STAGE':' / '+location.theme.toUpperCase();
 }
+/** Bumped when the player goes back to the fighter select: a launch still loading then gives up instead of starting. */
+let leaveGeneration=0;
 async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{skill:number;assisted:boolean},startWithCountdown=false) {
+    const generation=leaveGeneration;
     // Best of 3 is the menu's Rules choice; `?matchDepth` still forces it for every CPU and local versus round.
     let requestedMatchDepthOptions = (depthEnabled || setup.rules === 'bo3') && !isStory && (setup.mode === 'cpu' || setup.mode === 'versus') ? { rounds: true, modifier: depthModifier } : null;
     if(!isStory&&(setup.mode==='online'||setup.mode==='online-wager')){void queueOnline(setup);return true;}
@@ -426,6 +429,8 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
         return bossArt;
     })().then(bossArt=>({bossArt}),(error:unknown)=>({error}));
     const [sceneryLoaded]=await Promise.all([sceneryLoad,stageLoad,fightersLoad,storyLoad]);
+    // The player left (Main menu) while this loaded: the run it was for is gone.
+    if(generation!==leaveGeneration){audio.prepareBed(null);return false;}
     if(!sceneryLoaded){
         scenery=null;
         if(getStageArtStatus().errors[setup.stage]){
@@ -472,7 +477,7 @@ function returnToSelection(confirmed = false) {
     storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;
     versus.hide();
     countdown.hide();
-    story.leaveStory();
+    story.leaveStory();leaveGeneration++;
     running=false;started=false;held.clear();queued=0;queued2=0;accumulator=0;qaSingleStep=false;
     resumeAfterSettings=false;resumeAfterJourney=false;
     // An online wait screen (Connecting, Finding an opponent, Loading) disables the overlay's button. Leaving it must

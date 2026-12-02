@@ -35,6 +35,8 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     const modal=$<HTMLDialogElement>('journey-dialog');
     const worlds=STORY_STAGE_IDS.map(id=>STAGES.find(s=>s.id===id)!);
     let active:Encounter|null=null,wave=0,settled:number|null=null,launching=false;
+    /** Bumped by leaveStory: a launch still loading when the player left must not start its run afterwards. */
+    let runGeneration=0;
     let view:'worlds'|'levels'|'cutscenes'|'scene'|'result'='worlds';
     /** Stage of the fight the result screen leads straight into (retry, next bout, next rival). Keeps that zone's song going. */
     let carryStage:StageId|null=null;
@@ -110,6 +112,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             else if(progress.currentWave(encounter.index)!==nextWave)return;
         }
         launching=true;
+        const generation=runGeneration;
         if(stopCutscene){
             stopCutscene();stopCutscene=null;
             $('journey-content').replaceChildren();
@@ -117,10 +120,13 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         modal.close();
         if(encounter)armCard(encounter,nextWave);else card=null;
         try{
-            if(!await hooks.launch(id,!!encounter,encounter?.opponents[nextWave],encounter?{skill:storyDifficulty(encounter,STORY_ENCOUNTERS,assist),assisted:assist}:undefined,startWithCountdown))throw new Error('Fighter art could not load.');
+            const launched=await hooks.launch(id,!!encounter,encounter?.opponents[nextWave],encounter?{skill:storyDifficulty(encounter,STORY_ENCOUNTERS,assist),assisted:assist}:undefined,startWithCountdown);
+            if(generation!==runGeneration)return;
+            if(!launched)throw new Error('Fighter art could not load.');
             active=encounter??null;wave=nextWave;settled=null;assisted=assist;carryStage=null;status();
         }catch(error){
             progress.abandonRun();active=null;settled=null;wave=0;carryStage=null;
+            if(generation!==runGeneration)return;
             $('journey-title').textContent='This match could not load.';
             $('journey-copy').textContent=`Your earned progress is unchanged. ${encounter&&encounter.opponents.length>1?'The two-bout encounter restarts from its first opponent. ':''}Try again or choose another destination.`;
             buttons([{label:encounter?'Retry encounter':'Retry match',run:()=>{void launch(id,encounter,{startWithCountdown});}},{label:'Story route',run:()=>selector(true)}]);
@@ -363,7 +369,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             if(active){const encounter=active;progress.abandonRun();settled=null;void launch(encounter.stage,encounter);return true;}
             settled=null;progress.abandonRun();return false;
         },
-        leaveStory(){progress.abandonRun();active=null;settled=null;wave=0;carryStage=null;status();},
+        leaveStory(){runGeneration++;progress.abandonRun();active=null;settled=null;wave=0;carryStage=null;status();},
         snapshot:()=>({active:active?.stage??null,encounter:active?{...active,opponents:[...active.opponents]}:null,wave,assisted,cpuSkill:active?storyDifficulty(active,STORY_ENCOUNTERS,assisted):null,opponent:active?.opponents[wave]??null,view,launching,...progress.snapshot()}),
     };
 }
