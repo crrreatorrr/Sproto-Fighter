@@ -39,8 +39,10 @@ try{
    await page.locator('#story-worlds').click();await page.locator('#partner-confirm').click();
    await page.locator('.campaign-node[data-encounter="'+encounter.id+'"]').click();
    await page.locator('.campaign-rival .primary').click();
+   const openingLaunchesFight=encounter.index===0||encounter.gauntlet==='nick-juicy';
+   if(!openingLaunchesFight)await page.getByRole('button',{name:'Skip cutscene'}).click();
    const picker=page.getByRole('combobox',{name:'Story scenery'});await picker.selectOption(location.id);
-   if(encounter.index===0||encounter.gauntlet==='nick-juicy')await page.getByRole('button',{name:'Skip cutscene'}).click();
+   if(openingLaunchesFight)await page.getByRole('button',{name:'Skip cutscene'}).click();
    else await page.locator('#journey-actions button').first().click();
    await page.waitForFunction(title=>document.querySelector('#stage-subtitle').textContent.includes(title.toUpperCase()),location.title);
    assert.equal(await page.evaluate(()=>window.neonRelay.storySnapshot().encounter.id),encounter.id);

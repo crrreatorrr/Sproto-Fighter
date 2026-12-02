@@ -1,12 +1,6 @@
-import {mountStoryCutscene,storyCutsceneArt,type StoryCutscene} from './storyCutscene';
-import {trenchesCutscene} from './trenchesCutscene';
-import {afterArtchick,ARTCHICK,beforeArtchick} from './artchickCutscenes';
-import {afterNickJuicy,beforeNickJuicy} from './nickJuicyCutscenes';
-import {afterYannix} from './yannixCutscene';
-import {beforeMorelight} from './morelightCutscene';
-import {afterMorelightMecha} from './morelightMechaCutscene';
-import {beforeVMU} from './vmuCutscene';
-import {afterVMU} from './vmuAfterCutscene';
+import {mountStoryCutscene,storyCutsceneArt} from './storyCutscene';
+import {ARTCHICK} from './artchickCutscenes';
+import {cutscenes, chapterArrivals, encounterVictories, type Cutscene} from './storyCutsceneCatalog';
 import {createDifficultyRetry,storyDifficulty} from './difficulty';
 import {storySceneryChoices,setStorySceneryChoice,getStorySceneryChoice} from './stageVariants';
 import {STAGES,STORY_STAGE_IDS,stageImageSource,webpCopy,type StageId} from './stage';
@@ -16,20 +10,6 @@ import {arrivalDialogue,CAMPAIGN_WIN_TITLE,clearDialogue,endingDialogue,gameDial
 import {storyLineList} from './storyDialogueView';
 
 type Hooks={beforeStory?:()=>Promise<boolean>;pause:()=>void;resume:()=>void;launch:(stage:StageId,story:boolean,opponent?:PlayableFighterId,difficulty?:{skill:number;assisted:boolean},startWithCountdown?:boolean)=>boolean|Promise<boolean>;ready:()=>boolean;testing?:()=>boolean;godMode?:()=>boolean;selectedFighter?:()=>PlayableFighterId;canPlayFighter?:(id:PlayableFighterId)=>boolean;map?:(parent:HTMLElement,progress:StoryProgress,choose:(encounter:Encounter)=>void)=>void};
-type Cutscene = {title:string;location:string;script:StoryCutscene};
-const cutscenes = {
-    trenches: {title:'The Signal Below',location:'Mudline Trenches',script:trenchesCutscene},
-    yannix: {title:'Wide Awake',location:'Drainage Floodgate',script:afterYannix},
-    artchickBefore: {title:'The First Word',location:'Mint Starlit Nursery',script:beforeArtchick},
-    artchickAfter: {title:'Who Made You',location:'Mint Starlit Nursery',script:afterArtchick},
-    nickJuicyBefore: {title:'Their Own Faces',location:'Red-sun Asteroid Causeway',script:beforeNickJuicy},
-    nickJuicyAfter: {title:'Find Morelight',location:'Event Horizon Observatory',script:afterNickJuicy},
-    morelightBefore: {title:'The Light We Carry',location:'Iceblue Event Horizon',script:beforeMorelight},
-    morelightAfter: {title:'The Maker Ahead',location:'Iceblue Event Horizon',script:afterMorelightMecha},
-    vmu: {title:'Beyond the Threshold',location:'Violet Final Threshold',script:beforeVMU},
-    vmuAfter: {title:'You Bore Me',location:'Violet Final Threshold',script:afterVMU},
-} satisfies Record<string,Cutscene>;
-
 export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
     const modal=$<HTMLDialogElement>('journey-dialog');
@@ -46,6 +26,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     const difficultyRetry=createDifficultyRetry();
     const journal=gameDialogueJournal();
     let pendingNotice='';
+    let rememberedAtKO:string[]=[];
     let card:{rival:string;text:string}|null=null;
     const armCard=(encounter:Encounter,nextWave:number)=>{
         const line=versusQuote(encounter.id,nextWave,encounter.stage).text;
@@ -153,7 +134,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         const arrival=arrivalDialogue(encounter.stage,kind,player);
         const cleared=between&&from?clearDialogue(from.stage):undefined;
         const prior=between&&from?resultDialogue(from.id,from.opponents.length-1,from.stage,'win',player,from.opponents.length>1):undefined;
-        const remembered=[...grantCards(prior?.pickups??[]),...grantCards(cleared?.pickups??[])];
+        const remembered=from ? rememberedAtKO.splice(0) : [];
         // A clear that leads straight into the next region skips the result screen, so its bonus recruit is told here.
         const bonus=between&&from?bonusNote().trim():'';
         if(kind==='opening')journal.mark('opening');
@@ -164,20 +145,27 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             if(handoff)pendingNotice=handoff;
             openingCutscene(encounter,opening);return;
         }
-        view='scene';const level=STAGES.find(s=>s.id===encounter.stage)!;
-        const lines=[...(prior?.quotes??[]),...(prior?.aftermath??[]),...(cleared?.lines??[]),...arrival.lines];
-        const cards=[...(prior?.onScreen??[]),...remembered,...(cleared?.onScreen??[]),...arrival.onScreen];
-        $('journey-kicker').textContent=`STORY / ${level.name.toUpperCase()}`;
-        $('journey-title').textContent=between?`Next stop: ${level.name}`:encounter.gauntlet==='final'?`Final gauntlet: ${level.name}`:kind==='opening'?'One Way Up':`Return to ${level.name}`;
-        $('journey-copy').textContent=`${bonus?bonus+' ':''}${gauntletNote(encounter)}Next: encounter ${encounter.index+1} of ${total} against ${names(encounter)}. ${storageNote()}`;
-        const slate=document.createElement('div');slate.className='story-slate';slate.style.setProperty('--stage-accent',level.accent);
-        const label=document.createElement('span');label.textContent=`STAGE ${encounter.chapter}`;
-        const theme=document.createElement('strong');theme.textContent=level.theme;
-        slate.append(label,theme,storyLineList(lines,cards));
-        $('journey-content').replaceChildren(slate);
-        sceneryPicker(encounter);
-        buttons([{label:`Fight ${ROSTER[encounter.opponent].name}`,run:()=>{void launch(encounter.stage,encounter);}},{label:'Story route',run:()=>selector(true)}]);
-        back=()=>selector(true);open();
+        const arrivalScene=firstInRegion(encounter) ? chapterArrivals[encounter.stage] : undefined;
+        if(arrivalScene){
+            showCutscene(arrivalScene,showSlate,()=>selector(true));
+        }else showSlate();
+
+        function showSlate(){
+            view='scene';const level=STAGES.find(s=>s.id===encounter.stage)!;
+            const lines=[...(prior?.quotes??[]),...(prior?.aftermath??[]),...(cleared?.lines??[]),...arrival.lines];
+            const cards=[...(prior?.onScreen??[]),...remembered,...(cleared?.onScreen??[]),...arrival.onScreen];
+            $('journey-kicker').textContent=`STORY / ${level.name.toUpperCase()}`;
+            $('journey-title').textContent=between?`Next stop: ${level.name}`:encounter.gauntlet==='final'?`Final gauntlet: ${level.name}`:kind==='opening'?'One Way Up':`Return to ${level.name}`;
+            $('journey-copy').textContent=`${bonus?bonus+' ':''}${gauntletNote(encounter)}Next: encounter ${encounter.index+1} of ${total} against ${names(encounter)}. ${storageNote()}`;
+            const slate=document.createElement('div');slate.className='story-slate';slate.style.setProperty('--stage-accent',level.accent);
+            const label=document.createElement('span');label.textContent=`STAGE ${encounter.chapter}`;
+            const theme=document.createElement('strong');theme.textContent=level.theme;
+            slate.append(label,theme,storyLineList(lines,cards));
+            $('journey-content').replaceChildren(slate);
+            sceneryPicker(encounter);
+            buttons([{label:`Fight ${ROSTER[encounter.opponent].name}`,run:()=>{void launch(encounter.stage,encounter);}},{label:'Story route',run:()=>selector(true)}]);
+            back=()=>selector(true);open();
+        }
     }
     function encounterPreview(encounter:Encounter,startWithCountdown=false){
         view='result';$('journey-kicker').textContent=`STORY / ENCOUNTER ${encounter.index+1} OF ${total}`;
@@ -244,7 +232,8 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         $('journey-title').textContent='Cutscene viewer';
         $('journey-copy').textContent='';
         const grid=document.createElement('div');grid.className='story-cutscene-gallery';
-        const cards=Object.values(cutscenes).map(cutscene=>{
+        const shelfUnlocked=journal.hasKnowledge('Burnt Lantern') && journal.hasKnowledge('Bar Matchbook');
+        const cards=Object.values(cutscenes).filter(scene=>scene!==cutscenes.keepsakes || shelfUnlocked).map(cutscene=>{
             const button=document.createElement('button');button.type='button';button.className='story-cutscene-card';
             const image=document.createElement('img');image.alt='';image.loading='lazy';image.decoding='async';
             image.src=storyCutsceneArt(cutscene.script.folder,cutscene.script.panels[0].art);
@@ -277,7 +266,15 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     // Save a victory at KO. A second callback cannot award another bout or rival.
     function finishMatch(winner:number){
         if(!active||launching||settled!==null||![0,1,2].includes(winner))return false;
-        if(winner===0&&!progress.win(active.index,wave))return false;
+        if(winner===0){
+            if(!progress.win(active.index,wave))return false;
+            // Persist keepsakes with the route clear even if the player reloads during the art.
+            const won=resultDialogue(active.id,wave,active.stage,'win',playerId(),active.opponents.length>1);
+            const nextStage=nextFightStage(active,winner,wave);
+            const clear=nextStage && nextStage!==active.stage ? clearDialogue(active.stage) : undefined;
+            const ending=active.opponents[wave]==='vaudream' ? endingDialogue(isFatHeadDave(playerId())) : undefined;
+            rememberedAtKO=grantCards([...won.pickups,...(clear?.pickups??[]),...(ending?.pickups??[])]);
+        }
         difficultyRetry.record(active.id,winner,wave===active.opponents.length-1);
         settled=winner;if(winner!==0)progress.abandonRun();status();return true;
     }
@@ -290,7 +287,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             const nextWave=finishedWave+1;
             if(nextWave<encounter.opponents.length){
                 const handoff=resultDialogue(encounter.id,finishedWave,encounter.stage,'win',playerId(),encounter.opponents.length>1);
-                const remembered=handoff.pickups.filter(name=>journal.grant(name)).map(name=>`REMEMBERED: ${name}`);
+                const remembered=rememberedAtKO.splice(0);
                 pendingNotice=[handoff.quotes[0]?.text,...remembered].filter(Boolean).join(' ');
                 const nextOpponent=encounter.opponents[nextWave];
                 const intro=encounter.gauntlet==='art'&&nextOpponent===ARTCHICK?cutscenes.artchickBefore
@@ -312,8 +309,13 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
                 showCutscene(cutscenes.nickJuicyAfter,finish,leave);
                 return true;
             }
-            if(encounter===trenchesOpening){
-                showCutscene(cutscenes.yannix,finish,leave);
+            if(encounter.opponents[finishedWave]==='vaudream'){
+                showCutscene(cutscenes.whiteStep,finish,finish);
+                return true;
+            }
+            const victoryScene=encounter===trenchesOpening ? cutscenes.yannix : encounterVictories[encounter.id];
+            if(victoryScene){
+                showCutscene(victoryScene,finish,leave);
                 return true;
             }
         }
@@ -328,8 +330,17 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             if(!finaleWon&&next&&(next.stage!==encounter.stage||next.gauntlet==='nick-juicy')){scene(next,true,encounter);return;}
             const spoken=resultDialogue(encounter.id,finishedWave,encounter.stage,'win',playerId(),encounter.opponents.length>1);
             const ending=finaleWon?endingDialogue(isFatHeadDave(playerId())):undefined;
-            const cards=[...spoken.onScreen,...grantCards(spoken.pickups),...(ending?.onScreen??[]),...grantCards(ending?.pickups??[])];
+            const cards=[...spoken.onScreen,...(ending?.onScreen??[]),...rememberedAtKO.splice(0)];
             const lines:SpokenLine[]=[...spoken.quotes,...spoken.aftermath,...(ending?.lines??[])];
+            if(finaleWon){
+                const {folder,panels}=cutscenes.whiteStep.script;
+                const last=panels[panels.length-1];
+                const still=document.createElement('img');
+                still.className='story-ending-still';
+                still.src=storyCutsceneArt(folder,last.art);
+                still.alt=last.description;
+                $('journey-content').append(still);
+            }
             if(lines.length||cards.length)$('journey-content').append(storyLineList(lines,cards));
             $('journey-title').textContent=save.completed||finaleWon?CAMPAIGN_WIN_TITLE:`${names(encounter)} ${encounter.opponents.every(isStoryRecruitable)?'recruited':'defeated'}!`;
             $('journey-copy').textContent=save.completed?`All ${STORY_OPPONENTS.length} installed rivals defeated. God Mode is unlocked and stays unlocked as the roster grows. ${storageNote()}`:`${save.cleared.length} of ${total} encounters cleared. ${bonusNote()}${recruitNote(encounter)} ${storageNote()}`;

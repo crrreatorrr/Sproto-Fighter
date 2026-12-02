@@ -25,6 +25,8 @@ try {
   const {storyLocationForEncounter}=req(join(temp,'stageVariants.js'));
   const {createRoundPresentation}=req(join(temp,'animationEvents.js'));
   const {storyChapterRule}=req(join(temp,'storyRules.js'));
+  const {cutscenes}=req(join(temp,'storyCutsceneCatalog.js'));
+  const {gameDialogueJournal}=req(join(temp,'storyDialogue.js'));
   const TOTAL=STORY_ENCOUNTERS.length;
   const ART=STORY_ENCOUNTERS.find(e=>e.gauntlet==='art');
   const NICK_JUICY=STORY_ENCOUNTERS.find(e=>e.gauntlet==='nick-juicy');
@@ -121,7 +123,7 @@ try {
     assert.equal(t.launches().length,0);
     t.$('free-levels').onclick();for(const card of t.$('journey-content').children[0].children)assert.equal(card.disabled,false);
   });
-  await check('the fifth Trenches panel starts Yannix’s fight directly from the campaign',async()=>{
+  await check('the fourth Trenches panel starts Yannix’s fight directly from the campaign',async()=>{
     const t=fresh();
     const before=progressView(t.progress);
     t.$('story-worlds').onclick();
@@ -129,17 +131,15 @@ try {
     const query=selector=>t.$('journey-content').children[0].querySelector(selector);
     const panel=()=>query('.story-cutscene-count').textContent;
     assert.equal(query('.story-cutscene-speaker').textContent,ROSTER.highsproto.name);
-    for(let i=1;i<=5;i++){
-      assert.equal(panel(),i+' / 5');
+    for(let i=1;i<=4;i++){
+      assert.equal(panel(),i+' / 4');
       if(i===3){
         const line=query('.story-cutscene-typed').textContent;
         const alt=query('.story-cutscene-image').children[0].alt;
-        for(const id of ['mox','sproto102','sproto1187','sproto763']){
-          assert.ok(line.includes(ROSTER[id].name),id+' displays its roster name in dialogue');
-          assert.ok(alt.includes(ROSTER[id].name),id+' displays its roster name in the art description');
-        }
+        assert.ok(line.includes(ROSTER.mox.name));
+        assert.match(alt,/four magenta-eyed fighters/);
       }
-      if(i===5)assert.match(query('.story-cutscene-typed').textContent,/Yannix, I’m taking yours off too[.].*free you/);
+      if(i===4)assert.match(query('.story-cutscene-typed').textContent,/I don’t want to hurt you/);
       assert.equal(globalThis.document.activeElement?.textContent,'Next');
       assert.equal(t.launches().length,0);
       t.action(0);
@@ -150,20 +150,35 @@ try {
     assert.equal(t.launches()[0].rest[1],true,'the cutscene hands off to the countdown');
     assert.deepEqual(progressView(t.progress),before);
   });
-  await check('the cutscene viewer lists all ten scenes and never starts a fight or advances the route',()=>{
-    const t=fresh(),before=progressView(t.progress);
+  await check('the cutscene viewer lists all 28 scenes after the keepsakes unlock and never starts a fight or advances the route',async()=>{
+    let t=fresh();const initial=progressView(t.progress);
     t.$('story-worlds').onclick();
     assert.equal(t.$('journey-actions').children[1].textContent,'Cutscene viewer');
     t.action(1);
     assert.equal(t.story.snapshot().view,'cutscenes');
     const cards=()=>t.$('journey-content').children[0].children;
     const titles=cards().map(card=>card.children[1].textContent);
-    assert.deepEqual(titles,['The Signal Below','Wide Awake','The First Word','Who Made You','Their Own Faces','Find Morelight','The Light We Carry','The Maker Ahead','Beyond the Threshold','You Bore Me']);
-    for(const [index,title] of titles.entries()){
+    assert.equal(titles.length,27);
+    assert.ok(!titles.includes('What They Remember'));
+    const journal=gameDialogueJournal();
+    for(const [opponent,item] of [['guest10','Bar Matchbook'],['zephyr','Burnt Lantern']]){
+      const encounter=STORY_ENCOUNTERS.find(e=>e.opponent===opponent);
+      const journey=fresh(before(encounter.index));await journey.begin();
+      assert.ok(!journal.hasKnowledge(item));
+      assert.ok(journey.story.finishMatch(0));
+      assert.ok(journal.hasKnowledge(item),'earned at KO before opening the victory cutscene');
+    }
+    // Reopen our map after the separate campaigns swapped the stub document.
+    t=fresh();t.$('story-worlds').onclick();t.action(1);
+
+    const library=Object.values(cutscenes);
+    assert.equal(library.length,28);
+    assert.deepEqual(cards().map(card=>card.children[1].textContent),library.map(scene=>scene.title));
+    for(const [index,scene] of library.entries()){
       cards()[index].onclick();
-      assert.equal(t.$('journey-title').textContent,title);
+      assert.equal(t.$('journey-title').textContent,scene.title);
       assert.equal(t.launches().length,0);
-      const panelCount=index===0?5:3;
+      const panelCount=scene.script.panels.length;
       const count=()=>t.$('journey-content').children[0].querySelector('.story-cutscene-count').textContent;
       for(let panel=1;panel<=panelCount;panel++){
         assert.equal(count(),`${panel} / ${panelCount}`);
@@ -174,25 +189,45 @@ try {
     t.escape();
     assert.equal(t.story.snapshot().view,'worlds');
     assert.equal(t.launches().length,0);
-    assert.deepEqual(progressView(t.progress),before);
+    assert.deepEqual(progressView(t.progress),initial);
   });
-  await check('Yannix joins after a win and points toward the makers',async()=>{
+  await check('Yannix joins after a win and leaves the floodgate',async()=>{
     const t=fresh();await t.begin();
     assert.equal(t.story.onRoundEnd(1),true);
     assert.equal(t.$('journey-title').textContent,'Retry this encounter.');
     await t.action(0);await flush();
     assert.equal(t.story.onRoundEnd(0),true);
-    assert.equal(t.$('journey-title').textContent,'Wide Awake');
+    assert.equal(t.$('journey-title').textContent,'First Quiet');
     assert.ok(t.progress.isUnlocked('mox'));
     const read=part=>t.$('journey-content').children[0].querySelector('.story-cutscene-'+part).textContent;
     assert.equal(read('speaker'),ROSTER.mox.name);
-    assert.match(read('typed'),/You woke me up/);
+    assert.match(read('typed'),/forgot I had legs/);
     t.action(0);
-    assert.match(read('typed'),/crypto market/);
+    assert.match(read('typed'),/Reach is mine again/);
     t.action(0);
-    assert.match(read('typed'),/built this world.*wake the others and find our makers/);
+    assert.match(read('typed'),/quiet for the rest/);
     t.action(0);
     assert.match(t.$('journey-actions').children[0].textContent,/^Next:/);
+  });
+  await check('leaving a victory cutscene returns to the route with the win saved',async()=>{
+    const t=fresh();await t.begin();
+    t.story.onRoundEnd(0);
+    assert.equal(t.$('journey-title').textContent,'First Quiet');
+    t.escape();
+    assert.equal(t.story.snapshot().view,'worlds');
+    assert.equal(t.progress.isCleared(0),true);
+  });
+  await check('Sprotel’s win leads through the Hatchery arrival to its first fight',async()=>{
+    const lastClub=STORY_ENCOUNTERS.find(e=>e.id==='story-v1-guest10');
+    const t=fresh(before(lastClub.index));await t.begin();
+    t.story.onRoundEnd(0);
+    assert.equal(t.$('journey-title').textContent,'I Pour');
+    t.skipCutscene();
+    assert.equal(t.$('journey-title').textContent,'Waiting to Be Born');
+    t.skipCutscene();
+    assert.match(t.$('journey-actions').children[0].textContent,/^Fight /);
+    t.action(0);await flush();
+    assert.equal(t.story.snapshot().opponent,'guest12');
   });
   await check('normal and God Mode controller wins persist identical recruitment and continuation',async()=>{
     const outcomes=[];
@@ -270,13 +305,13 @@ try {
     const plays=()=>t.launches().map(launch=>launch.opponent);
     assert.deepEqual(plays(),[ART.opponents[0]]);
     assert.equal(t.story.onRoundEnd(0),true);
-    assert.equal(t.$('journey-title').textContent,'The First Word');
-    assert.equal(panel('speaker'),ROSTER.sproto943.name);
-    assert.match(panel('typed'),/I know who made you/);
+    assert.equal(t.$('journey-title').textContent,'The Sketchbook');
+    assert.equal(panel('speaker'),ROSTER.sproto865.name);
+    assert.match(panel('typed'),/I don’t do origins/);
     t.action(0);
-    assert.match(panel('typed'),/reached for the switch/);
+    assert.match(panel('typed'),/every sketch/);
     t.action(0);
-    assert.match(panel('typed'),/Beat me/);
+    assert.match(panel('typed'),/show you the sketch/);
     assert.doesNotMatch(panel('typed'),/Nick|Juicy/);
     assert.deepEqual(plays(),[ART.opponents[0]]);
     assert.equal(t.progress.isCleared(ART.index),false);
@@ -286,14 +321,14 @@ try {
     assert.equal(t.story.snapshot().wave,1);
     assert.equal(t.story.onRoundEnd(0),true);
     assert.equal(t.progress.isCleared(ART.index),true);
-    assert.equal(t.$('journey-title').textContent,'Who Made You');
-    assert.match(panel('typed'),/I owe you the truth/);
+    assert.equal(t.$('journey-title').textContent,'Only a Copy');
+    assert.match(panel('typed'),/Keep the sketch/);
     t.action(0);
-    assert.match(panel('typed'),/I signed their report/);
+    assert.match(panel('typed'),/I only copy/);
     t.action(0);
-    assert.match(panel('typed'),/Nick and Juicy made you/);
+    assert.match(panel('typed'),/Nick and Juicy drew these lines/);
     t.action(0);
-    assert.equal(t.$('journey-title').textContent,'Their Own Faces');
+    assert.equal(t.$('journey-title').textContent,'Little Guys');
 
     const leaving=fresh(before(ART.index));await leaving.begin();
     assert.equal(leaving.story.onRoundEnd(0),true);
@@ -302,16 +337,18 @@ try {
     await leaving.begin();
     assert.equal(leaving.story.snapshot().wave,0);
   });
-  await check('the projections send the player to Morelight only after both bouts',async()=>{
+  await check('Nick and Juicy send the player to Morelight only after both bouts',async()=>{
     const t=fresh(before(NICK_JUICY.index));
     const read=part=>t.$('journey-content').children[0].querySelector('.story-cutscene-'+part).textContent;
     t.$('story-worlds').onclick();t.action(0);
-    assert.equal(t.$('journey-title').textContent,'Their Own Faces');
-    assert.equal(read('speaker'),ROSTER.guest07.name);
-    assert.match(read('typed'),/We’re projections of them/);
+    assert.equal(t.$('journey-title').textContent,'Little Guys');
+    assert.equal(read('speaker'),ROSTER.highsproto.name);
+    assert.match(read('typed'),/there’s a door/);
     t.action(0);
     assert.equal(read('speaker'),ROSTER.nick.name);
-    assert.match(read('typed'),/They gave me his memories/);
+    assert.match(read('typed'),/Took you long enough/);
+    t.action(0);
+    assert.equal(read('speaker'),ROSTER.highsproto.name);
     t.action(0);
     assert.match(read('typed'),/I’ll go first/);
     assert.equal(t.launches().length,0);
@@ -323,21 +360,21 @@ try {
     assert.equal(t.story.isOpen,false);
     assert.equal(t.progress.isCleared(NICK_JUICY.index),false);
     assert.equal(t.story.onRoundEnd(0),true);
-    assert.equal(t.$('journey-title').textContent,'Find Morelight');
+    assert.equal(t.$('journey-title').textContent,'Not You');
     assert.equal(read('speaker'),ROSTER.nick.name);
     t.action(0);
-    assert.match(read('typed'),/remembers the part they cut/);
+    assert.match(read('typed'),/We drew the gremlins/);
     t.action(0);
     assert.equal(read('speaker'),ROSTER.guest07.name);
-    assert.match(read('typed'),/Talk to Morelight/);
+    assert.match(read('typed'),/It’s Morelight/);
     t.action(0);
     assert.equal(t.$('journey-actions').children[0].textContent,'Next: Morelight');
     t.action(0);
-    assert.equal(t.$('journey-title').textContent,'The Light We Carry');
+    assert.equal(t.$('journey-title').textContent,'Loud Enough');
     t.action(0);
-    assert.match(read('typed'),/spread truth and reveal the light/);
+    assert.match(read('typed'),/tell me who I am/);
     t.action(0);
-    assert.match(read('typed'),/The first move is mine/);
+    assert.match(read('typed'),/FIND OUT THE FUN WAY/);
     assert.equal(t.launches().length,2);
     t.action(0);await flush();
     assert.equal(t.story.snapshot().opponent,'vela');
@@ -350,27 +387,27 @@ try {
     assert.equal(t.story.beforeBossOutro('mecha',playOutro),false);
     assert.equal(t.story.finishMatch(0),true);
     assert.equal(t.story.beforeBossOutro('mecha',playOutro),true);
-    assert.equal(t.$('journey-title').textContent,'The Maker Ahead');
+    assert.equal(t.$('journey-title').textContent,'Here to Have Fun');
     assert.equal(t.story.snapshot().opponent,'vela');
     assert.equal(t.progress.isCleared(FINAL.index),false);
     const read=()=>t.$('journey-content').children[0].querySelector('.story-cutscene-typed').textContent;
     assert.equal(ejections,0);
     t.action(0);
-    assert.match(read(),/didn’t create you either.*meet the one who did/);
+    assert.match(read(),/not the real Morelight.*here to have fun/);
     t.action(0);
-    assert.match(read(),/core giving way/);
+    assert.match(read(),/See you later/);
     assert.equal(ejections,0);
     t.action(0);
     assert.equal(ejections,1);
     assert.equal(t.story.isOpen,false);
     assert.equal(t.story.onRoundEnd(0),true);
-    assert.equal(t.$('journey-title').textContent,'Beyond the Threshold');
+    assert.equal(t.$('journey-title').textContent,'Not in This Build');
     assert.equal(t.launches().length,1,'VMU waits for all three dialogue panels');
-    assert.match(read(),/My maker is yours/);
+    assert.match(read(),/Not in this build/);
     t.action(0);
-    assert.match(read(),/I know where to find THE CREATOR/);
+    assert.match(read(),/half the walls/);
     t.action(0);
-    assert.match(read(),/get past me/);
+    assert.match(read(),/Including the door/);
     assert.equal(t.progress.isCleared(FINAL.index),false);
     t.action(0);
     await flush();
@@ -385,9 +422,9 @@ try {
       assert.equal(t.story.beforeBossOutro('vmu',playOutro),false);
       await finishWave(t);
       assert.equal(t.story.beforeBossOutro('vmu',playOutro),true);
-      assert.equal(t.$('journey-title').textContent,'You Bore Me');
+      assert.equal(t.$('journey-title').textContent,'The Gate Splits');
       const read=part=>t.$('journey-content').children[0].querySelector('.story-cutscene-'+part).textContent;
-      assert.equal(read('typed'),'I’m tired. You bore me.');
+      assert.equal(read('typed'),'I’m tired.');
       assert.equal(teleports,0);
       if(exit==='skip')assert.equal(t.skipCutscene(),true);
       else if(exit==='escape')t.escape();
@@ -484,7 +521,9 @@ try {
         assert.equal(t.story.onRoundEnd(0),true);
         const line=bonus&&`Bonus recruit: ${ROSTER[bonus].name}`;
         let seen=!!bonus&&t.$('journey-copy').textContent.includes(line);
-        t.skipCutscene();await flush();
+        // A region boundary can play more than one cutscene (an ending, then the next region's arrival).
+        for(let i=0;i<4&&t.skipCutscene();i++){await flush();seen||=!!bonus&&t.$('journey-copy').textContent.includes(line);}
+        await flush();
         if(bonus){bonuses++;seen||=t.$('journey-copy').textContent.includes(line);if(!seen)missed.push(`${encounter.index+1}:${bonus}`);}
       }
       if(encounter.index<TOTAL-1){if(!t.skipCutscene()){await t.action(0);t.skipCutscene();}await flush();}
@@ -497,7 +536,8 @@ try {
       const t=fresh();t.setTesting(testing);await t.begin();
       for(const encounter of STORY_ENCOUNTERS){
         for(const opponent of encounter.opponents){assert.equal(t.story.snapshot().encounter.index,encounter.index);assert.equal(t.launches().at(-1).opponent,opponent);assert.equal(t.launches().at(-1).stage,encounter.stage);await finishWave(t);}
-        assert.ok(t.progress.isCleared(encounter.index));if(encounter.index<TOTAL-1){if(!t.skipCutscene()){await t.action(0);t.skipCutscene();}await flush();}
+        assert.ok(t.progress.isCleared(encounter.index));if(encounter.index<TOTAL-1){if(t.skipCutscene())await flush();
+          if(!t.story.isActive){await t.action(0);t.skipCutscene();await flush();}}
       }
       const restored=createStoryProgress(t.disk);assert.equal(restored.snapshot().completed,true);assert.equal(restored.snapshot().nextIndex,null);assert.equal(restored.snapshot().godModeUnlocked,true);
       for(const id of STORY_ENCOUNTERS.flatMap(e=>e.opponents))assert.equal(restored.isUnlocked(id),progressModule.isStoryRecruitable(id),id);
