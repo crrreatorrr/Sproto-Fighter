@@ -2,12 +2,13 @@ import type { StoryCutscene } from './storyCutscene';
 
 export const beforeNickJuicy: StoryCutscene = {
     folder: "nick-juicy",
-    speaker: "High Sproto",
+    speaker: "Nick",
     panels: [
         {
             art: "11-threshold",
+            speaker: "",
             description: "Empty violet stone overlooks the Verse threshold.",
-            line: "This is it. Past here, there’s a door, or there isn’t.",
+            line: "Past here, there’s a door, or there isn’t.",
         },
         {
             art: "12-meet",
@@ -17,8 +18,9 @@ export const beforeNickJuicy: StoryCutscene = {
         },
         {
             art: "13-glove",
+            speaker: "Nick",
             description: "Nick’s red glove rises in front of Juicy.",
-            line: "Artchick said you drew me.",
+            line: "I draw the little guys. Not a mind.",
         },
         {
             art: "14-first",

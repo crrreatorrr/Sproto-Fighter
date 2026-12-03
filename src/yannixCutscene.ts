@@ -16,7 +16,6 @@ export const afterYannix: StoryCutscene = {
         },
         {
             art: "13-up",
-            speaker: "High Sproto",
             description: "Yannix leaves the empty ridge on foot.",
             line: "Then let’s make it quiet for the rest. One way up.",
         },

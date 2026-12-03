@@ -11,9 +11,8 @@ export const beforeMorelight: StoryCutscene = {
         },
         {
             art: "12-ask",
-            speaker: "High Sproto",
             description: "He holds out one hand and grins.",
-            line: "They said you could tell me who I am.",
+            line: "THEY SAID I COULD TELL YOU WHO YOU ARE.",
         },
         {
             art: "13-fists",

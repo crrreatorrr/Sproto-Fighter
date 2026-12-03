@@ -150,7 +150,7 @@ try{
  await page.getByRole('heading',{name:'Loud Enough'}).waitFor();
  await page.getByRole('button',{name:'Next',exact:true}).click();
  const dialogue=page.locator('.story-cutscene-transcript');
- await page.waitForFunction(()=>document.querySelector('.story-cutscene-transcript')?.textContent.includes('tell me who I am'));
+ await page.waitForFunction(()=>document.querySelector('.story-cutscene-transcript')?.textContent.includes('WHO YOU ARE'));
  assert.equal(await page.locator('.story-cutscene-count').textContent(),'2 / 3');
  await page.getByRole('button',{name:'Next',exact:true}).click();
  assert.equal(await page.locator('.story-cutscene-count').textContent(),'3 / 3');
@@ -283,7 +283,7 @@ try{
  await fireUntil(()=>page.getByRole('heading',{name:'The Gate Splits',exact:true}).isVisible());
  await page.getByRole('heading',{name:'The Gate Splits',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>window.neonRelay.snapshot().winner),0);
- const vmuLines=['I’m tired.','Door’s open. I already regret it.','I’ll send you to your maker.'];
+ const vmuLines=['I’m tired.','Door’s open. I already regret it.','The gate splits. That’s the door.'];
  for(const [index,line] of vmuLines.entries()){
    await page.waitForFunction(text=>document.querySelector('.story-cutscene-transcript')?.textContent.includes(text),line);
    assert.equal(await page.locator('.story-cutscene-count').textContent(),`${index+1} / 3`);

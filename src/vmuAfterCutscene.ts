@@ -17,7 +17,7 @@ export const afterVMU: StoryCutscene = {
         {
             art: "13-key",
             description: "A plain metal key lies before the flickering slit.",
-            line: "Ok, enough. I’ll send you to your maker.",
+            line: "The gate splits. That’s the door.",
         },
     ],
 };

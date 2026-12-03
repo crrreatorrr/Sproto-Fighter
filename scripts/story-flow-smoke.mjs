@@ -342,13 +342,14 @@ try {
     const read=part=>t.$('journey-content').children[0].querySelector('.story-cutscene-'+part).textContent;
     t.$('story-worlds').onclick();t.action(0);
     assert.equal(t.$('journey-title').textContent,'Little Guys');
-    assert.equal(read('speaker'),ROSTER.highsproto.name);
-    assert.match(read('typed'),/there’s a door/);
+    assert.equal(read('speaker'),'');
+    assert.match(read('typed'),/door, or there isn’t/);
     t.action(0);
     assert.equal(read('speaker'),ROSTER.nick.name);
     assert.match(read('typed'),/Took you long enough/);
     t.action(0);
-    assert.equal(read('speaker'),ROSTER.highsproto.name);
+    assert.equal(read('speaker'),ROSTER.nick.name);
+    assert.match(read('typed'),/little guys/);
     t.action(0);
     assert.match(read('typed'),/I’ll go first/);
     assert.equal(t.launches().length,0);
@@ -372,7 +373,7 @@ try {
     t.action(0);
     assert.equal(t.$('journey-title').textContent,'Loud Enough');
     t.action(0);
-    assert.match(read('typed'),/tell me who I am/);
+    assert.match(read('typed'),/WHO YOU ARE/);
     t.action(0);
     assert.match(read('typed'),/FIND OUT THE FUN WAY/);
     assert.equal(t.launches().length,2);

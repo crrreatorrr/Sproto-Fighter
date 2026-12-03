@@ -2,7 +2,7 @@ import type { StoryCutscene } from './storyCutscene';
 
 export const circuitArrival: StoryCutscene = {
     folder: "circuit",
-    speaker: "High Sproto",
+    speaker: "SISMA",
     panels: [
         {
             art: "01-street",
@@ -20,7 +20,7 @@ export const circuitArrival: StoryCutscene = {
 
 export const marinaArrival: StoryCutscene = {
     folder: "yacht-arrival",
-    speaker: "High Sproto",
+    speaker: "saburdo",
     panels: [
         {
             art: "01-lights",
@@ -37,7 +37,7 @@ export const marinaArrival: StoryCutscene = {
 
 export const ranchArrival: StoryCutscene = {
     folder: "ranch",
-    speaker: "High Sproto",
+    speaker: "Osho",
     panels: [
         {
             art: "01-sun",
@@ -51,7 +51,6 @@ export const ranchArrival: StoryCutscene = {
         },
         {
             art: "03-far-show",
-            speaker: "Freed rival",
             description: "Amber light and a horn fill the open barn door.",
             line: "Somebody hosts a show out here. Loud guy. You’ll hear him before you see him.",
         },
@@ -60,7 +59,7 @@ export const ranchArrival: StoryCutscene = {
 
 export const throneArrival: StoryCutscene = {
     folder: "throne",
-    speaker: "High Sproto",
+    speaker: "Berserk",
     panels: [
         {
             art: "01-hall",
@@ -78,7 +77,7 @@ export const throneArrival: StoryCutscene = {
 
 export const clubArrival: StoryCutscene = {
     folder: "bar-arrival",
-    speaker: "High Sproto",
+    speaker: "Bob Dobbs",
     panels: [
         {
             art: "01-copy",
@@ -87,16 +86,15 @@ export const clubArrival: StoryCutscene = {
         },
         {
             art: "02-thin",
-            speaker: "Sprotel Bitcoin",
             description: "Bobdobbs watches the magenta wisp fray in the amber light.",
-            line: "Told you. I pour. I don’t explain.",
+            line: "Same bottles. The wisp can’t hold.",
         },
     ],
 };
 
 export const hatcheryArrival: StoryCutscene = {
     folder: "hatchery-arrival",
-    speaker: "High Sproto",
+    speaker: "$Bitcoin Obama",
     panels: [
         {
             art: "01-row",
@@ -105,14 +103,13 @@ export const hatcheryArrival: StoryCutscene = {
         },
         {
             art: "02-cold",
-            speaker: "Freed rival",
             description: "One shell is split and empty among the glowing eggs.",
             line: "Don’t stare at the eggs too long. They stare back.",
         },
         {
             art: "03-obama",
             description: "$Bitcoin Obama points through the root arch.",
-            line: "If this is where we come from, it still doesn’t tell me who I am.",
+            line: "If this is where you come from, it still doesn’t say who you are.",
         },
     ],
 };

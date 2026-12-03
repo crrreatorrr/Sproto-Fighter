@@ -89,7 +89,6 @@ export const buddha: StoryCutscene = {
         },
         {
             art: "02-quiet",
-            speaker: "High Sproto",
             description: "A magenta wisp comes apart as Buddha touches his temple.",
             line: "It isn’t mine either.",
         },
@@ -113,7 +112,6 @@ export const schizos: StoryCutscene = {
         },
         {
             art: "03-mirror",
-            speaker: "High Sproto",
             description: "The cracked mirror scatters the colors of the two boxers.",
             line: "…I heard that.",
         },
@@ -137,7 +135,7 @@ export const halloween: StoryCutscene = {
         {
             art: "03-belt",
             description: "He holds the plain belt and looks up the root stair.",
-            line: "Together. One way up.",
+            line: "One way up.",
         },
     ],
 };
@@ -153,7 +151,6 @@ export const golden: StoryCutscene = {
         },
         {
             art: "02-stay",
-            speaker: "High Sproto",
             description: "He turns back down the stair toward the others.",
             line: "No one left below.",
         },
@@ -162,7 +159,7 @@ export const golden: StoryCutscene = {
 
 export const whiteStep: StoryCutscene = {
     folder: "ending",
-    speaker: "Fat Head Dave",
+    speaker: "Freed sprotos",
     panels: [
         {
             art: "01-gather",
@@ -177,9 +174,8 @@ export const whiteStep: StoryCutscene = {
         },
         {
             art: "03-step",
-            speaker: "High Sproto",
             description: "A nicked compass disk points across an empty white threshold.",
-            line: "He opened a door. That’s more than I’ve had since the trenches.",
+            line: "Nobody steps through. The white stays empty.",
         },
     ],
 };
@@ -191,12 +187,12 @@ export const keepsakes: StoryCutscene = {
         {
             art: "01-shelf",
             description: "A club shelf holds the lantern, shard, matchbook, mirror, papers, microphone, belt and key.",
-            line: "",
+            line: "No labels. Just what they kept.",
         },
         {
             art: "02-hands",
             description: "The keepsakes rest together under one amber light.",
-            line: "",
+            line: "The mirror stays facedown.",
         },
     ],
 };
@@ -212,9 +208,8 @@ export const zepump: StoryCutscene = {
         },
         {
             art: "02-salt",
-            speaker: "High Sproto",
             description: "Sea light cuts through the arch.",
-            line: "Then tell the others: past the gate, the air tastes like salt.",
+            line: "Tell the others. Past the gate, the air tastes like salt.",
         },
     ],
 };
@@ -226,7 +221,7 @@ export const nine: StoryCutscene = {
         {
             art: "01-wall",
             description: "999 stands planted inside a tide ring in the trench mud.",
-            line: "I was the last one they planted down here. I’m not staying planted.",
+            line: "I was the last one down here. I’m not staying planted.",
         },
         {
             art: "02-exhale",
