@@ -3,7 +3,8 @@
 //     held) forfeits the stake: Main menu has to ask first, as it does mid-fight.
 //  2. A refund the hub sends mid-fight ("timeout" after 15 minutes, "both_left") has to end the
 //     round with the refund on screen, instead of freezing the fight with no message.
-//  3. Losing the hub connection mid-fight says what happens to the stake.
+//  3. Losing the hub connection mid-fight rejoins the match (the fight goes on); if the hub refuses
+//     the rejoin, the screen says what happens to the stake.
 // The hub's HTTP API never answers; only the realtime socket is faked. No hub or network.
 import assert from 'node:assert/strict';
 let chromium;
@@ -16,22 +17,29 @@ const OP = { START: 2, OUTCOME: 6 };
 let browser;
 
 /** A page with a hub session whose realtime socket matches it at once and lets the test send match data. */
-async function hubPage() {
+async function hubPage({ rejoin = 'accept' } = {}) {
   const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
   page.errors = [];
   page.on('pageerror', e => page.errors.push(e.message));
+  await page.route(url => !/^(http|ws)s?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url.href), route => route.abort());
   const payload = Buffer.from(JSON.stringify({ uid: 'qa-player', usn: 'qa', exp: 4102444800 })).toString('base64url');
   await page.addInitScript(token => sessionStorage.setItem('hub:sproto-fighter:session', JSON.stringify({ token })), `e30.${payload}.sig`);
   await page.route(/:7350\//, () => { /* the hub's HTTP API never answers */ });
   let socket = null, joined = false;
+  page.sockets = 0; page.rejoins = 0;
   await page.routeWebSocket(/:7350\//, ws => {
     socket = ws;
+    const nth = ++page.sockets;
     ws.onMessage(raw => {
       const message = JSON.parse(String(raw));
       if (!message.cid) return;
       if (message.matchmaker_add) {
         ws.send(JSON.stringify({ cid: message.cid, matchmaker_ticket: { ticket: 't1' } }));
         setTimeout(() => ws.send(JSON.stringify({ matchmaker_matched: { ticket: 't1', match_id: 'm1.node', token: '', users: [] } })), 50);
+      } else if (message.match_join && nth > 1) {
+        page.rejoins++;
+        if (rejoin === 'refuse') ws.send(JSON.stringify({ cid: message.cid, error: { code: 3, message: 'match_over' } }));
+        else ws.send(JSON.stringify({ cid: message.cid, match: { match_id: 'm1.node', authoritative: true, presences: [] } }));
       } else if (message.match_join) {
         ws.send(JSON.stringify({ cid: message.cid, match: { match_id: 'm1.node', authoritative: true, presences: [] } }));
         joined = true;
@@ -83,16 +91,31 @@ try {
     await page.context().close();
     console.log('PASS: a mid-fight wager refund ends the round and shows the refund');
   }
-  // 3. A dropped hub connection mid-fight says the hub still settles the stake.
+  // 3a. A dropped hub connection mid-fight reconnects and rejoins the match: the fight goes on.
   {
     const page = await hubPage();
     await page.waitForFunction(() => document.getElementById('overlay').hidden && window.neonRelay.snapshot().frame > 0, null, { timeout: 120000 });
     await page.dropSocket();
+    for (let i = 0; i < 50 && page.rejoins === 0; i++) await page.waitForTimeout(100);
+    assert.equal(page.rejoins, 1, 'the client rejoins the same match on a new socket');
+    await page.waitForTimeout(1500);
+    assert.equal(await page.evaluate(() => document.getElementById('overlay').hidden), true, 'the fight goes on after the rejoin');
+    assert.doesNotMatch(await page.locator('#device').textContent(), /RECONNECTING/);
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+    console.log('PASS: a dropped connection mid-fight rejoins the match');
+  }
+  // 3b. If the hub refuses the rejoin (the match is over), the screen says the hub still settles the stake.
+  {
+    const page = await hubPage({ rejoin: 'refuse' });
+    await page.waitForFunction(() => document.getElementById('overlay').hidden && window.neonRelay.snapshot().frame > 0, null, { timeout: 120000 });
+    await page.dropSocket();
     await page.waitForFunction(() => !document.getElementById('overlay').hidden, null, { timeout: 10000 });
+    assert.equal(page.rejoins, 1);
     assert.match(await page.locator('#overlay-copy').textContent(), /forfeit/i);
     assert.deepEqual(page.errors, []);
     await page.context().close();
-    console.log('PASS: a dropped connection in a wagered match explains the forfeit');
+    console.log('PASS: a dropped connection the hub cannot resume explains the forfeit');
   }
 } finally {
   await browser?.close();

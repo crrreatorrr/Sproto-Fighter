@@ -135,6 +135,55 @@ check('unequal input delays (FIGHT-003) stay in sync with inputs held from the f
   }
 });
 
+check('the server stream resends from the hub\'s ACK (FIGHT-ON-004)', () => {
+  const s = new RollbackSession(createState('rivet', 'versus', 'vela'), { localSlot: 0, inputDelay: 2 });
+  for (let i = 0; i < 10; i++) { s.addLocalInput(i + 1); s.advance(); s.addRemoteInputs(0, new Array(i + 1).fill(0), i + 1, i); }
+  const first = s.takeInputsForServer();
+  assert.equal(first.start, 0);
+  assert.deepEqual(first.masks.slice(0, 4), [0, 0, 1, 2]);
+  assert.deepEqual(s.takeInputsForServer().masks, [], 'nothing new');
+  // The hub says it holds only 3 frames (a batch was lost): the next batch starts there.
+  s.serverAck(3);
+  const again = s.takeInputsForServer();
+  assert.equal(again.start, 3);
+  assert.deepEqual(again.masks, first.masks.slice(3));
+  // Confirmed frames the hub has not acknowledged are kept, however old.
+  for (let i = 10; i < 200; i++) { s.addLocalInput(0); s.advance(); s.addRemoteInputs(0, new Array(i + 1).fill(0), i + 1, i); }
+  assert.ok(s.confirmedFrame > 150);
+  s.takeInputsForServer();
+  s.serverAck(3);
+  const resent = s.takeInputsForServer();
+  assert.equal(resent.start, 3);
+  assert.deepEqual(resent.masks.slice(0, 7), first.masks.slice(3, 10));
+  // An ACK can never move the stream past what was sent.
+  const t = new RollbackSession(createState('rivet', 'versus', 'vela'), { localSlot: 1, inputDelay: 2 });
+  for (let i = 0; i < 5; i++) { t.addLocalInput(1); t.advance(); }
+  const sent = t.takeInputsForServer();
+  t.serverAck(10000);
+  assert.deepEqual(t.takeInputsForServer(), { start: sent.start + sent.masks.length, masks: [] });
+});
+
+check('input-log checks match the hub\'s FNV-1a hash of the confirmed pairs (FIGHT-ON-006)', () => {
+  const { sides } = playOnline('rivet', 'vela', CONDITIONS[2], 600);
+  const [a, b] = sides.map(x => x.session);
+  let h = 0x811c9dc5;
+  const expected = new Map();
+  a.confirmedInputs.forEach(([m0, m1], f) => {
+    h = Math.imul(h ^ m0, 16777619) >>> 0; h = Math.imul(h ^ m1, 16777619) >>> 0;
+    if ((f + 1) % 60 === 0) expected.set(f, h);
+  });
+  const checks = a.logChecks();
+  assert.equal(checks.length, 2, 'the two latest checks');
+  for (const [f, hash] of checks) assert.equal(hash, expected.get(f), `check at ${f}`);
+  assert.deepEqual(b.logChecks(), checks, 'both sides report the same log');
+  // A check at an arbitrary confirmed frame (the KO) is the hash through that frame.
+  const f = a.confirmedFrame;
+  a.addLogCheck(f);
+  assert.equal(a.logChecks().at(-1)[0], f);
+  a.addLogCheck(f);
+  assert.equal(a.logChecks().filter(([x]) => x === f).length, 1, 'no duplicate');
+});
+
 check('a packet carries at most four checksums and the rest go out in the next packets', () => {
   // checksumEvery 1 and a remote side that catches up in one burst: many frames confirm before one packet goes out.
   const a = new RollbackSession(createState('rivet', 'versus', 'vela'), { localSlot: 0, inputDelay: 1, checksumEvery: 1 });

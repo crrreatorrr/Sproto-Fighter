@@ -1157,6 +1157,9 @@ function onlineFailureText(reason?: string) {
         hold_failed: 'The hub could not hold the stakes, so the match did not start. No Tickets were taken.',
         server_shutdown: 'The hub restarted before the match finished. Any stakes held for it are refunded.',
         server_error: 'The hub hit an error and ended the match. Any stakes held for it are refunded.',
+        desync: 'The two screens fell out of sync, so the hub cancelled the match. Any stakes held for it are refunded.',
+        input_mismatch: 'The hub’s record of the inputs differs from what one screen showed, so the match was cancelled. Any stakes held for it are refunded.',
+        flood: 'The hub stopped the match: one connection sent far too many messages.',
     };
     return known[reason ?? ''] ?? reason ?? 'Could not reach the hub.';
 }
@@ -1221,11 +1224,13 @@ function advanceOnlineFrame(input: number) {
 function onlineOutcomeText(outcome: DuelOutcome, seat: number) {
     if (outcome.status === 'cancelled') return onlineFailureText(outcome.reason);
     const won = outcome.winnerSeat === seat;
-    if (outcome.status === 'refunded') return outcome.wager ? `Stakes refunded (${outcome.reason.replace(/_/g, ' ')}).` : 'No winner recorded.';
+    if (outcome.status === 'refunded') return outcome.reason === 'time_up' ? `Time up with even health: no winner.${outcome.wager ? ' Stakes refunded.' : ''}` : outcome.wager ? `Stakes refunded (${outcome.reason.replace(/_/g, ' ')}).` : 'No winner recorded.';
     // The stake the hub settled, not a constant here (the hub's STAKE is 10 today).
     const stake = typeof outcome.stake === 'number' && Number.isFinite(outcome.stake) && outcome.stake > 0 ? outcome.stake : null;
     const tickets = !outcome.wager ? '' : stake === null ? ' The hub settled the wager.' : won ? ` +${stake} Tickets (${stake * 2}-Ticket pot).` : ` −${stake} Tickets.`;
-    return (outcome.reason === 'forfeit' ? (won ? 'Your opponent forfeited.' : 'You forfeited.') : 'The hub verified the result.') + tickets;
+    const how = outcome.reason === 'forfeit' ? (won ? 'Your opponent forfeited.' : 'You forfeited.')
+        : outcome.reason === 'time_up' ? 'Time up: the hub decided on remaining health.' : 'The hub verified the result.';
+    return how + tickets;
 }
 function showOnlineResult() {
     const match = online;
@@ -1246,7 +1251,7 @@ function updateOnlineStatus() {
     onlineStatusAt = now;
     const s = online.status();
     $('device').textContent = online.phase === 'playing'
-        ? `${s.link === 'direct' ? 'DIRECT' : 'RELAYED'} · ${s.pingMs === null ? '…' : Math.round(s.pingMs) + ' MS'} · ROLLBACK ${s.rollback}${s.stalled ? ' · WAITING' : ''}`
+        ? `${s.link === 'direct' ? 'DIRECT' : 'RELAYED'} · ${s.pingMs === null ? '…' : Math.round(s.pingMs) + ' MS'} · ROLLBACK ${s.rollback}${s.reconnecting ? ' · RECONNECTING' : s.stalled ? ' · WAITING' : ''}`
         : 'ONLINE';
 }
 function startHiddenClock() {

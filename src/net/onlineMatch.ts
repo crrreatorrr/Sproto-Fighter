@@ -27,7 +27,12 @@ export interface OnlineStatus {
   rollback: number;
   framesAhead: number;
   stalled: boolean;
+  /** The hub socket dropped and is being replaced (the match goes on if it rejoins in time). */
+  reconnecting: boolean;
 }
+
+/** With no hub ACK for this long, the socket counts as dead and is replaced (the hub ACKs twice a second). */
+export const ACK_SILENCE_MS = 5000;
 
 export class OnlineMatch {
   phase: OnlinePhase = 'connecting';
@@ -41,6 +46,10 @@ export class OnlineMatch {
   private duel: HubDuel | null = null;
   private peer: PeerLink | null = null;
   private ticks = 0;
+  /** Date.now() of the latest hub ACK; null until the hub sends one (an older hub never does). */
+  private lastAckAt: number | null = null;
+  private reconnecting = false;
+  private desyncReported = false;
 
   constructor(private readonly hooks: OnlineHooks, private readonly inputDelay = 2) {}
 
@@ -76,7 +85,10 @@ export class OnlineMatch {
       },
       onRelay: packet => this.peer?.handleRelay(packet),
       onOutcome: outcome => { this.outcome = outcome; this.setPhase(outcome.status === 'cancelled' ? 'failed' : 'finished', outcome.reason); this.hooks.onOutcome(outcome); },
-      onError: error => { if (this.phase !== 'finished') this.setPhase('failed', error instanceof Error ? error.message : String(error)); },
+      onError: error => { this.setReconnecting(false); if (this.phase !== 'finished') this.setPhase('failed', error instanceof Error ? error.message : String(error)); },
+      onAck: have => this.receiveAck(have),
+      onReconnecting: () => this.setReconnecting(true),
+      onReconnected: () => { this.setReconnecting(false); this.lastAckAt = Date.now(); },
     });
     try {
       await this.duel.connect(connection.useSSL);
@@ -101,8 +113,12 @@ export class OnlineMatch {
         return events;
       },
     };
-    this.session = new RollbackSession<OnlineEvent>(state, { localSlot: start.seat, inputDelay: this.inputDelay }, observer, (_frame, events) => {
-      for (const event of events) { if (event.kind === 'ko') this.confirmedKo = true; this.hooks.onEvent(event); }
+    this.session = new RollbackSession<OnlineEvent>(state, { localSlot: start.seat, inputDelay: this.inputDelay }, observer, (frame, events) => {
+      for (const event of events) {
+        // The hub waits for each player's check at the KO frame before it settles (FIGHT-ON-006).
+        if (event.kind === 'ko') { this.confirmedKo = true; this.session?.addLogCheck(frame); }
+        this.hooks.onEvent(event);
+      }
     });
     this.peer = new PeerLink({
       initiator: start.seat === 0,
@@ -149,32 +165,67 @@ export class OnlineMatch {
   tick(localInput: number): void {
     const session = this.session;
     if (!session || this.phase !== 'playing') return;
+    if (this.checkDesync(session)) return;
     this.ticks++;
     if (!(session.framesAhead >= 2 && this.ticks % 4 === 0)) {
       session.addLocalInput(localInput);
       session.advance();
     }
     this.peer?.send(encodePacket(session.makePacket(performance.now())));
-    if (this.ticks % 6 === 0) {
-      const stream = session.takeInputsForServer();
-      this.duel?.sendInputs(stream.start, stream.masks);
+    if (this.ticks % 6 === 0) this.stream(session);
+    this.watchHub();
+  }
+
+  /** Send the not-yet-acknowledged part of this player's stream, with the input-log checks. */
+  private stream(session: RollbackSession<OnlineEvent>): void {
+    const stream = session.takeInputsForServer();
+    this.duel?.sendInputs(stream.start, stream.masks, session.logChecks());
+  }
+
+  /** The hub holds `have` frames of this player's stream: resend from there (FIGHT-ON-004). */
+  private receiveAck(have: number): void {
+    this.lastAckAt = Date.now();
+    this.session?.serverAck(have);
+  }
+
+  private setReconnecting(on: boolean): void { this.reconnecting = on; }
+
+  /** A hub that ACKs but has gone quiet has a dead socket (open but silent): replace it. */
+  private watchHub(): void {
+    if (this.lastAckAt === null || this.reconnecting || Date.now() - this.lastAckAt < ACK_SILENCE_MS) return;
+    this.lastAckAt = Date.now();
+    void this.duel?.reconnect();
+  }
+
+  /**
+   * The peers' states differ (FIGHT-004): the two screens no longer show the same fight. Report it
+   * to the hub, which cancels the match and refunds any stakes, and stop the fight here.
+   */
+  private checkDesync(session: RollbackSession<OnlineEvent>): boolean {
+    if (!session.desync) return false;
+    if (!this.desyncReported) {
+      this.desyncReported = true;
+      this.duel?.sendDesync({ ...session.desync });
+      this.setPhase('failed', 'desync');
     }
+    return true;
   }
 
   /** Keep packets and the server stream flowing after the KO, until the outcome arrives. */
   linger(): void {
     const session = this.session;
     if (!session || this.phase === 'failed' || this.outcome) return;
+    if (this.checkDesync(session)) return;
     session.addLocalInput(0);
     session.advance();
     this.peer?.send(encodePacket(session.makePacket(performance.now())));
-    const stream = session.takeInputsForServer();
-    this.duel?.sendInputs(stream.start, stream.masks);
+    this.stream(session);
+    this.watchHub();
   }
 
   status(): OnlineStatus {
     const s = this.session;
-    return { link: this.peer?.kind ?? 'relay', pingMs: s?.rttMs ?? null, rollback: s?.lastRollback ?? 0, framesAhead: s?.framesAhead ?? 0, stalled: s?.stalled ?? false };
+    return { link: this.peer?.kind ?? 'relay', pingMs: s?.rttMs ?? null, rollback: s?.lastRollback ?? 0, framesAhead: s?.framesAhead ?? 0, stalled: s?.stalled ?? false, reconnecting: this.reconnecting };
   }
 
   /** Leave the queue or the match (mid-match, this forfeits after the reconnect window). */

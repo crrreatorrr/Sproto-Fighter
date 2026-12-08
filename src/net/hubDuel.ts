@@ -3,10 +3,18 @@
 // WebRTC signaling, the input relay fallback, the stream of this player's own
 // inputs (the server simulates the match from both streams and decides the
 // winner itself) and the outcome.
+//
+// The hub ACKs how many of this player's frames it holds; the stream resends from there. A socket
+// that drops mid-match reconnects and rejoins the same match within the hub's 10-second window.
 import { Client, Session, type Socket, type MatchData, type MatchmakerMatched } from '@heroiclabs/nakama-js';
 import { SIM_VERSION } from './simVersion';
 
-export const OP = { HELLO: 1, START: 2, SIGNAL: 3, RELAY: 4, OUTCOME: 6, CANCEL: 7, INPUTS: 8 } as const;
+export const OP = { HELLO: 1, START: 2, SIGNAL: 3, RELAY: 4, OUTCOME: 6, CANCEL: 7, INPUTS: 8, ACK: 9, DESYNC: 10 } as const;
+/** How long a dropped socket keeps trying to rejoin; the hub forfeits a seat gone for 10 s. */
+export const REJOIN_WINDOW_MS = 8000;
+const REJOIN_RETRY_MS = 1000;
+/** Rejoin errors that mean the match is gone: stop trying. */
+const MATCH_GONE = /match_over|not_a_player|not found/i;
 export const GAME_ID = 'sproto-fighter';
 
 export interface DuelStart {
@@ -33,6 +41,11 @@ export interface DuelHandlers {
   onRelay(packet: ArrayBuffer): void;
   onOutcome(outcome: DuelOutcome): void;
   onError?(error: unknown): void;
+  /** The hub holds `have` frames of this player's stream. */
+  onAck?(have: number): void;
+  /** The socket dropped mid-match and a rejoin is being tried; then it succeeded. */
+  onReconnecting?(): void;
+  onReconnected?(): void;
 }
 
 function toBase64(bytes: ArrayBuffer): string {
@@ -54,6 +67,10 @@ export class HubDuel {
   private ticket: string | null = null;
   /** Set by leave(): a socket still connecting when the player left must not stay open. */
   private left = false;
+  /** The hub sent the outcome: a later drop is the match ending, not something to recover. */
+  private over = false;
+  private reconnecting = false;
+  private useSSL = false;
   private decoder = new TextDecoder();
   /** The current (or just-finished) match id, for a rematch tag. */
   get currentMatchId(): string | null { return this.matchId; }
@@ -64,13 +81,60 @@ export class HubDuel {
 
   /** Open the realtime socket. */
   async connect(useSSL: boolean): Promise<void> {
-    const socket = this.client.createSocket(useSSL, false);
-    socket.onmatchdata = data => this.receive(data);
+    this.useSSL = useSSL;
+    const socket = this.openSocket();
     socket.onmatchmakermatched = matched => { void this.join(matched); };
-    socket.ondisconnect = () => this.handlers.onError?.(new Error('disconnected from hub'));
     await socket.connect(this.session, true);
     if (this.left) { socket.disconnect(false); throw new Error('left before the hub connected'); }
     this.socket = socket;
+  }
+
+  private openSocket(): Socket {
+    const socket = this.client.createSocket(this.useSSL, false);
+    socket.onmatchdata = data => this.receive(data);
+    socket.ondisconnect = () => this.lost(socket);
+    return socket;
+  }
+
+  /** The current socket closed: rejoin a running match, otherwise report it. */
+  private lost(socket: Socket): void {
+    if (socket !== this.socket || this.left) return;
+    if (!this.matchId || this.over) { this.handlers.onError?.(new Error('disconnected from hub')); return; }
+    void this.reconnect();
+  }
+
+  /**
+   * Replace the socket and rejoin the current match (also for a socket that is open but silent).
+   * The hub keeps the seat for 10 s and ACKs where to resume the stream; after REJOIN_WINDOW_MS,
+   * or if the match is gone, the loss is reported through onError.
+   */
+  async reconnect(): Promise<void> {
+    if (this.reconnecting || this.left || !this.matchId || this.over) return;
+    this.reconnecting = true;
+    this.handlers.onReconnecting?.();
+    const old = this.socket, matchId = this.matchId;
+    this.socket = null;
+    if (old) { old.ondisconnect = () => undefined; try { old.disconnect(false); } catch { /* already closed */ } }
+    const deadline = Date.now() + REJOIN_WINDOW_MS;
+    while (!this.left && !this.over && Date.now() < deadline) {
+      const socket = this.openSocket();
+      try {
+        await socket.connect(this.session, true);
+        if (this.left) { socket.disconnect(false); break; }
+        await socket.joinMatch(matchId);
+        this.socket = socket;
+        this.reconnecting = false;
+        this.handlers.onReconnected?.();
+        return;
+      } catch (error) {
+        socket.ondisconnect = () => undefined;
+        try { socket.disconnect(false); } catch { /* not open */ }
+        if (MATCH_GONE.test(error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error))) break;
+        await new Promise(resolve => setTimeout(resolve, REJOIN_RETRY_MS));
+      }
+    }
+    this.reconnecting = false;
+    if (!this.left) this.handlers.onError?.(new Error('disconnected from hub'));
   }
 
   /** Ask the matchmaker for an opponent; `wager` matches only players who also chose to wager. */
@@ -111,7 +175,8 @@ export class HubDuel {
     try { body = JSON.parse(text); } catch { return; }
     if (data.op_code === OP.START) this.handlers.onStart(body as DuelStart);
     else if (data.op_code === OP.SIGNAL) this.handlers.onSignal(body);
-    else if (data.op_code === OP.OUTCOME || data.op_code === OP.CANCEL) this.handlers.onOutcome(body as DuelOutcome);
+    else if (data.op_code === OP.ACK) { const have = Number((body as { have?: unknown } | null)?.have); if (Number.isInteger(have)) this.handlers.onAck?.(have); }
+    else if (data.op_code === OP.OUTCOME || data.op_code === OP.CANCEL) { this.over = true; this.handlers.onOutcome(body as DuelOutcome); }
   }
 
   private send(op: number, body: unknown): void {
@@ -128,8 +193,15 @@ export class HubDuel {
     void this.socket.sendMatchState(this.matchId, OP.RELAY, toBase64(packet)).catch(() => undefined);
   }
 
-  /** Stream this player's own inputs from frame `start`; the server simulates the match from both streams. */
-  sendInputs(start: number, masks: number[]): void { if (masks.length) this.send(OP.INPUTS, { start, masks }); }
+  /**
+   * Stream this player's own inputs from frame `start`; the server simulates the match from both streams.
+   * `checks` ([frame, hash] of the input log this side confirmed) let the hub cancel a match whose
+   * players saw different fights; an empty list still tells the hub this client reports them.
+   */
+  sendInputs(start: number, masks: number[], checks: [number, number][] = []): void { if (masks.length) this.send(OP.INPUTS, { start, masks, checks }); }
+
+  /** Report that the peers' state checksums differ; the hub cancels the match. */
+  sendDesync(desync: { frame: number; local: number; remote: number }): void { this.send(OP.DESYNC, desync); }
 
   async leave(): Promise<void> {
     this.left = true;
