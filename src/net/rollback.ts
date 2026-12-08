@@ -29,6 +29,15 @@ export interface FrameObserver<E> {
 
 export interface Desync { frame: number; local: number; remote: number }
 
+/** Input-log checks are reported to the hub at every this many confirmed frames (and at the KO). */
+export const LOG_CHECK_EVERY = 60;
+const FNV_START = 0x811c9dc5;
+/** FNV-1a over one frame's input pair, slot order. The hub (sproto_duel.ts hashPair) computes the same over its log. */
+export function hashInputPair(h: number, p0: number, p1: number): number {
+  h = Math.imul(h ^ p0, 16777619) >>> 0;
+  return Math.imul(h ^ p1, 16777619) >>> 0;
+}
+
 export class RollbackSession<E = never> {
   readonly options: Required<RollbackOptions>;
   /** Next frame to simulate; frames [0, frame) have been simulated (some with predictions). */
@@ -61,15 +70,21 @@ export class RollbackSession<E = never> {
   private readonly remoteChecksums = new Map<number, number>();
   private nextLocalFrame: number;
   private serverStreamed = 0;
+  /** Frames of the local stream the hub says it holds (its ACK); -1 until the first ACK. */
+  private serverAcked = -1;
+  /** Hash of confirmedInputs so far, and recent [frame, hash] checks of it. */
+  private logHash = FNV_START;
+  private readonly checks: [number, number][] = [];
   private rollbackFrom: number | null = null;
 
   constructor(readonly state: CombatState, options: RollbackOptions, private readonly observer?: FrameObserver<E>,
     private readonly onConfirmed?: (frame: number, events: E[]) => void) {
     this.options = { maxRollback: 8, checksumEvery: 30, ...options };
-    // Frames before the first delayed local input are neutral for both players.
-    for (let f = 0; f < this.options.inputDelay; f++) { this.localInputs.set(f, 0); this.remoteInputs.set(f, 0); }
+    // Frames before the first delayed local input are neutral for this player. The remote player's
+    // first frames depend on ITS delay, which may differ: they stay predicted until its packets
+    // arrive (they carry its neutral frames too), so unequal delays cannot desync (FIGHT-003).
+    for (let f = 0; f < this.options.inputDelay; f++) this.localInputs.set(f, 0);
     this.nextLocalFrame = this.options.inputDelay;
-    this.remoteFrame = this.options.inputDelay - 1;
   }
 
   /** Queue this tick's sampled local input; it applies `inputDelay` frames from now. Returns its frame. */
@@ -81,11 +96,35 @@ export class RollbackSession<E = never> {
     return f;
   }
 
-  /** Local inputs not yet streamed to the hub (each frame once, oldest first, at most 120). */
+  /** Local inputs not yet streamed to the hub (oldest first, at most 120). After an ACK, from the hub's count. */
   takeInputsForServer(): { start: number; masks: number[] } {
     const start = this.serverStreamed, masks: number[] = [];
     while (this.serverStreamed < this.nextLocalFrame && masks.length < 120) masks.push(this.localInputs.get(this.serverStreamed++) ?? 0);
     return { start, masks };
+  }
+
+  /**
+   * The hub holds `have` frames of this player's stream (FIGHT-ON-004): the next batches resend from
+   * there, so a lost batch or a dropped socket costs a resend rather than a forfeit. Frames already
+   * sent but not yet acknowledged go again, which the hub ignores as overlap.
+   */
+  serverAck(have: number): void {
+    if (!Number.isInteger(have) || have < 0) return;
+    const held = Math.min(have, this.serverStreamed);
+    this.serverAcked = Math.max(this.serverAcked, held);
+    this.serverStreamed = held;
+  }
+
+  /** Record a check of the confirmed input log through `frame` (already confirmed), e.g. the KO frame. */
+  addLogCheck(frame: number): void {
+    if (frame !== this.confirmedFrame || this.checks.some(([f]) => f === frame)) return;
+    this.checks.push([frame, this.logHash]);
+    if (this.checks.length > 4) this.checks.shift();
+  }
+
+  /** The two latest input-log checks, [frame, hash], to send with every batch to the hub. */
+  logChecks(): [number, number][] {
+    return this.checks.slice(-2).map(([f, h]) => [f, h]);
   }
 
   /** Local inputs the remote side has not acknowledged yet, oldest first. */
@@ -212,7 +251,10 @@ export class RollbackSession<E = never> {
     while (this.confirmedFrame < limit && this.localInputs.has(this.confirmedFrame + 1)) {
       const f = ++this.confirmedFrame;
       const local = this.localInputs.get(f) ?? 0, remote = this.remoteInputs.get(f) ?? 0;
-      this.confirmedInputs.push(this.options.localSlot === 0 ? [local, remote] : [remote, local]);
+      const pair: [number, number] = this.options.localSlot === 0 ? [local, remote] : [remote, local];
+      this.confirmedInputs.push(pair);
+      this.logHash = hashInputPair(this.logHash, pair[0], pair[1]);
+      if ((f + 1) % LOG_CHECK_EVERY === 0) this.addLogCheck(f);
       const events = this.pendingEvents.get(f) ?? [];
       this.pendingEvents.delete(f);
       this.onConfirmed?.(f, events);
@@ -225,7 +267,9 @@ export class RollbackSession<E = never> {
     }
     // Keep only what a rollback could still need.
     for (const f of this.snapshots.keys()) if (f < this.confirmedFrame) this.snapshots.delete(f);
-    for (const f of this.localInputs.keys()) if (f < Math.min(this.confirmedFrame - 64, this.serverStreamed)) this.localInputs.delete(f);
+    // Local inputs stay until the hub has acknowledged them (or, with no ACK yet, until streamed), for a resend.
+    const streamed = this.serverAcked >= 0 ? this.serverAcked : this.serverStreamed;
+    for (const f of this.localInputs.keys()) if (f < Math.min(this.confirmedFrame - 64, streamed)) this.localInputs.delete(f);
     for (const f of this.remoteInputs.keys()) if (f < this.confirmedFrame - 64) this.remoteInputs.delete(f);
     for (const f of this.localChecksums.keys()) if (f < this.confirmedFrame - 600) { this.localChecksums.delete(f); this.sentChecksums.delete(f); }
   }
