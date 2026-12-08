@@ -152,8 +152,10 @@ export function damage(s: CombatState, index: number, m: Move, kind: MoveId, pro
         if (s.matchDepth) grantMeter(s, 1-index, (justDefend ? 800 : 300) + (chipHpBefore - b.hp) * 15);
         effect(s, b.x, b.y - 65, 'block', justDefend ? '#fff3ad' : '#85c8ff');
         s.freeze = Math.max(s.freeze, 3);
-        // Guard contact still counts as connected for chains and dash cancels.
-        if (!projectile && a.move) { a.move.hit = true; a.move.connected = true; }
+        // Guard contact still counts as connected for chains and dash cancels, and it uses up the
+        // route like a hit does: otherwise Light -> Light linked forever on block and a cornered
+        // guard could never act. The count clears once the rival is out of blockstun (step.ts).
+        if (!projectile && a.move) { a.move.hit = true; a.move.connected = true; a.usedMoves[kind]=(a.usedMoves[kind]??0)+1; }
         return false;
     }
     if(heldAttacker)interruptThrow(s);
@@ -286,7 +288,8 @@ export function act(s: CombatState, f: Fighter) {
         if (id) {
             const m = getMove(f, id);
             const used=f.usedMoves[id]??0, limit=id==='light'||id==='airLight'?2:1;
-            const withinRoute=f.combo===0||used<limit;
+            // A fresh start is always allowed; a cancel follows the route limits on hit and on block.
+            const withinRoute=(f.combo===0&&!f.move)||used<limit;
             const linkLight=f.move?.id==='light' && (id==='light'||id==='low');
             const canCancel = f.move && f.move.connected && (m.rank > MOVES[f.move.id].rank || linkLight) && f.move.id !== 'special' && id !== 'grab';
             // A two-emitter cast is one volley. Another cast must wait until

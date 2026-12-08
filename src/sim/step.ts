@@ -38,6 +38,24 @@ export function hashText(text:string):number{
     for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}
     return h>>>0;
 }
+/** -1 when the fighter is pinned at the left wall, 1 at the right wall, otherwise 0. */
+function pinnedWall(f:Fighter):number{
+    const wall=fighterWall(f.id);
+    return f.x<=wall?-1:f.x>=WIDTH-wall?1:0;
+}
+/**
+ * The side a free grounded fighter turns to. A fighter pinned at its wall has no room behind it, so
+ * it faces out of the corner whenever the rival is level with it or on the wall side: a jump-in can
+ * drift onto the same clamped x, or past a paired body's root into the gap before the wall, and
+ * turning to face the wall made the Back being held count as Forward, so the jump-in went unguarded.
+ * Elsewhere an exact tie keeps the facing it had; the old `>=` picked +1 on every tie, which pointed
+ * into the right wall but away from the left one, so only right-wall guards failed.
+ */
+function faceToward(f:Fighter,otherX:number):number{
+    const pinned=pinnedWall(f);
+    if(pinned&&(otherX-f.x)*pinned>=0)return -pinned;
+    return otherX>f.x?1:otherX<f.x?-1:f.facing;
+}
 /** Supply exactly one frame-indexed input pair per step. Replays need only initial config + these masks. */
 export function step(s: CombatState, inputs: [
     number,
@@ -86,7 +104,9 @@ export function step(s: CombatState, inputs: [
             const horizontal=((f.input&A.right)?1:0)-((f.input&A.left)?1:0);
             f.dashDirection=horizontal||f.facing;
         }
-        if (pressed & A.up) { f.jumpBuffer = 10; f.jumpDelay = 2; }
+        // The two-frame delay leaves room for an Up + attack chord. Start it once per pending jump: a
+        // re-press inside it used to start it again, so Up on every other frame never jumped.
+        if (pressed & A.up) { if (f.jumpBuffer === 0) f.jumpDelay = 2; f.jumpBuffer = 10; }
         const attacks = pressed & (A.light | A.medium | A.heavy | A.launcher | A.bolt | A.grab | A.special);
         if (attacks) {
             f.buffer = attacks;
@@ -130,7 +150,7 @@ export function step(s: CombatState, inputs: [
             f.dashLock--;
         if(s.throwState && (i===s.throwState.attacker || (s.throwState.phase==='hold'&&i===s.throwState.victim))){f.vx=0;f.vy=0;f.prev=f.input;continue;}
         if (grounded(f) && !f.move && !f.stun && !f.blockstun && !f.dash)
-            f.facing = otherX >= f.x ? 1 : -1;
+            f.facing = faceToward(f, otherX);
         // Once its three committed frames finish, crouch or an opposite
         // direction can brake a dash. Neutral release alone keeps the tap dash.
         const horizontal=((f.input&A.right)?1:0)-((f.input&A.left)?1:0);
@@ -193,7 +213,7 @@ export function step(s: CombatState, inputs: [
                     f.vx*=.25;effect(s,f.x,FLOOR-8,'hit',ROSTER[f.id].color);
                 }
                 // Resolve a cross-up before executing a buffered grounded action.
-                if(!f.move&&!f.stun&&!f.blockstun&&!f.dash)f.facing=otherX>=f.x?1:-1;
+                if(!f.move&&!f.stun&&!f.blockstun&&!f.dash)f.facing=faceToward(f,otherX);
                 // Consume buffered jump/attack on touchdown, not one input frame later.
                 act(s, f);
             }
@@ -223,7 +243,13 @@ export function step(s: CombatState, inputs: [
         // nothing tells them apart alternate by frame, so seat 0 is not always the one cornered.
         const tieDirection=a.reaction?.kind==='knockdown'?-a.reaction.direction:b.reaction?.kind==='knockdown'?b.reaction.direction:
             startX[0]!==startX[1]?(startX[0]<startX[1]?1:-1):startFacing[0]!==startFacing[1]?startFacing[0]:(s.frame&1?-1:1);
-        const d = Math.abs(a.x-b.x)<.001 ? tieDirection : a.x<b.x?1:-1;
+        // A body pinned at its wall has no room behind it. A rival that comes down level with it or on
+        // its wall side (past a paired body's root, into the gap before the wall) goes back out in
+        // front instead of slipping behind, which turned a guarded corner jump-in into a side switch.
+        // Knocked-down bodies keep the rules above, so a back throw in the corner still switches sides.
+        const knockdown=a.reaction?.kind==='knockdown'||b.reaction?.kind==='knockdown';
+        const pa=knockdown?0:pinnedWall(a),pb=knockdown?0:pinnedWall(b);
+        const d = pa&&!pb ? -pa : pb&&!pa ? pb : Math.abs(a.x-b.x)<.001 ? tieDirection : a.x<b.x?1:-1;
         // Expand the floor contact over several ticks; a full-width correction
         // on touchdown would jerk a stationary holder sideways in one frame.
         const overlap = Math.min((pairGap - Math.abs(a.x - b.x)) / 2,settling?8:Infinity);
@@ -347,9 +373,12 @@ export function step(s: CombatState, inputs: [
     }
     s.projectiles = s.projectiles.filter(p => p.life > 0 && p.x > -40 && p.x < WIDTH + 40 && p.y > -120 && p.y < FLOOR + 25);
     for (let i = 0; i < 2; i++) {
-        const target = s.fighters[1 - i];
+        const target = s.fighters[1 - i], attacker = s.fighters[i];
         if (target.stun === 0)
-            finishCombo(s, s.fighters[i]);
+            finishCombo(s, attacker);
+        // A blockstring's route (counted in damage()) ends once the rival is free again.
+        if (target.stun === 0 && target.blockstun === 0 && attacker.combo === 0 && Object.keys(attacker.usedMoves).length)
+            attacker.usedMoves = {};
     }
     const koFalling=s.fighters.some(f=>f.hp<=0&&f.reaction?.kind==='knockdown'&&f.reaction.phase==='flight'&&!grounded(f));
     if ((a.hp <= 0 || b.hp <= 0) && !koFalling) {
