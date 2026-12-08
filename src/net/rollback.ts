@@ -66,10 +66,11 @@ export class RollbackSession<E = never> {
   constructor(readonly state: CombatState, options: RollbackOptions, private readonly observer?: FrameObserver<E>,
     private readonly onConfirmed?: (frame: number, events: E[]) => void) {
     this.options = { maxRollback: 8, checksumEvery: 30, ...options };
-    // Frames before the first delayed local input are neutral for both players.
-    for (let f = 0; f < this.options.inputDelay; f++) { this.localInputs.set(f, 0); this.remoteInputs.set(f, 0); }
+    // Frames before the first delayed local input are neutral for this player. The remote player's
+    // first frames depend on ITS delay, which may differ: they stay predicted until its packets
+    // arrive (they carry its neutral frames too), so unequal delays cannot desync (FIGHT-003).
+    for (let f = 0; f < this.options.inputDelay; f++) this.localInputs.set(f, 0);
     this.nextLocalFrame = this.options.inputDelay;
-    this.remoteFrame = this.options.inputDelay - 1;
   }
 
   /** Queue this tick's sampled local input; it applies `inputDelay` frames from now. Returns its frame. */

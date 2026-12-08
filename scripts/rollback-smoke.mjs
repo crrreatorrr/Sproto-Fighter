@@ -53,12 +53,17 @@ function link({ latency, jitter, loss }, seed) {
 
 const hitObserver = { before: s => s.fighters.map(f => f.hp), after: (s, hp) => s.fighters.flatMap((f, i) => f.hp < hp[i] ? [`hit:${i}:${s.frame}:${hp[i] - f.hp}`] : []) };
 
-function playOnline(p1, p2, conditions, frames) {
-  const delay = 2;
+/** Same script, but the first move is held from the very first tick (holding Forward at "FIGHT"). */
+function heldFromStart(seed, first) {
+  const rest = script(seed);
+  return tick => tick < 30 ? first : rest(tick);
+}
+
+function playOnline(p1, p2, conditions, frames, { delays = [2, 2], scripts } = {}) {
   const make = slot => {
     const events = [];
-    const session = new RollbackSession(createState(p1, 'versus', p2), { localSlot: slot, inputDelay: delay }, hitObserver, (f, e) => events.push(...e));
-    return { session, events, sent: [], inputs: new Map(), script: script(slot ? 0xbeef : 0xcafe), fighters: [...session.state.fighters] };
+    const session = new RollbackSession(createState(p1, 'versus', p2), { localSlot: slot, inputDelay: delays[slot] }, hitObserver, (f, e) => events.push(...e));
+    return { session, events, sent: [], inputs: new Map(), script: scripts?.[slot] ?? script(slot ? 0xbeef : 0xcafe), fighters: [...session.state.fighters] };
   };
   const sides = [make(0), make(1)];
   const links = [link(conditions, 11), link(conditions, 29)]; // links[i]: from side i to the other
@@ -100,7 +105,7 @@ function playOnline(p1, p2, conditions, frames) {
     for (const [f, h] of within) assert.equal(h, refHashes.get(f), `checksum at frame ${f} matches offline replay`);
     assert.deepEqual(x.events.filter(e => Number(e.split(':')[2]) <= frames), refEvents, 'each side effect released exactly once, in order');
   }
-  return { maxRollback, rollbackFrames: sides[0].session.totalRollbackFrames + sides[1].session.totalRollbackFrames, skips, events: refEvents.length };
+  return { maxRollback, rollbackFrames: sides[0].session.totalRollbackFrames + sides[1].session.totalRollbackFrames, skips, events: refEvents.length, sides };
 }
 
 const CONDITIONS = [
@@ -119,6 +124,17 @@ check('online matches equal offline replays at every checksum across latency, ji
   }
   console.log('  ' + summary.filter((_, i) => i % 5 === 0).join('\n  '));
 });
+check('unequal input delays (FIGHT-003) stay in sync with inputs held from the first frame', () => {
+  for (const delays of [[1, 4], [4, 2], [2, 3], [3, 1]]) for (const conditions of [CONDITIONS[0], CONDITIONS[2]]) {
+    const scripts = [heldFromStart(0xcafe, A.right | A.light), heldFromStart(0xbeef, A.left)];
+    const { sides } = playOnline('rivet', 'vela', conditions, 600, { delays, scripts });
+    const [a, b] = sides.map(x => x.session);
+    assert.deepEqual(a.confirmedInputs.slice(0, 600), b.confirmedInputs.slice(0, 600), `delays ${delays} (${conditions.name}): both sides confirm the same inputs`);
+    assert.ok(a.confirmedInputs[0][0] === 0 && a.confirmedInputs[delays[0]][0] === (A.right | A.light), 'each side keeps its own delay');
+    assert.ok(a.confirmedInputs[delays[1]][1] === A.left, 'the remote side\'s first input lands at the remote side\'s delay');
+  }
+});
+
 check('a packet carries at most four checksums and the rest go out in the next packets', () => {
   // checksumEvery 1 and a remote side that catches up in one burst: many frames confirm before one packet goes out.
   const a = new RollbackSession(createState('rivet', 'versus', 'vela'), { localSlot: 0, inputDelay: 1, checksumEvery: 1 });
