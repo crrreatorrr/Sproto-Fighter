@@ -104,7 +104,9 @@ export function step(s: CombatState, inputs: [
             const horizontal=((f.input&A.right)?1:0)-((f.input&A.left)?1:0);
             f.dashDirection=horizontal||f.facing;
         }
-        if (pressed & A.up) { f.jumpBuffer = 10; f.jumpDelay = 2; }
+        // The two-frame delay leaves room for an Up + attack chord. Start it once per pending jump: a
+        // re-press inside it used to start it again, so Up on every other frame never jumped.
+        if (pressed & A.up) { if (f.jumpBuffer === 0) f.jumpDelay = 2; f.jumpBuffer = 10; }
         const attacks = pressed & (A.light | A.medium | A.heavy | A.launcher | A.bolt | A.grab | A.special);
         if (attacks) {
             f.buffer = attacks;
