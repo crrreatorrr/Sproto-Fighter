@@ -64,9 +64,9 @@ describe('golden state hashes', () => {
 /**
  * The hub runs the ES2015 IIFE bundle of src/net/serverEntry.ts, not the Vite build. Build it with
  * the options of scripts/build-sim-bundle.mjs, prove it is the fingerprinted bundle, and replay the
- * goldens through its createState, step and hashState. serverEntry exports no CPU or input
- * constants, so the CPU, the input bits and the match-depth setup come from src/core; they only
- * choose inputs and set plain state fields.
+ * goldens through its createState, step and hashState. serverEntry exports no CPU or input bits
+ * (only the ALL_INPUTS mask), so the CPU, the input bits and the match-depth setup come from
+ * src/core; they only choose inputs and set plain state fields.
  */
 describe('golden state hashes on the hub server bundle', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
