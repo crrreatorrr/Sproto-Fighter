@@ -371,9 +371,12 @@ export function step(s: CombatState, inputs: [
     }
     s.projectiles = s.projectiles.filter(p => p.life > 0 && p.x > -40 && p.x < WIDTH + 40 && p.y > -120 && p.y < FLOOR + 25);
     for (let i = 0; i < 2; i++) {
-        const target = s.fighters[1 - i];
+        const target = s.fighters[1 - i], attacker = s.fighters[i];
         if (target.stun === 0)
-            finishCombo(s, s.fighters[i]);
+            finishCombo(s, attacker);
+        // A blockstring's route (counted in damage()) ends once the rival is free again.
+        if (target.stun === 0 && target.blockstun === 0 && attacker.combo === 0 && Object.keys(attacker.usedMoves).length)
+            attacker.usedMoves = {};
     }
     const koFalling=s.fighters.some(f=>f.hp<=0&&f.reaction?.kind==='knockdown'&&f.reaction.phase==='flight'&&!grounded(f));
     if ((a.hp <= 0 || b.hp <= 0) && !koFalling) {

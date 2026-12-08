@@ -3,7 +3,7 @@
  * exploit tests could not see these). From the 2026-12-07 QA pass, qa-2026-12-07/sproto-fighter.
  */
 import { describe, expect, it } from 'vitest';
-import { A, FLOOR, PLAYABLE_FIGHTERS, WIDTH, createState, fighterWall, isPairedFighter, step, type PlayableFighterId } from '../src/core';
+import { A, BALANCE_KITS, FLOOR, PLAYABLE_FIGHTERS, WIDTH, bodySpread, createState, fighterWall, isPairedFighter, step, type CombatState, type PlayableFighterId } from '../src/core';
 
 type Wall = 'left' | 'right';
 
@@ -88,5 +88,82 @@ describe('a held-Back guard against a corner jump-in (FIGHT-012)', () => {
             step(s, [0, 0]);
             expect(s.fighters[0].facing).toBe(facing);
         }
+    });
+});
+
+/** One fighter of each balance archetype (the last in roster order). */
+const BY_ARCHETYPE: PlayableFighterId[] = [...new Map(PLAYABLE_FIGHTERS.map(id => [BALANCE_KITS[id].archetype, id] as const)).values()];
+
+/**
+ * FIGHT-005. The attacker stands at Light range of a rival cornered at a wall and presses Light on
+ * every other frame; the rival guards. Returns the longest run of frames the rival spent unable to
+ * act (blockstun, hitstun or hitstop), whether it ever left the ground, and how often it was hit.
+ */
+function lightString(attacker: PlayableFighterId, wall: Wall, guard: (t: number, s: CombatState) => number, attack = (t: number) => t % 2 ? A.light : 0) {
+    const s = createState(attacker, 'versus', 'bront');
+    const [a, d] = s.fighters, out = wall === 'right' ? -1 : 1;
+    d.x = wall === 'right' ? WIDTH - fighterWall('bront') : fighterWall('bront');
+    a.x = d.x + out * (62 + bodySpread(attacker));
+    a.facing = -out; d.facing = out;
+    let streak = 0, longest = 0, jumped = false, hits = 0, guarded = 0;
+    for (let t = 0; t < 660; t++) {
+        const hp = d.hp;
+        // The first second is plain guarding, so the string is under way before any escape is tried.
+        step(s, [attack(t), t < 60 ? A.block : guard(t, s)]);
+        if (d.blockstun > 0 || d.stun > 0 || s.freeze > 0) longest = Math.max(longest, ++streak); else streak = 0;
+        if (t >= 60 && d.y < FLOOR) jumped = true;
+        if (d.hp < hp && d.stun > 0) hits++;
+        if (d.blockstun > 0 && streak === 1) guarded++;
+    }
+    return { longest, jumped, hits, guarded };
+}
+
+describe('a blocked Light chain ends (FIGHT-005)', () => {
+    it('frees a cornered guard within two blocked Lights, for each archetype at either wall', () => {
+        expect(BY_ARCHETYPE.length).toBe(8);
+        for (const id of BY_ARCHETYPE) for (const wall of ['left', 'right'] as const) {
+            const back = wall === 'right' ? A.right : A.left;
+            for (const [name, guard] of [['Block', () => A.block], ['Back', () => back]] as const) {
+                const r = lightString(id, wall, guard);
+                // Light blockstun is 11; two Lights linked on block, with hitstop, stay well under 30.
+                expect(r.longest, `${id} ${wall} ${name}`).toBeLessThanOrEqual(30);
+                expect(r.hits, `${id} ${wall} ${name}`).toBe(0);
+                expect(r.guarded, `${id} ${wall} ${name}`).toBeGreaterThan(5);
+            }
+        }
+    });
+
+    it('lets the cornered guard jump out', () => {
+        for (const id of BY_ARCHETYPE) for (const wall of ['left', 'right'] as const) {
+            const r = lightString(id, wall, t => A.block | (t % 12 < 4 ? A.up : 0));
+            expect(r.jumped, `${id} ${wall}`).toBe(true);
+        }
+    });
+
+    it('links Light into Light once on block, as on hit, and still cancels into a higher rank', () => {
+        /** Each attack the attacker starts, marked "linked" when it starts with the rival still in blockstun or hitstun. */
+        const run = (guard: number, presses: (t: number) => number) => {
+            const s = createState('rivet', 'versus', 'bront');
+            const [a, d] = s.fighters;
+            d.x = WIDTH - fighterWall('bront'); a.x = d.x - 62; a.facing = 1; d.facing = -1;
+            const starts: string[] = [];
+            let last: unknown = null;
+            for (let t = 0; t < 120; t++) {
+                step(s, [presses(t), guard]);
+                if (a.move && a.move !== last) starts.push(a.move.id + (d.blockstun || d.stun ? ' (linked)' : ''));
+                last = a.move;
+            }
+            return starts;
+        };
+        const mash = (t: number) => t % 2 ? A.light : 0;
+        // On block: Light, one linked Light, then the rival is free before the next one.
+        const blocked = run(A.block, mash);
+        expect(blocked.slice(0, 3)).toEqual(['light', 'light (linked)', 'light']);
+        expect(blocked.filter(x => x.endsWith('(linked)')).length * 2).toBeLessThanOrEqual(blocked.length);
+        // On hit the route already allowed two Lights; it still does.
+        expect(run(0, mash).slice(0, 2)).toEqual(['light', 'light (linked)']);
+        // Light, Light, Medium still cancels on block (a higher rank, inside the route).
+        const toMedium = (t: number) => t % 2 ? (t > 14 && t < 40 ? A.medium : t < 40 ? A.light : 0) : 0;
+        expect(run(A.block, toMedium).slice(0, 3)).toEqual(['light', 'light (linked)', 'medium (linked)']);
     });
 });
