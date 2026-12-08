@@ -1150,12 +1150,13 @@ function onlineFailureText(reason?: string) {
         insufficient_tickets: 'One player has fewer than 10 Tickets. Story bosses pay Tickets.',
         pair_limit: 'You two have played 5 wagered matches today. Try another opponent or play unwagered.',
         daily_wager_cap: 'Daily wager winnings limit reached. Unwagered online play is still open.',
-        sim_mismatch: 'The other player is on a different game version. Reload to update.',
+        sim_mismatch: 'Online play is updating. Try again in a few minutes.',
         join_timeout: 'The other player didn’t join in time.',
         wager_guest: 'Wagers need a signed-in hub account on both sides. Unwagered online play is open to guests.',
         stakes_disabled: 'Wagered matches are switched off on the hub right now. Unwagered online play is still open.',
         hold_failed: 'The hub could not hold the stakes, so the match did not start. No Tickets were taken.',
         server_shutdown: 'The hub restarted before the match finished. Any stakes held for it are refunded.',
+        server_error: 'The hub hit an error and ended the match. Any stakes held for it are refunded.',
     };
     return known[reason ?? ''] ?? reason ?? 'Could not reach the hub.';
 }
