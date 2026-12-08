@@ -436,7 +436,7 @@ depends on what Tickets and Relics are worth in the hub. If it does, the server
 should verify wins, for example by replaying the match's frame-indexed inputs
 through `src/core.ts`, which is deterministic.
 
-Configure `VITE_HUB_URL`, `VITE_NAKAMA_URL` and `VITE_NAKAMA_SERVER_KEY` for a hub deployment. The client server key is public configuration; never put backend secrets in Vite variables. Standalone play needs no backend. The relative build base supports the root and `/play/sproto-fighter/`; the integration does not start, migrate or deploy the hub server. Run `npm test` for hub adapter checks.
+Configure `VITE_HUB_URL` and `VITE_NAKAMA_SERVER_KEY` for a hub deployment. Leave `VITE_NAKAMA_URL` unset (or empty) there: a build then calls Nakama on the page's own origin, which Caddy proxies on `play.<domain>`. Only `vite dev` without it uses `http://127.0.0.1:7350`. The client server key is public configuration; never put backend secrets in Vite variables. Standalone play needs no backend. The relative build base supports the root and `/play/sproto-fighter/`; the integration does not start, migrate or deploy the hub server. Run `npm test` for hub adapter checks.
 
 ## Sproto Arcade
 

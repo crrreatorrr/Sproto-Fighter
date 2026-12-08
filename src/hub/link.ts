@@ -1,6 +1,7 @@
 import { createHubSdk, HubSdkError, type HubSdk, type InitResult } from '@metaverse/hub-sdk';
 import { BELT_NAME, BELT_RELIC, BOSS_EVENT, HUB_GAME_ID } from './config';
 import { planFighterWin, type FighterWin } from './report';
+import { nakamaUrl } from '../net/nakamaUrl';
 import { pageServerKey } from '../net/serverKey';
 
 export type Notify = (title: string, sub: string) => void;
@@ -159,7 +160,7 @@ export function hubConfigured(): boolean {
 }
 
 function createBrowserSdk(): HubSdk {
-  const serverUrl = (import.meta.env.VITE_NAKAMA_URL || 'http://127.0.0.1:7350').replace(/\/$/, '');
+  const serverUrl = nakamaUrl();
   // Nakama's client server key (public, not a secret). `VITE_NAKAMA_SERVER_KEY` for a build,
   // `defaultkey` in dev or on a loopback host (see ../net/serverKey.ts). The SDK no longer embeds one.
   const serverKey = pageServerKey();
