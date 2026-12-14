@@ -595,7 +595,7 @@ Seven entries still name a `synth_*` placeholder (`synth_win`, `synth_lose`, `sy
 without `--write` it checks that the file is current, and `scripts/run-all.mjs` runs it that way):
 - every manifest id except the `synth_*` placeholders becomes an entry; `SOUND_IDS` in `src/audioTypes.ts` is the same
   list, 223 ids;
-- an entry whose file is missing under `public/` gets `planned: true` and always falls back (105 today, §11);
+- an entry whose file is missing under `public/` gets `planned: true` and always falls back (78 today, §11);
 - `mus_menu` and `mus_zone_*` get `engine: 'bed'` (the bed engine plays them, never as clips); a file left out of the
   build by `vite.config.ts` `DIST_EXCLUDE` (`ko_alt`) gets `engine: 'none'`;
 - loops get `loop.seconds` from the bed specs, 8 bars for layers, 28 bars at 125 BPM for the story map, 28.5 s for
@@ -659,8 +659,8 @@ New audio delivered so far (MP3, 48 kHz), measured:
 | SFX and shared pack | 21 (24 files) | 0.38 MB |
 | **Total** | 67 + 3 shared-pack | **7.79 MB** |
 
-Still to come (105 planned ids, 120 files in `docs/audio/resume_plan.json`): about 100 short SFX/UI files, 8 crowd loops
-and 12 stingers, roughly 5 MB more at the current sizes. That would take the new audio to about 12.8 MB, over the
+Still to come (78 planned ids, 80 files in `docs/audio/resume_plan.json`): about 60 short SFX/UI files, 8 crowd loops
+and 12 stingers, roughly 4.6 MB more at the current sizes (the 40 files of the 2026-12-14 resume added 0.42 MB). That would take the new audio to about 12.8 MB, over the
 12 MB ceiling in `tests/sound-catalog.test.ts` (§11).
 
 `DIST_BUDGET_MB` moved from 700 to **710** (`scripts/dist-content-check.mjs`):
@@ -794,7 +794,7 @@ deepest-wins ducks; stinger duck; pause; low health (25 % / 30 %, 1.2 kHz, heart
 | §7 | The three shared-pack entries use `source.tool` / `source.flow`; §7 names them `generator` / `flow_id`. | Rename the two keys. |
 | §8 | Browser playtest: `audio-smoke` reaches a story guardian's first phase only. It does not drive a chain boss, a phase change or a boss defeat, and does not read the `?audiolog=1` director log (the state sequences are covered by unit tests only). | Add a god-mode run of encounter 246 to the smoke and assert the logged state sequence (`boss_intro → boss_p1 → boss_p2 → boss_defeated`). |
 | §8 | Budget: the planned files (about 5 MB) would exceed the 12 MB new-audio ceiling in `sound-catalog.test.ts`; the dist stays under 710 MB. | When the crowd loops land, raise the ceiling with a measured number, or encode the crowd loops lower. |
-| §1 "every action has a sound" | 105 catalog ids are `planned` (no file yet) and fall back to the old sound, a synth voice, or silence. | Generation is paused at the ElevenLabs limit; `docs/audio/resume_plan.json` lists the 120 files in priority order, in batches of 5. Run `npm run audio:catalog` after each batch. |
+| §1 "every action has a sound" | 78 catalog ids are `planned` (no file yet) and fall back to the old sound, a synth voice, or silence. | Generation is paused at the ElevenLabs limit; `docs/audio/resume_plan.json` lists the 80 remaining files in priority order, in batches of 5. Run `npm run audio:catalog` after each batch. |
 
 Planned ids awaiting generation, by manifest group (105):
 

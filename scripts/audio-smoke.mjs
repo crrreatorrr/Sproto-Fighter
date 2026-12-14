@@ -21,8 +21,9 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.CH
 const page=await browser.newPage({viewport:{width:1400,height:1000}});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 let checks=0;const check=(name,ok)=>{assert.ok(ok,name);checks++;console.log('PASS:',name);};
-// Decoded catalog-clip ceilings in MB (lead overrides of §8).
-const CLIP_MB={boot:8,fight:52,boss:64,story:34};
+// Decoded catalog-clip ceilings in MB (lead overrides of §8). Boot and story grew by the boot-scope movement, crowd,
+// timer and UI clips (~5.3 MB of PCM for the 2026-12-14 batch, ~1.7 MB more when the rest of the UI set lands).
+const CLIP_MB={boot:16,fight:52,boss:64,story:40};
 const ready=()=>page.waitForFunction(()=>window.neonRelay&&document.querySelector('#start-fight')?.disabled===false,null,{timeout:60000});
 /** Pretend the tab was hidden or shown: the page reads document.hidden in its visibilitychange listener. */
 /** Press Escape inside one task, so the played count before and after covers only what the pause handler itself played. */
