@@ -12,7 +12,8 @@ import { pageServerKey } from './serverKey';
 export type OnlinePhase = 'connecting' | 'queued' | 'starting' | 'playing' | 'finished' | 'failed';
 
 /** Side effects released only for confirmed frames (never twice through a rollback). */
-export type OnlineEvent = { kind: 'ko' } | { kind: 'move'; slot: number; move: string };
+/** `ko` carries the confirmed result for the announcer and the KO sounds (client-side only; the hub never sees it). */
+export type OnlineEvent = { kind: 'ko'; winner: 0 | 1 | 2; hp: [number, number]; byTime: boolean } | { kind: 'move'; slot: number; move: string };
 
 export interface OnlineHooks {
   onPhase(phase: OnlinePhase, detail?: string): void;
@@ -108,7 +109,7 @@ export class OnlineMatch {
       after: (s: CombatState, token: unknown): OnlineEvent[] => {
         const before = token as { winner: number | null; moves: (string | null)[] };
         const events: OnlineEvent[] = [];
-        if (before.winner === null && s.winner !== null) events.push({ kind: 'ko' });
+        if (before.winner === null && s.winner !== null) events.push({ kind: 'ko', winner: s.winner as 0 | 1 | 2, hp: [s.fighters[0].hp, s.fighters[1].hp], byTime: s.notice === 'TIME' && s.noticeLife > 0 });
         s.fighters.forEach((f, slot) => { const id = f.move?.id ?? null; if (id && id !== before.moves[slot]) events.push({ kind: 'move', slot, move: id }); });
         return events;
       },

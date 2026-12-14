@@ -2,6 +2,7 @@ import {PLAYABLE_FIGHTERS,ROSTER,type FighterId,type PlayableFighterId} from './
 import {portraitThumb,portraitLarge} from './portraits';
 import {MenuRepeat,PAD,menuDirection,type PadLike} from './gamepad';
 import {menuKeyDirection} from './localInput';
+import {uiSound} from './uiSounds';
 
 export function createPartnerPicker(canPlay:(id:PlayableFighterId)=>boolean){
     const screen=document.getElementById('partner-picker')!;
@@ -41,6 +42,7 @@ export function createPartnerPicker(canPlay:(id:PlayableFighterId)=>boolean){
     }
 
     function move(direction:string){
+        uiSound('ui_cursor',{legacy:'menuMove'});
         const entries=[...buttons.values()];
         const current=entries.indexOf(document.activeElement as HTMLButtonElement);
         if(current<0){
@@ -60,8 +62,8 @@ export function createPartnerPicker(canPlay:(id:PlayableFighterId)=>boolean){
         entries[(current+delta+entries.length)%entries.length]?.focus();
     }
 
-    confirm.onclick=()=>close?.(selected);
-    back.onclick=()=>close?.(null);
+    confirm.onclick=()=>{if(close)uiSound('ui_lock_in');close?.(selected);};
+    back.onclick=()=>{if(close)uiSound('ui_back',{legacy:'menuBack'});close?.(null);};
     function onKey(event:KeyboardEvent){
         const direction=event.ctrlKey||event.metaKey||event.altKey?'':menuKeyDirection(event.code);
         if(event.key==='Escape'){event.preventDefault();event.stopPropagation();back.click();}

@@ -7,11 +7,11 @@
 //                                                  also require a stripped release build: every body
 //                                                  packed, standing previews as WebP, no loose frame
 //                                                  PNGs or full manifest, and dist under DIST_BUDGET_MB
-//                                                  (default 700)
+//                                                  (default 710)
 //   DIST_CHECK_REQUIRE=1 ...                      fail instead of skipping when dist is missing
 //
 // It enumerates the roster and stages from the runtime modules themselves
-// (src/core.ts, src/stage.ts, src/stageVariants.ts, src/combatSfx.ts), so a new
+// (src/core.ts, src/stage.ts, src/stageVariants.ts, src/combatSfx.ts, src/soundCatalog.ts), so a new
 // fighter or stage is covered without editing this file, and checks that each
 // one's files exist in the build:
 //
@@ -42,6 +42,7 @@ const core = await loadCore();
 const stageModule = await import(dataUrl(await bundle('src/stage.ts')));
 const variants = await import(dataUrl(await bundle('src/stageVariants.ts')));
 const sfx = await import(dataUrl(await bundle('src/combatSfx.ts')));
+const sounds = await import(dataUrl(await bundle('src/soundCatalog.ts')));
 const { webpCopy } = stageModule;
 
 const missing = [];
@@ -91,6 +92,15 @@ for (const id of playable) {
 for (const [id, name] of Object.entries(sfx.FIGHTER_SPECIAL_FILES)) need(sfx.COMBAT_SFX_DIR + name, `Team Special recording of ${id}`);
 for (const path of sfx.combatClipPaths()) need(path, 'combat clip');
 
+// --- Catalog sounds --------------------------------------------------------
+// Catalog paths have no leading '/', so the literal-path scan below does not see them. A planned entry
+// has no file yet and falls back at runtime.
+let catalogFiles = 0;
+for (const [id, entry] of Object.entries(sounds.SOUND_CATALOG)) {
+  if (entry.planned || entry.engine === 'none') continue;
+  for (const path of entry.files) { need('/' + path, `catalog sound ${id}`); catalogFiles++; }
+}
+
 // --- Stages ---------------------------------------------------------------
 const stages = stageModule.STAGES;
 for (const stage of stages) {
@@ -119,7 +129,8 @@ const stripped = !existsSync(join(dist, 'fighters', 'poses'));
 for (const path of literal) if (!(stripped && fallbackOnly.has(path)) && !existsSync(file('/' + path)) && !existsSync(file('/' + webpCopy(path)))) missing.push(`path in built code: /${path}`);
 
 // --- Release build -------------------------------------------------------
-const budgetMb = Number(process.env.DIST_BUDGET_MB ?? 700);
+// 700 → 710 MB for the audio overhaul's new clips, stingers, layers and ambience (about 8–12 MB).
+const budgetMb = Number(process.env.DIST_BUDGET_MB ?? 710);
 if (release) {
   for (const d of ['poses', 'events', 'motion', 'identity', 'walk', 'assist']) if (existsSync(join(dist, 'fighters', d))) missing.push(`loose frames still shipped: fighters/${d}/`);
   if (existsSync(join(dist, 'fighters', 'pose-atlas.json'))) missing.push('full manifest still shipped: fighters/pose-atlas.json');
@@ -129,7 +140,7 @@ if (release) {
 const bytes = dir => { let n = 0, files = 0; const walk = d => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else { n += statSync(p).size; files++; } } }; walk(dir); return { n, files }; };
 const total = bytes(dist);
 console.log(`dist-content-check: ${playable.length} playable fighters (${bodies.size} bodies: ${sheets} sheets, ${previews} previews, ${looseFrames} loose frames checked), `
-  + `${stages.length} stages, ${variants.STORY_LOCATIONS.length} story sceneries, ${literal.size} code paths; `
+  + `${stages.length} stages, ${variants.STORY_LOCATIONS.length} story sceneries, ${catalogFiles} catalog sound files, ${literal.size} code paths; `
   + `dist ${(total.n / 1e6).toFixed(1)} MB in ${total.files} files`);
 if (release && total.n / 1e6 > budgetMb) missing.push(`dist is ${(total.n / 1e6).toFixed(1)} MB, over the ${budgetMb} MB budget`);
 if (missing.length) {

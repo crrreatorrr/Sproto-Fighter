@@ -7,6 +7,7 @@ import { ROSTER, COMBAT_STYLES, PLAYABLE_FIGHTERS, specialPartnerIds, PARTNER_AT
 import { portraitThumb, portraitLarge } from './portraits';
 import { drawSelectionPose } from './poseAtlas';
 import { STAGES, drawStagePreview, loadStagePreviews, type StageId } from './stage';
+import { uiSound } from './uiSounds';
 /** Simulation modes, the Tutorial (six guided lessons on the dummy), Training (a standing dummy with the hitbox overlay and route recorder) and the two online choices (matchmaking on the hub). */
 export type MenuMode = Mode | 'tutorial' | 'training' | 'online' | 'online-wager';
 /** Classic is one untimed round. Best of 3 adds the 60-second clock, counter-hits, the defense meter and just-defend. */
@@ -33,7 +34,7 @@ export function createSelectionMenu(hooks:{start:(setup:SelectionSetup)=>void;pr
  const grid=root.querySelector('.selection-grid')!,rail=root.querySelector('.stage-rail[aria-labelledby="variations-heading"]')!,zoneRail=el('zone-rail');
  const portraits:HTMLButtonElement[]=[];
  for(const id of PLAYABLE_FIGHTERS){const button=document.createElement('button');button.className='portrait-choice';button.dataset.fighter=id;button.setAttribute('aria-label',ROSTER[id].name);button.innerHTML=`<img src="${portraitThumb(id)}" alt="" loading="lazy" decoding="async" fetchpriority="low"><span class="portrait-name">${ROSTER[id].name}</span><span class="side-marker p1">P1</span><span class="side-marker cpu">CPU</span>`;button.onclick=()=>choose(id);button.onfocus=()=>{portraits.forEach(b=>b.tabIndex=b===button?0:-1);};grid.append(button);portraits.push(button);}
- const random=document.createElement('button');random.className='portrait-choice random-choice';random.innerHTML='<strong>?</strong><span>RANDOM FIGHTER</span>';random.setAttribute('aria-label','Random fighter for selected side');random.onclick=()=>{storyProgress.sync();const ids=PLAYABLE_FIGHTERS.filter(id=>target==='opponent'||canSelect(id));choose(ids[Math.floor(Math.random()*ids.length)]);};grid.append(random);portraits.push(random);
+ const random=document.createElement('button');random.className='portrait-choice random-choice';random.innerHTML='<strong>?</strong><span>RANDOM FIGHTER</span>';random.setAttribute('aria-label','Random fighter for selected side');random.onclick=()=>{storyProgress.sync();const ids=PLAYABLE_FIGHTERS.filter(id=>target==='opponent'||canSelect(id));choose(ids[Math.floor(Math.random()*ids.length)],true);};grid.append(random);portraits.push(random);
  function sortPortraits(){
   const ordered=[...portraits].sort((a,b)=>{
    const left=a.dataset.fighter as PlayableFighterId|undefined,right=b.dataset.fighter as PlayableFighterId|undefined;
@@ -93,21 +94,21 @@ export function createSelectionMenu(hooks:{start:(setup:SelectionSetup)=>void;pr
   try{await hooks.prepare([setup.fighter,setup.opponent]);if(request!==assetRequest)return;ready=true;artLoading=false;launchState();preview();}
   catch(error){if(request!==assetRequest)return;ready=false;artLoading=false;loadFailed=true;launchState();el('selection-loading').textContent='Selected fighter art could not load. Choose again to retry.';console.error(error);}
  }
- function choose(id:PlayableFighterId){storyProgress.sync();if(target==='fighter'&&setup.fighter!==id)delete setup.partner;setup[target]=id;update();void prepareSelection();}
+ function choose(id:PlayableFighterId,rolled=false){storyProgress.sync();if(rolled)uiSound('ui_random_roll');else if(target==='fighter'&&!canSelect(id))uiSound('ui_confirm');else uiSound('ui_lock_in');if(target==='fighter'&&setup.fighter!==id)delete setup.partner;setup[target]=id;update();void prepareSelection();}
  function selectSide(side:typeof target){const before=document.activeElement;storyProgress.sync();target=side;update();focusSelected();noteUi(before);}
  el<HTMLInputElement>('god-mode').onchange=()=>{setup.godMode=storyProgress.snapshot().godModeUnlocked&&el<HTMLInputElement>('god-mode').checked;update();};
  el<HTMLSelectElement>('cpu-difficulty').onchange=()=>{setup.cpuSkill=Number(el<HTMLSelectElement>('cpu-difficulty').value);update();};
  el<HTMLSelectElement>('rules').onchange=()=>{setup.rules=el<HTMLSelectElement>('rules').value as MatchRules;update();launchState();};
  storyProgress.subscribe(update);
  el('choose-player').onclick=()=>selectSide('fighter');el('choose-rival').onclick=()=>selectSide('opponent');
- el('random-stage').onclick=()=>{setup.stage=STAGES[Math.floor(Math.random()*STAGES.length)].id;update();};el<HTMLSelectElement>('mode').onchange=()=>{setup.mode=el<HTMLSelectElement>('mode').value as MenuMode;update();};
- el('start-fight').onclick=()=>{storyProgress.sync();if(ready&&!artLoading&&open&&canSelect(setup.fighter))hooks.start({...setup});};
+ el('random-stage').onclick=()=>{uiSound('ui_random_roll');setup.stage=STAGES[Math.floor(Math.random()*STAGES.length)].id;update();};el<HTMLSelectElement>('mode').onchange=()=>{setup.mode=el<HTMLSelectElement>('mode').value as MenuMode;update();};
+ el('start-fight').onclick=()=>{storyProgress.sync();if(ready&&!artLoading&&open&&canSelect(setup.fighter)){uiSound('ui_confirm',{legacy:'menuConfirm'});hooks.start({...setup});}};
  function noteUi(before:Element|null){if(document.activeElement!==before||typeof document.dispatchEvent!=='function'||typeof CustomEvent!=='function')return;document.dispatchEvent(new CustomEvent('sproto-menu-ui',{bubbles:true}));}
- function back(){const before=document.activeElement;if(rail.contains(before)){Array.from(zoneRail.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.dataset.zone===stageZone(setup.stage))?.focus();noteUi(before);return;}selectSide('fighter');noteUi(before);}
+ function back(){uiSound('ui_back',{legacy:'menuBack'});const before=document.activeElement;if(rail.contains(before)){Array.from(zoneRail.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.dataset.zone===stageZone(setup.stage))?.focus();noteUi(before);return;}selectSide('fighter');noteUi(before);}
  function columns(){const first=portraits[0].getBoundingClientRect().top;return Math.max(1,portraits.filter(b=>Math.abs(b.getBoundingClientRect().top-first)<5).length);}
  /** Focus that sits on the page itself (first load, a click on empty space) belongs to no control: any direction starts from the selected fighter. */
  const unfocused=()=>!!document.body&&document.activeElement===document.body;
- function navigate(direction:string){if(unfocused()){focusSelected();return;}const active=document.activeElement as HTMLElement,index=portraits.indexOf(active as HTMLButtonElement),stageButtons=Array.from(rail.querySelectorAll<HTMLButtonElement>('button')).filter(b=>!b.hidden),zoneButtons=Array.from(zoneRail.querySelectorAll<HTMLButtonElement>('button')),selectedStage=()=>stageButtons.find(b=>b.dataset.stage===setup.stage)?.focus();
+ function navigate(direction:string){uiSound('ui_cursor',{legacy:'menuMove'});if(unfocused()){focusSelected();return;}const active=document.activeElement as HTMLElement,index=portraits.indexOf(active as HTMLButtonElement),stageButtons=Array.from(rail.querySelectorAll<HTMLButtonElement>('button')).filter(b=>!b.hidden),zoneButtons=Array.from(zoneRail.querySelectorAll<HTMLButtonElement>('button')),selectedStage=()=>stageButtons.find(b=>b.dataset.stage===setup.stage)?.focus();
  if(index>=0){const cols=columns();if(direction==='up'&&index<cols){el(target==='fighter'?'choose-player':'choose-rival').focus();return;}if(direction==='down'&&index+cols>=portraits.length){selectedStage();return;}const offset=direction==='left'?-1:direction==='right'?1:direction==='up'?-cols:cols;portraits[(index+offset+portraits.length)%portraits.length].focus();return;}
  const zi=zoneButtons.indexOf(active as HTMLButtonElement);if(zi>=0){if(direction==='down'){selectedStage();return;}if(direction==='up'){el('random-stage').focus();return;}zoneButtons[(zi+(direction==='left'?-1:1)+zoneButtons.length)%zoneButtons.length].focus();return;}
  const si=stageButtons.indexOf(active as HTMLButtonElement);if(si>=0){if(direction==='up'){zoneButtons.find(b=>b.dataset.zone===stageZone(setup.stage))?.focus();return;}if(direction==='down'){el('mode').focus();return;}if((direction==='left'&&si===0)||(direction==='right'&&si===stageButtons.length-1)){el('random-stage').focus();return;}stageButtons[si+(direction==='left'?-1:1)].focus();return;}

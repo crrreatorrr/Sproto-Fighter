@@ -20,10 +20,10 @@ import { DoubleTapDash, FEEDBACK_KEY, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUN
 import { PAD, PadInput, MenuRepeat, menuDirection, padButtonName, canBindPadButton, clampDeadzone, LEFT_STICK_DEADZONE, type MenuDirection, type PadView } from './gamepad';
 import { FIXED_CONTROLS, loadControls, saveControls } from './controlsStorage';
 import { bindFullscreenButtons, escapeLeavesFullscreenOnly } from './fullscreen';
-import { A, ROSTER, PLAYABLE_FIGHTERS, createState, cpuInput, step, type Action, type PlayableFighterId as FighterId, type Mode, type CombatState } from './core';
+import { A, ROSTER, PLAYABLE_FIGHTERS, TICK_RATE, createState, cpuInput, step, type Action, type PlayableFighterId as FighterId, type Mode, type CombatState } from './core';
 import { render } from './render';
 import { ensurePowerArt } from './powerArt';
-import { playRetainCallout } from './characterVoice';
+import { playRetainCallout, setRetainPlayer } from './characterVoice';
 import { createRoundPresentation, advanceRoundPresentation, beginRoundOutro, type RoundPresentation } from './animationEvents';
 import { STAGES, setStage, loadStageArt, loadStagePreviews, getStageArtStatus, type StageId } from './stage';
 import { STAGE_ZONES, stageZone } from './stageGroups';
@@ -37,14 +37,20 @@ import { fightBark, gameDialogueJournal, hubUnlockLine, menuLine } from './story
 import { createFightBark } from './storyDialogueView';
 import {createPartnerPicker} from './partnerPicker';
 import { connectHub, hubExitUrl, type HubLink } from './hub/link';
-import { BELT_OPPONENT, BELT_WORLD } from './hub/config';
+import { BELT_OPPONENT, BELT_WORLD, STORY_BOSSES } from './hub/config';
 import { OnlineMatch } from './net/onlineMatch';
 import type { DuelOutcome } from './net/hubDuel';
 import { isFighterAvailable, fighterLockReason, readRelicCache, writeRelicCache } from './hub/roster';
 import { crashGuard, createFrameLoop } from './crash';
-import { createAudio, fightBedForZone, fightMusicCue } from './audio';
+import { createAudio, fightBedForZone, isRecordedBed, type MusicCueInput } from './audio';
 import { createFightSongChoice, fightLoops } from './fightSong';
 import { SoundTracker } from './audioEvents';
+import { MusicDirector, weatherFor } from './musicDirector';
+import { AnnouncerTracker } from './announcer';
+import { BossSoundTracker } from './bossSounds';
+import { installUiSounds, type UiSoundId } from './uiSounds';
+import type { AudioSnapshot } from './audioTypes';
+import { audioErrors, createSoundOffNotice, guardAudio, guardMethods } from './audioGuard';
 import { showCrashPanel } from './crashPanel';
 import { setupFeedback, type FeedbackFighter, type FeedbackSnapshot } from './feedback';
 // Uncaught errors and rejections share the frame loop's counter; the panel opens once the game pauses.
@@ -142,18 +148,39 @@ const frames: [
 ][] = [];
 const storage = (() => { try { return window.localStorage; } catch { return null; } })();
 let hubRelics: string[] = readRelicCache(storage);
-// ---- Sound (src/audio.ts): recorded menu theme, UI click, combat clips, and recorded fight themes. Win, lose and round start stay synthesised. ----
-const audio = createAudio(storage), sounds = new SoundTracker();
+// ---- Sound (src/audio.ts engine, src/musicDirector.ts director, docs/audio/SOUND_ARCHITECTURE.md). ----
+// Audio is never authoritative: the engine object is wrapped so no call into it can throw into a frame, an input
+// handler or a network callback (src/audioGuard.ts), and nothing in gameplay awaits it.
+const audio = guardMethods(createAudio(storage), 'audio'), sounds = new SoundTracker();
+/** The music director (src/musicDirector.ts) picks track, bed, layers, ambience and stingers from one snapshot a frame. */
+const director = new MusicDirector(), announcer = new AnnouncerTracker(), bossSounds = new BossSoundTracker();
+// Michael's "retain" callout plays on the voice bus (it ducks the music and follows the sliders and mute). It always
+// counts as handled, so characterVoice's plain <audio> fallback never plays around the mixer (muted, or not unlocked).
+setRetainPlayer(() => { audio.playId('vo_retain'); return true; });
 /** Pause-menu fight song. Session only: it is not saved, and it never enters the sim or a replay. */
 const fightSongs = createFightSongChoice();
-let soundPhase: RoundPresentation['phase'] | null = null, lastMenuSound = 0;
-for (const type of ['keydown', 'pointerdown'] as const) window.addEventListener(type, () => { audio.unlock(); }, { capture: true });
-/** Same recorded click for every menu action. A second event in the same turn (focus, then the click that caused it) is one press. */
+let lastMenuSound = 0;
+/** Online only the K.O. both inputs confirmed counts (onEvent); a predicted one a rollback removes is never heard. */
+let confirmedKoInfo: AudioSnapshot['ko'] = null;
+// Browsers start Web Audio only inside a user gesture. iOS needs touchend; some browsers count only click. These stay
+// registered for the whole session (a later gesture resumes an interrupted context). A controller button is handled in pollPad.
+for (const type of ['pointerdown', 'keydown', 'touchend', 'click'] as const) window.addEventListener(type, () => { audio.unlock(); }, { capture: true, passive: true });
+/** The generic menu cues. A second event in the same turn (focus, then the click that caused it) is one press. */
 const UI_CHAIN_MS = 16;
+const MENU_SOUND_IDS = { menuMove: 'ui_select', menuConfirm: 'ui_confirm', menuBack: 'ui_back' } as const;
 function menuSound(name: 'menuMove' | 'menuConfirm' | 'menuBack') {
     if (feedbackHold) return;
-    lastMenuSound = performance.now(); audio.play(name, { volume: .8 });
+    // Each catalog id carries its legacy name, so a missing file still clicks and audioStatus().lastSound keeps the name.
+    lastMenuSound = performance.now(); audio.playId(MENU_SOUND_IDS[name], { volume: .8, legacy: name });
 }
+/** A specific UI cue from main itself (pause, online, results). It stands in for the generic click of the same turn. */
+function uiCue(id: UiSoundId) {
+    if (feedbackHold) return;
+    lastMenuSound = performance.now(); audio.playId(id);
+}
+// Menu files ask for their own cues through uiSound() (src/uiSounds.ts). Stamping the chain time here keeps the
+// generic focus / click below quiet for that press; chainedUi() is not checked, so paired cues both play.
+installUiSounds(audio, () => { if (feedbackHold) return false; lastMenuSound = performance.now(); return true; });
 const chainedUi = () => performance.now() - lastMenuSound < UI_CHAIN_MS;
 let pointerArmed = false, focusedByPointer: EventTarget | null = null;
 document.addEventListener('pointerdown', () => { pointerArmed = true; focusedByPointer = null; }, true);
@@ -176,43 +203,129 @@ document.addEventListener('change', e => {
     menuSound('menuMove');
 });
 document.addEventListener('sproto-menu-ui', () => { if (!chainedUi()) menuSound('menuBack'); });
-/** Once per rendered frame: pick the music and voice whatever the fight just did. */
-function updateAudio() {
+/** The story encounter a match belongs to, read once per match state: a gauntlet's bouts share one boss id. */
+let audioEncounter: { state: CombatState; id: string | null } | null = null;
+/** A story boss chain (fighter bout, then its forms) or a story guardian, with an id that is stable across bouts and retries. */
+function audioBoss(): AudioSnapshot['boss'] {
+    if (!started || selection.isOpen || online) return null;
+    const rival = state.fighters[1].id;
+    const chain = !!storyAnimation.bossForm || !!storyBoss;
+    if (!chain && !(story.isActive && STORY_BOSSES.includes(rival))) return null;
+    if (audioEncounter?.state !== state) audioEncounter = { state, id: story.isActive ? story.snapshot().encounter?.id ?? null : null };
+    // The id string is rebuilt only when the kind, the encounter or the rival changes (the director and announcer keep the string, not the object).
+    const kind = chain ? 'chain' : 'guardian', encounter = audioEncounter.id ?? rival;
+    if (snapshotBoss.kind !== kind || snapshotBossOf !== encounter) { snapshotBossOf = encounter; snapshotBoss.kind = kind; snapshotBoss.id = `${kind}:${encounter}`; }
+    snapshotBoss.form = chain ? storyBoss?.form ?? null : null;
+    snapshotBoss.formStartedAt = chain ? storyBoss?.startFrame ?? null : null;
+    snapshotBoss.transforming = chain && (storyAnimation.blackingOut || storyAnimation.active === 'boss' || storyAnimation.active === 'mecha');
+    return snapshotBoss;
+}
+// The snapshot is rebuilt in place every frame. The director (src/musicDirector.ts) and the announcer keep no
+// reference to it, its cue, match, arrays or boss: they copy the values they need. The announcer does keep the `ko`
+// object, so a K.O. is a new object whenever its values change and is never mutated (localKo).
+const snapshotCue: MusicCueInput = { feedbackHold: false, selectionOpen: false, storyOpen: false, fightOver: false, bed: 'synth', carryFight: false };
+const snapshotMatch: NonNullable<AudioSnapshot['match']> = { rounds: false, round: 0, wins: [0, 0], draws: 0, complete: false, remaining: null };
+const snapshotBoss: NonNullable<AudioSnapshot['boss']> = { id: '', kind: 'guardian', form: null, formStartedAt: null, transforming: false };
+const snapshot: AudioSnapshot = {
+    now: 0, cue: snapshotCue, started: false, paused: false, versusOpen: false, countdown: null, phase: null, mode: 'cpu', listener: 0,
+    zone: null, weather: null, match: null, hp: [0, 0], maxHp: [1000, 1000], ko: null, boss: null,
+};
+let localKo: AudioSnapshot['ko'] = null, snapshotBossOf: string | null = null;
+/** Everything the music director and the announcer hear this frame (docs/audio/SOUND_ARCHITECTURE.md §3.1). */
+function audioSnapshot(): AudioSnapshot {
+    const inMatch = started && !selection.isOpen, depth = state.matchDepth, [p1, p2] = state.fighters;
+    const stageBed = fightBedForZone(stageZone(currentStage));
+    const zone = inMatch && isRecordedBed(stageBed) ? stageBed : null;
+    const tutorial = training === tutorialCoach && mode === 'dummy';
+    const s = snapshot;
+    s.now = performance.now() / 1000;
+    s.started = started; s.paused = started && !running && !resultShowing(); s.versusOpen = versus.isOpen;
+    s.countdown = inMatch ? countdown.word : null;
+    s.phase = started ? presentation.phase : null;
+    s.mode = online ? 'online' : story.isActive ? 'story' : tutorial ? 'tutorial' : mode;
+    s.listener = online ? (online.start?.seat === 1 ? 1 : 0) : mode === 'versus' ? null : 0;
+    // The story location's title (the subtitle in story), otherwise the stage name, picks the weather overlay.
+    s.zone = zone;
+    s.weather = zone ? weatherFor((story.isActive ? $('stage-subtitle').textContent : $('stage-title').textContent) ?? '', zone) : null;
+    if (depth) {
+        const m = snapshotMatch;
+        m.rounds = depth.rounds; m.round = depth.round; m.wins[0] = depth.wins[0]; m.wins[1] = depth.wins[1];
+        m.draws = (depth.roundRecorded ? depth.round : depth.round - 1) - depth.wins[0] - depth.wins[1];
+        m.complete = depth.complete; m.remaining = depth.remaining / TICK_RATE;
+        s.match = m;
+        s.maxHp[0] = depth.startHp[0]; s.maxHp[1] = depth.startHp[1];
+    } else {
+        s.match = null;
+        s.maxHp[0] = 1000; s.maxHp[1] = 1000;
+    }
+    s.hp[0] = p1.hp; s.hp[1] = p2.hp;
+    if (online) s.ko = confirmedKoInfo;
+    else if (state.winner === null) s.ko = null;
+    else {
+        const winner = state.winner as 0 | 1 | 2, byTime = state.notice === 'TIME';
+        if (localKo?.winner !== winner || localKo.byTime !== byTime) localKo = { winner, byTime, confirmed: true };
+        s.ko = localKo;
+    }
+    s.boss = audioBoss();
+    return s;
+}
+const COLLECT_KO = { ko: true }, COLLECT_NO_KO = { ko: false };
+/** Whether the combat trackers have heard a match since they were last reset (they reset once on leaving, not every menu frame). */
+let audioTrackersLive = false;
+/** Once per rendered frame: pick the music and voice whatever the fight just did. Never throws (guardAudio). */
+function updateAudio() { guardAudio(directAudio, 'updateAudio'); }
+function directAudio() {
     // The feedback window freezes a local match: the music stops with it and returns when it closes.
     // A finished fight fades out; the story map and the menus keep their own tracks.
     // Between story fights in the same stage and zone (retry, next bout, next rival) the song keeps going.
     // A pause-menu pick rides that same area. A different stage or zone drops it, and the loop is not restarted while it holds.
-    const carry = story.musicCarry;
-    const bed = online ? fightBedForZone(stageZone(currentStage)) : fightSongs.bedFor(currentStage);
-    const musicCue = fightMusicCue({
-        feedbackHold, selectionOpen: selection.isOpen, storyOpen: story.isOpen,
-        fightOver: started && presentation.phase === 'result' && !storyAnimation.active,
-        bed, carryFight: !online && started && !!carry && fightSongs.sameArea(currentStage, carry),
-    });
-    audio.fightBed(musicCue.bed);
-    audio.music(musicCue.track);
-    if (!started || selection.isOpen) { sounds.reset(); soundPhase = null; return; }
-    if (presentation.phase === 'fight' && soundPhase !== null && soundPhase !== 'fight') audio.play('roundStart');
-    soundPhase = presentation.phase;
-    // Against the CPU the player is seat 0; online it is the local seat; in local versus the winner hears the win.
-    const listener = online?.start ? online.start.seat : mode === 'versus' ? state.winner ?? 0 : 0;
-    for (const cue of sounds.collect(state, listener)) audio.play(cue.name, cue);
+    const carry = story.musicCarry, cue = snapshotCue;
+    cue.feedbackHold = feedbackHold; cue.selectionOpen = selection.isOpen; cue.storyOpen = story.isOpen;
+    cue.fightOver = started && presentation.phase === 'result' && !storyAnimation.active;
+    cue.bed = online ? fightBedForZone(stageZone(currentStage)) : fightSongs.bedFor(currentStage);
+    cue.carryFight = !online && started && !!carry && fightSongs.sameArea(currentStage, carry);
+    const snapshot = audioSnapshot();
+    // The directive's track and bed are fightMusicCue's own, so story carry and the pause-menu song hold as before.
+    audio.direct(director.update(snapshot));
+    if (!started || selection.isOpen) {
+        if (audioTrackersLive) { sounds.reset(); announcer.reset(); bossSounds.reset(); audioTrackersLive = false; }
+        return;
+    }
+    audioTrackersLive = true;
+    // Meter sounds play at full level for the listening seat (both in local versus). Online the K.O. impact
+    // comes from the confirmed event instead (onEvent), never from a predicted frame.
+    audio.playEvents(sounds.collectEvents(state, snapshot.listener, online ? COLLECT_NO_KO : COLLECT_KO));
+    // Story boss forms: telegraphs, volleys, hits and the player's shots (ground jumps and landings come from collectEvents).
+    audio.playEvents(bossSounds.collect(state, storyBoss));
+    // Countdown calls, K.O., time, results and the boss warning. "FIGHT!" replaces the old round-start chirp.
+    audio.playEvents(announcer.collect(snapshot));
 }
-for (const key of ['master', 'sfx', 'music'] as const) {
-    const slider = document.getElementById(`volume-${key}`) as HTMLInputElement | null;
-    if (!slider) continue;
-    slider.value = String(Math.round(audio.volume()[key] * 100));
-    let lastSliderSound = 0;
-    slider.oninput = () => {
-        audio.setVolume({ [key]: Number(slider.value) / 100 });
-        // The music slider is the music. Other sliders click, but not on every pointer sample.
-        if (key === 'music') return;
-        const now = performance.now();
-        if (now - lastSliderSound < 120) return;
-        lastSliderSound = now;
-        menuSound('menuMove');
-    };
-}
+// Settings: master / effects / music sliders and Mute, all saved by the engine. A slider moved while muted leaves
+// mute on (setVolume changes only the keys it is given).
+guardAudio(() => {
+    const saved = audio.volume();
+    for (const key of ['master', 'sfx', 'music'] as const) {
+        const slider = document.getElementById(`volume-${key}`) as HTMLInputElement | null;
+        if (!slider) continue;
+        slider.value = String(Math.round(saved[key] * 100));
+        let lastSliderSound = 0;
+        slider.oninput = () => {
+            audio.setVolume({ [key]: Number(slider.value) / 100 });
+            // The music slider is the music. Other sliders click, but not on every pointer sample.
+            if (key === 'music') return;
+            const now = performance.now();
+            if (now - lastSliderSound < 120) return;
+            lastSliderSound = now;
+            menuSound('menuMove');
+        };
+    }
+    const mute = document.getElementById('volume-muted') as HTMLInputElement | null;
+    if (mute) {
+        mute.checked = !!saved.muted;
+        // The document's change listener then clicks: silent when muting, the confirmation when unmuting.
+        mute.onchange = () => { audio.setVolume({ muted: mute.checked }); };
+    }
+}, 'settings');
 let hub: HubLink | null = null;
 /** The current online duel, from queue to result; null in every local mode. */
 let online: OnlineMatch | null = null;
@@ -251,8 +364,20 @@ let controllerAudioHinted=false;
  */
 function hintControllerAudio(){
  if(controllerAudioHinted)return;controllerAudioHinted=true;
- window.setTimeout(()=>{if(audio.status().context!=='running')hubToast('Sound is off',' Browsers start sound only after a key press or a click. Press any key or click once to turn it on.');},800);
+ window.setTimeout(()=>guardAudio(()=>{if(audio.status().context!=='running')hubToast('Sound is off',' Browsers start sound only after a key press or a click. Press any key or click once to turn it on.');},'controllerHint'),800);
 }
+/** Whether any controller button or direction was held last frame: the unlock is tried on each new press, not every frame. */
+let padAudioHeld=false;
+/** A controller press, on its first frame: try to start sound (a browser may refuse; then say how once). */
+function padAudioEdge(active:boolean){
+ const pressed=active&&!padAudioHeld;padAudioHeld=active;
+ if(pressed&&!audio.unlock())hintControllerAudio();
+}
+/** iOS can leave sound stopped when the page returns from the background: say so once for that return. */
+const soundOffNotice=createSoundOffNotice({
+ context:()=>audio.status().context,isHidden:()=>document.hidden,
+ show:()=>hubToast('Sound is off',' The browser paused sound while the game was in the background. Tap, click or press any key to turn it back on.'),
+});
 function hubToast(title:string,sub:string){
  const toast=$('hub-toast');toast.replaceChildren();
  const heading=document.createElement('b');heading.textContent=title;
@@ -390,7 +515,8 @@ function reportRound(){
  const win={winner:state.winner,mode,storyWorld:beltVictory?BELT_WORLD:null,
   storyRival:rival&&encounter!.opponents.includes(rival)?rival:null,chapter:encounter?.chapter,skill:matchCpuSkill,firstClear:matchFirstClear,
   stage:current.active??selection.getSetup().stage,fighter:chosen,assisted:matchGodMode||godModeChanges.some(change=>change.enabled)};
- void hubLink.then(link=>link.onRoundEnd(win,hubToast));
+ // Tickets and Relics chime; the other hub notes (a failed report, no Tickets today) are silent.
+ void hubLink.then(link=>link.onRoundEnd(win,(title,sub)=>{hubToast(title,sub);if(/^(\+\d|Relic:)/.test(title)&&typeof uiCue==='function')uiCue('ui_reward_chime');}));
 }
 let currentStage:StageId=STAGES[0].id;
 function updateStage(stage:StageId) {
@@ -486,6 +612,10 @@ function returnToSelection(confirmed = false) {
     storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;
     versus.hide();
     countdown.hide();
+    // The menu starts the music state fresh: no stinger queue, boss intros may play again. The theme prepared for the
+    // match just left is not needed any more (its zone's ambience and layer clips go with it); the next launch prepares its own.
+    if(typeof director!=='undefined')director.reset();
+    if(typeof audio!=='undefined')audio.prepareBed(null);
     story.leaveStory();leaveGeneration++;
     running=false;started=false;held.clear();queued=0;queued2=0;accumulator=0;qaSingleStep=false;
     resumeAfterSettings=false;resumeAfterJourney=false;
@@ -600,10 +730,14 @@ function moveOverlayFocus(direction: MenuDirection) {
 }
 function start() {
     if (selection.isOpen || story.isOpen || dialog.open || ($('start') as HTMLButtonElement).disabled) return;
+    // Resuming a paused round (not a new round, a rematch or a result screen).
+    const resuming = started && !running && !resultShowing();
     if (presentation.phase === 'result'&&!storyAnimation.active)
         restart();
     started = true;
     running = true;
+    // `typeof` so the presentation harness can run start() without the audio module.
+    if (resuming && typeof uiCue === 'function') uiCue('ui_pause_close');
     versus.suspend(false);countdown.suspend(false);
     padNeedsRelease = true;
     accumulator = 0;
@@ -622,8 +756,12 @@ function resultShowing() {
 function pause() {
     if (!started || resultShowing() || online)
         return;
-    if (running)
+    if (running) {
+        // Not into a hidden tab: its context is suspended, so the cue would wait and play on return. Before the
+        // overlay focuses Resume, so that focus counts as part of this cue and does not add a second click.
+        if (typeof uiCue === 'function' && !(typeof document !== 'undefined' && document.hidden)) uiCue('ui_pause_open');
         showOverlay('Take a breath.', 'Your round is paused. Resume when you’re ready.', 'Resume', 'COMBAT LAB / PAUSED', true, true);
+    }
     else
         start();
 }
@@ -849,11 +987,12 @@ window.addEventListener('keydown', e => {
     if (e.code === 'Escape') {
         e.preventDefault();
         if (!e.repeat) {
-            menuSound('menuBack');
             // Escape is Back on a result screen, as B is on a controller: it returns to the fighter select.
             // Leaving an online match the hub has not settled still needs its confirm, so Escape waits there.
-            if (started && !running && !$('overlay').hidden && (resultShowing() || online)) { if (!onlineUnsettled()) returnToSelection(); }
-            else pause();
+            // Pausing and resuming play their own cues (pause() / start()); everything else is a plain Back.
+            if (started && !running && !$('overlay').hidden && (resultShowing() || online)) { menuSound('menuBack'); if (!onlineUnsettled()) returnToSelection(); }
+            else if (started && !resultShowing() && !online) pause();
+            else menuSound('menuBack');
         }
         return;
     }
@@ -918,7 +1057,15 @@ document.addEventListener('visibilitychange', () => {
     if (document.hidden && running)
         pause();
     if (online) document.hidden ? startHiddenClock() : stopHiddenClock();
+    // A hidden tab suspends the audio context (an online match keeps stepping, silently); showing it resumes.
+    // The notice reads whether sound was playing before the engine suspends it.
+    if (document.hidden) soundOffNotice.hidden();
+    audio.setHidden(document.hidden);
+    if (!document.hidden) soundOffNotice.returned();
 });
+// A page restored from the back/forward cache comes back without a visibilitychange in some browsers.
+window.addEventListener('pageshow', event => { if (event.persisted) soundOffNotice.returned(); });
+if (document.hidden) audio.setHidden(true);
 canvas.addEventListener('pointerdown', () => canvas.focus());
 function pollPad(): number {
     const pads = Array.from(navigator.getGamepads?.() || []);
@@ -940,7 +1087,7 @@ function pollPad(): number {
     if (!online) $('device').textContent = frame.count > 1 ? '2 CONTROLLERS CONNECTED' : 'CONTROLLER CONNECTED';
     const buttons = pad.buttons.map(b => b.pressed ? 1 : 0);
     // `typeof` so the versus harness can run this function without the audio module.
-    if ((buttons.some(Boolean) || menuDirection(buttons, pad.axes)) && typeof audio !== 'undefined' && !audio.unlock()) hintControllerAudio();
+    if (typeof audio !== 'undefined') padAudioEdge(buttons.some(Boolean) || !!menuDirection(buttons, pad.axes));
     if(document.querySelector?.('#partner-picker:not([hidden])')&&!dialog.open){
         if(wasPartnerOpen)partnerPicker.pollPad(pad,buttons,previousPad);
         previousPad=buttons;
@@ -1106,8 +1253,16 @@ $<HTMLSelectElement>('online-delay').onchange = e => { try { localStorage.setIte
 function onlineInputDelay(): number {
     try { const v = Number(localStorage.getItem(ONLINE_DELAY_KEY)); return v >= 1 && v <= 4 ? v : 2; } catch { return 2; }
 }
+/** Online cues already played for a match: a result overlay can be drawn twice (KO, then the hub's verdict). */
+const onlineCues = new WeakMap<OnlineMatch, Set<UiSoundId>>();
+function onlineCue(match: OnlineMatch, id: UiSoundId) {
+    const played = onlineCues.get(match) ?? new Set<UiSoundId>();
+    onlineCues.set(match, played);
+    if (played.has(id)) return;
+    played.add(id); uiCue(id);
+}
 async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
-    storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;
+    storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;confirmedKoInfo=null;
     if (online) { await online.leave(); online = null; }
     const wager = setup.mode === 'online-wager';
     const match = new OnlineMatch({
@@ -1122,13 +1277,17 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
                 }, 30000);
             }
             else if (phase === 'queued') showOnlineOverlay('Finding an opponent…', wager ? 'Both players stake 10 Tickets; the winner takes 20. The hub verifies the result before paying.' : 'Looking for another player. Pick “Main menu” to stop searching.', 'Searching…', 'ONLINE', null);
+            if (phase === 'failed') onlineCue(match, 'ui_connection_lost');
             if (phase === 'failed' && presentation.phase !== 'result') showOnlineOverlay('Online match unavailable', onlineFailureText(detail) + (match.start?.wager && !match.outcome ? ' The hub settles a wagered match it started without you: one that is left counts as a forfeit.' : ''), 'Back to fighter select', 'ONLINE', returnToSelection);
             // After the KO, still waiting for the verdict: "Waiting for the hub" would never change.
             else if (phase === 'failed' && match.start && !match.outcome) showOnlineOverlay('Connection lost', `The hub connection dropped before the result arrived. The hub settles this match from its own simulation${match.start.wager ? ' and pays or refunds the stakes there' : ''}.`, 'Back to fighter select', match.start.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', returnToSelection);
         },
         onStart: start => { if (match === online) void beginOnline(match, start.fighters as [FighterId, FighterId], start.stage, !!start.wager); },
         onEvent: event => {
-            if (match !== online || event.kind !== 'move') return;
+            if (match !== online) return;
+            // A K.O. both inputs confirm: the announcer and the music director hear it through the snapshot.
+            if (event.kind === 'ko') { confirmedKoInfo = { winner: event.winner, byTime: event.byTime, confirmed: true }; audio.playId('sfx_ko_impact', { legacy: 'ko' }); return; }
+            if (event.kind !== 'move') return;
             const f = state.fighters[event.slot];
             if (f?.id === 'michael' && (event.move === 'bolt' || event.move === 'special')) playRetainCallout();
         },
@@ -1175,6 +1334,7 @@ const ONLINE_VERSUS_MS = 2500;
 async function beginOnline(match: OnlineMatch, fighters: [FighterId, FighterId], stageId: string, wager: boolean) {
     const stage = (STAGES.some(s => s.id === stageId) ? stageId : 'ranch') as StageId;
     showOnlineOverlay('Opponent found!', 'Loading fighters…', 'Loading…', 'ONLINE', null);
+    onlineCue(match, 'ui_match_found');
     // Starts on the hub's START, while WebRTC is still gathering candidates.
     audio.prepareFighters(fighters); audio.prepareBed(fightBedForZone(stageZone(stage)));
     await Promise.all([
@@ -1183,7 +1343,7 @@ async function beginOnline(match: OnlineMatch, fighters: [FighterId, FighterId],
     ]);
     if (match !== online || !match.session) return;
     chosen = fighters[0]; opponent = fighters[1]; mode = 'versus';
-    matchTesting = false; matchGodMode = false;
+    matchTesting = false; matchGodMode = false; confirmedKoInfo = null;
     updateStage(stage);
     state = match.session.state;
     matchDepthOptions = null; depthRoundStarts.length = 0;
@@ -1238,6 +1398,8 @@ function showOnlineResult() {
     const seat = match.start.seat, outcome = match.outcome;
     const winnerSeat = outcome?.status === 'settled' ? outcome.winnerSeat : state.winner;
     running = false; started = false;
+    // A forfeit or a cancelled match is a dropped connection; a played-out result counts up.
+    onlineCue(match, outcome?.status === 'cancelled' || outcome?.reason === 'forfeit' ? 'ui_connection_lost' : 'ui_result_tally');
     const title = winnerSeat === 2 ? 'Double knockout.' : winnerSeat === seat ? 'You win.' : winnerSeat === null || winnerSeat === undefined ? 'Match over.' : 'You lose.';
     showOnlineOverlay(title, outcome ? onlineOutcomeText(outcome, seat) : 'Waiting for the hub to confirm the result…', 'Rematch', match.start.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', () => {
         void match.leave(); online = null; stopHiddenClock();
@@ -1327,6 +1489,7 @@ function advanceRoundFrame(input: number, p2Input?: number) {
         if (mode === 'versus') {
             const rounds = state.matchDepth?.rounds ? state.matchDepth.wins : null;
             const victor = rounds ? (rounds[0] === rounds[1] ? 2 : rounds[0] > rounds[1] ? 0 : 1) : state.winner!;
+            if (typeof uiCue === 'function') uiCue('ui_result_tally');
             showOverlay(victor === 2 ? (rounds ? 'MATCH DRAWN' : 'DOUBLE K.O.') : `PLAYER ${victor + 1} WINS`, `${rounds ? `Rounds ${rounds[0]}–${rounds[1]}. ` : ''}Best combos: P1 ${state.fighters[0].best} hits, P2 ${state.fighters[1].best} hits.`, 'Rematch', rounds ? 'LOCAL VERSUS / BEST OF 3' : 'LOCAL VERSUS');
             return;
         }
@@ -1336,6 +1499,7 @@ function advanceRoundFrame(input: number, p2Input?: number) {
         const won = result === 0, drawn = result === 2;
         const score = series ? `Rounds ${series[0]}–${series[1]}. ` : '';
         const aside = typeof dialogueJournal === 'undefined' || typeof menuLine !== 'function' ? null : (mode === 'dummy' || mode === 'guard') && dialogueJournal.mark('practice') ? menuLine('practice') : mode === 'cpu' && won && dialogueJournal.mark('cpu') ? menuLine('cpu') : null;
+        if (typeof uiCue === 'function') uiCue('ui_result_tally');
         showOverlay(drawn ? (series ? 'MATCH DRAWN' : 'DOUBLE K.O.') : won ? 'YOU WIN' : 'YOU LOSE', `${score}${drawn ? 'Nobody left standing.' : won ? 'You found your flow.' : 'Run it back.'} Best combo: ${state.fighters[0].best} hits. ${won ? 'Keep exploring your routes.' : `Hold away or ${controlPrompt('block')} to block, and punish the recovery.`}${aside ? ' ' + aside.text : ''}`, 'Fight again', series ? 'MATCH COMPLETE / BEST OF 3' : 'ROUND COMPLETE');
         return;
     }
@@ -1361,7 +1525,7 @@ function advanceRoundFrame(input: number, p2Input?: number) {
         const fromFloor = losers.every(f => f.reaction?.kind === 'knockdown' && f.reaction.phase === 'down');
         beginRoundOutro(presentation, state.winner as 0 | 1 | 2, fromFloor);
         if(state.winner===0){
-            if(nextPhase==='boss')storyAnimation.startBossBlackout();
+            if(nextPhase==='boss'){storyAnimation.startBossBlackout();if(typeof audio!=='undefined')audio.playId('sfx_boss_blackout');}
             else if(nextPhase&&storyAnimation.start(nextPhase))
                 presentation.phase='result';
             else if(!nextPhase&&(storyAnimation.replaceDefeat||storyBoss)){
@@ -1516,7 +1680,7 @@ document.fonts.load('600 16px "Pixelify Sans"').then(()=>selection.refresh());
 loadStagePreviews(STAGE_ZONES.map(zone=>zone.id)).then(()=>selection.refresh()).catch(error=>console.warn('Stage preview uses local fallback.',error));
 requestAnimationFrame(tick);
 // Read-only snapshots and replay export for development. No debug meter injection.
-Object.assign(window, { neonRelay: { snapshot: (): CombatState => structuredClone(state), presentationSnapshot: () => structuredClone(presentation), audioStatus: audio.status, storySnapshot: story.snapshot, storyAnimationSnapshot:storyAnimation.snapshot, replay: () => ({ version: 2, fighter: chosen, mode, opponent, cpuSkill:matchCpuSkill, difficultyAssisted:matchDifficultyAssist, ...(state.fighters[0].partner?{partner:state.fighters[0].partner}:{}), godMode:matchGodMode, ...(matchDepthOptions?{matchDepth:{...matchDepthOptions,roundStarts:[...depthRoundStarts]}}:{}), ...(bossStarts.length?{bossStarts:bossStarts.map(entry=>({...entry}))}:{}), ...(godModeChanges.length?{godModeChanges:godModeChanges.map(entry=>({...entry}))}:{}), frames: frames.map(f => [...f]) }), verifyReplay: () => {
+Object.assign(window, { neonRelay: { snapshot: (): CombatState => structuredClone(state), presentationSnapshot: () => structuredClone(presentation), audioStatus: audio.status, audioErrors, storySnapshot: story.snapshot, storyAnimationSnapshot:storyAnimation.snapshot, replay: () => ({ version: 2, fighter: chosen, mode, opponent, cpuSkill:matchCpuSkill, difficultyAssisted:matchDifficultyAssist, ...(state.fighters[0].partner?{partner:state.fighters[0].partner}:{}), godMode:matchGodMode, ...(matchDepthOptions?{matchDepth:{...matchDepthOptions,roundStarts:[...depthRoundStarts]}}:{}), ...(bossStarts.length?{bossStarts:bossStarts.map(entry=>({...entry}))}:{}), ...(godModeChanges.length?{godModeChanges:godModeChanges.map(entry=>({...entry}))}:{}), frames: frames.map(f => [...f]) }), verifyReplay: () => {
             const replay = createState(chosen, mode, opponent);
             if(matchDepthOptions)enableMatchDepth(replay,matchDepthOptions);
             if(state.fighters[0].partner)replay.fighters[0].partner=state.fighters[0].partner;

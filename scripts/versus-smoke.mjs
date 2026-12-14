@@ -13,7 +13,7 @@ const pu=url(compile(read('portraits.ts')));
 const {portraitLarge}=await import(pu);
 const gu=url(compile(read('gamepad.ts'))),gamepad=await import(gu);
 const localInput=await import(url(compile(read('localInput.ts')).replace("from './core'",`from '${cu}'`).replace("from './gamepad'",`from '${gu}'`)));
-const {createVersusScreen}=await import(url(compile(read('versusScreen.ts')).replace("from './core'",`from '${cu}'`).replace("from './portraits'",`from '${pu}'`)));
+const {createVersusScreen}=await import(url(compile(read('versusScreen.ts')).replace("from './core'",`from '${cu}'`).replace("from './portraits'",`from '${pu}'`).replace("from './uiSounds'",`from '${url(compile(read('uiSounds.ts')))}'`)));
 const VERSUS_FRAMES=600; // Simulate ten seconds: confirmation must never time out.
 const {createFightCountdown,COUNTDOWN_FRAMES,FIGHT_CUE_FRAMES}=await import(url(compile(read('fightCountdown.ts'))));
 class Element{

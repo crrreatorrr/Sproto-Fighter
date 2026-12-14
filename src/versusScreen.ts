@@ -1,5 +1,6 @@
 import {ROSTER,isPairedFighter,type PlayableFighterId} from './core';
 import {portraitLarge} from './portraits';
+import {uiSound} from './uiSounds';
 
 /** Explicit confirmation only; never enters the deterministic combat/replay stream. */
 export function createVersusScreen(host:HTMLElement,onFinish:()=>void){
@@ -37,7 +38,8 @@ export function createVersusScreen(host:HTMLElement,onFinish:()=>void){
     side.image.src=portraitLarge(id);side.card.classList.toggle('is-paired',isPairedFighter(id));
    });
    quote.hidden=!line;quote.textContent=line??'';
-   suspend(false);root.hidden=false;skip.focus({preventScroll:true});
+   // Before the focus call, so main's generic focus click is chained into the slam. The director pairs it with mus_stinger_versus.
+   uiSound('ui_versus_slam');suspend(false);root.hidden=false;skip.focus({preventScroll:true});
   },
   /** Always consumes the frame in which the preview closes. */
   advance(){return !root.hidden;},

@@ -8,6 +8,7 @@ import {ROSTER,type PlayableFighterId} from './core';
 import {STORY_ENCOUNTERS,STORY_OPPONENTS,isStoryRecruitable,type Encounter,type StoryProgress} from './storyProgress';
 import {arrivalDialogue,CAMPAIGN_WIN_TITLE,clearDialogue,endingDialogue,gameDialogueJournal,isFatHeadDave,menuLine,previewLines,resultDialogue,versusQuote,type SpokenLine} from './storyDialogue';
 import {storyLineList} from './storyDialogueView';
+import {uiSound} from './uiSounds';
 
 type Hooks={beforeStory?:()=>Promise<boolean>;pause:()=>void;resume:()=>void;launch:(stage:StageId,story:boolean,opponent?:PlayableFighterId,difficulty?:{skill:number;assisted:boolean},startWithCountdown?:boolean)=>boolean|Promise<boolean>;ready:()=>boolean;testing?:()=>boolean;godMode?:()=>boolean;selectedFighter?:()=>PlayableFighterId;canPlayFighter?:(id:PlayableFighterId)=>boolean;map?:(parent:HTMLElement,progress:StoryProgress,choose:(encounter:Encounter)=>void)=>void};
 export function createStoryMode(hooks:Hooks,progress:StoryProgress){
@@ -139,6 +140,8 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         const bonus=between&&from?bonusNote().trim():'';
         if(kind==='opening')journal.mark('opening');
         if(between){journal.mark(`arrival:${encounter.stage}`);if(from)journal.mark(`clear:${from.stage}`);}
+        // Chapter cleared, next region opened: the stinger first, the unlock chime on its tail (SOUND_MAP chapter_clear).
+        if(between&&from){uiSound('mus_stinger_chapter_clear');uiSound('ui_chapter_unlock',{delay:1.2});}
         const opening=openingFor(encounter);
         if(opening){
             const handoff=[prior?.quotes[0]?.text,...remembered,bonus].filter(Boolean).join(' ');
@@ -342,12 +345,17 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
                 $('journey-content').append(still);
             }
             if(lines.length||cards.length)$('journey-content').append(storyLineList(lines,cards));
+            uiSound('ui_result_tally');
+            if(finaleWon){uiSound('mus_stinger_chapter_clear');uiSound('ui_reward_chime',{delay:1.2});}
+            else if(progress.lastBonus())uiSound('ui_reward_chime',{delay:.35});
             $('journey-title').textContent=save.completed||finaleWon?CAMPAIGN_WIN_TITLE:`${names(encounter)} ${encounter.opponents.every(isStoryRecruitable)?'recruited':'defeated'}!`;
             $('journey-copy').textContent=save.completed?`All ${STORY_OPPONENTS.length} installed rivals defeated. God Mode is unlocked and stays unlocked as the roster grows. ${storageNote()}`:`${save.cleared.length} of ${total} encounters cleared. ${bonusNote()}${recruitNote(encounter)} ${storageNote()}`;
             buttons(next?[{label:`Next: ${ROSTER[next.opponent].name}`,run:()=>{if(openingFor(next))scene(next);else void launch(next.stage,next);}},{label:'Story route',run:()=>selector(true)}]:[{label:'Story route',run:()=>selector(true)},{label:'Free-play levels',run:()=>selector(false)}]);
         }else{
             const spoken=resultDialogue(encounter.id,finishedWave,encounter.stage,result===2?'draw':'lose',playerId(),encounter.opponents.length>1);
             if(spoken.quotes.length)$('journey-content').append(storyLineList(spoken.quotes));
+            // Loss or draw: the tally only. There is no vo_continue line (the announcer's vo_you_lose already played at KO).
+            uiSound('ui_result_tally');
             $('journey-title').textContent=result===2?'Draw — try this encounter again.':'Retry this encounter.';
             $('journey-copy').textContent=`${gauntletNote(encounter)}${ROSTER[encounter.opponent].name} is waiting. Defeats and draws do not advance the route. Already earned recruits are kept. ${storageNote()}`;
             const actions=[{label:'Retry match',run:()=>{void launch(encounter.stage,encounter);}},{label:'Story route',run:()=>selector(true)}];
