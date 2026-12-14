@@ -1,0 +1,2376 @@
+{
+  "style_tag": "Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+  "ui_style_tag": "Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+  "crowd_style_tag": "Punchy colorful 2D arcade fighting-game crowd sound, short and tight, clean start, satisfying low-end weight, no clear words or single voice, no music, no long reverb tail, no noise wash.",
+  "credit_rule": "estimated_credits = max(1, ceil(1.7 * duration_seconds)) per take for eleven_text_to_sound_v3 (measured: 50 credits for a 30 s ambience). Always pass duration_seconds.",
+  "processing": "kind sfx/ui: mono MP3 96 kbps 48 kHz, trim leading silence < 5 ms, peak -1 dBFS (ui -3 dBFS); loop items get a seam crossfade. Variant ids (_01.._0N) are separate items and separate files.",
+  "groups": [
+    {
+      "name": "ui",
+      "description": "Menus, select screens, pause, online lobby, story map, cutscenes and fight HUD cues. ui_select.mp3 stays for focus moves.",
+      "items": [
+        {
+          "id": "ui_confirm",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Menu confirm button press: a bright two-tone upward blip with a soft rubbery click and a tiny bass bump, instant attack, quick clean decay, dry close-mic. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_back",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Menu back or cancel press: a soft downward two-tone blip with a muted plastic click and a gentle bass dip, instant attack, very short decay, dry close-mic. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_cursor",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Tiny roster-grid cursor tick: one short plastic click with a faint high glassy ping, extremely brief and lighter than a button press, dry close-mic. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_lock_in",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Fighter lock-in confirm: a heavy punchy stamp hit with a metallic clank and a bright rising chime on top, strong bass thump, fast attack and a short ring-out, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_random_roll",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Random pick roulette: a fast run of tiny ticking clicks speeding through a slot reel, slowing slightly and landing on one bright ding, light and playful, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.2,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_pause_open",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Pause menu opening: a soft airy downward swoosh into a muted low thump, like a tape freezing, smooth quick fade, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_pause_close",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Pause menu closing: a quick upward airy swoosh with a light snappy click, short and clean, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_match_found",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Online opponent found alert: three bright ascending synth chimes with a punchy bass hit on the last note, energetic and clear, short tail. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_connection_lost",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Connection lost warning: a short static crackle, a descending glitchy digital buzz, then two low muted error tones, clean stop, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_result_tally",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Score tally counting up: a rapid series of small coin-like ticks rising in pitch, finishing on a bright cash-register ding with a soft bass bump, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.2,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_map_node_select",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Story map location select: a warm wooden marker tap with a soft bell-like ping and a light paper rustle, short and clean, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_chapter_unlock",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "New chapter unlocked: a heavy lock clunk and a chain release rattle, then a bright rising shimmer of three chimes over a warm bass swell, clean ending. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.8,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 4,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_cutscene_swoosh",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Comic panel slide transition: a quick paper swish with an airy whoosh and a soft cardboard tap at the end, short and clean, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_dialog_blip_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Single dialogue text blip: one tiny soft square-wave beep at mid pitch, rounded and gentle, extremely short with no tail, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.7,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_dialog_blip_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Single dialogue text blip: one tiny rounded synth blip slightly higher in pitch with a soft click on the front, extremely short, no tail, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.7,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_dialog_blip_03",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Single dialogue text blip: one tiny muted woodblock-like tick slightly lower in pitch, soft and round, extremely short, no tail, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.7,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "ui",
+          "out_dir": "public/audio/ui"
+        },
+        {
+          "id": "ui_versus_slam",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Versus screen slam: two heavy metal panels crashing together, a huge punchy clang with a deep bass boom and a short spark sizzle, tight decay. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.2,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "ui",
+          "out_dir": "public/audio/ui",
+          "note": "sfx layer under mus_stinger_versus"
+        },
+        {
+          "id": "ui_countdown_tick",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Round countdown beat: one punchy taiko-style drum hit layered with a bright clock tick, firm bass, very short decay, dry. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "ui",
+          "out_dir": "public/audio/ui",
+          "note": "3 / 2 / 1 of the fight countdown; the announcer says FIGHT"
+        },
+        {
+          "id": "ui_reward_chime",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Reward earned chime: a sparkling two-note bell ding with a soft coin jingle and a warm bass bloom, bright and short, clean ending. Punchy colorful clean modern arcade fighting-game menu sound, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "ui",
+          "out_dir": "public/audio/ui",
+          "note": "hub ticket / relic toast, tutorial lesson cleared"
+        }
+      ]
+    },
+    {
+      "name": "movement",
+      "description": "Body and movement: footsteps, jump, land, body fall, wake-up, swing-only whooshes (no impact), throw catch and slam. atk_dash_01 stays for dash.",
+      "items": [
+        {
+          "id": "sfx_footstep_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Single light sneaker footstep on hard ground: a soft rubber heel tap with a little grit scuff, very short, dry close-mic. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_footstep_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Single footstep, firm boot sole on concrete: a dull heel thud with a tiny grit crunch, very short, dry close-mic. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_footstep_03",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Single quick footstep, padded sole tapping a wooden stage floor: a light knock with a small low thump, very short, dry close-mic. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_footstep_04",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Single footstep, rubber sole scuffing on stone: a short heel tap and a brief toe slide, very short, dry close-mic. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_jump_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Fighter jump takeoff: a quick springy cloth whoosh with a soft foot push-off thump, light and upward, very short, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_jump_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Fighter jump takeoff: an airy upward swish of clothing and a light sole scuff on the floor, bouncy and quick, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_land_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Landing from a jump: two feet hitting the ground at once, a solid padded thump with a light grit scuff, short and dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_land_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Light landing from a jump: a crisp double foot thud with a small cloth flap, firm low end, very short, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_bodyfall_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Body knocked down onto the floor: a heavy full-body thud with a short slap of limbs and a little dust scatter, deep bass weight, quick decay, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_bodyfall_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Heavy body drop to the ground: a dull meaty thump followed by a smaller bounce thud and a cloth rustle, deep low end, short, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_quick_rise",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Quick rise recovery: a fast cloth roll swish into a sharp sole snap as a fighter springs to their feet, crisp and nimble, short, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_wakeup",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Getting up from the floor: a slow cloth rustle and a hand push-off scuff, then one soft foot plant, short and dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_whoosh_light_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Fast light jab swinging through the air: a thin quick whoosh, no impact, crisp start and immediate fade, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_whoosh_light_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Quick light kick swipe through the air: a short airy swish of cloth and air, no hit, bright and tight, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_whoosh_light_03",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Snappy light punch whiff: a small sharp air cut with a tiny sleeve flick, no impact, very short, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_whoosh_medium_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Medium punch swinging through the air: a fuller rounded whoosh with a cloth flap, swift, no impact, short fade, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_whoosh_medium_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Mid-weight kick swing: a solid air whoosh with the low swish of a trouser leg, no hit, short, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_whoosh_medium_03",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Medium strike whiff: a swinging arm whoosh with a thicker body of air and a quick tail, no impact, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_whoosh_heavy_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Heavy finisher swing: a thick powerful whoosh of a big arm, deep air rush with a low rumble, no impact, quick fade, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_whoosh_heavy_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Heavy roundhouse kick swing: a wide sweeping air roar with a heavy cloth flap, low weight, no hit, short tail, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_whoosh_heavy_03",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Big overhead swing: a deep whoosh that starts slow and accelerates into a hard air cut, low end, no impact, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_throw_catch",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Close grab catch: a quick hand clap onto a jacket, a tight grip squeeze and a cloth snap, short and dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_throw_slam",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Throw slam: a short lifting whoosh, then a body slammed onto the floor, a huge padded thud with deep bass and a little debris rattle, tight decay. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_launch_whoosh",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Upward launch: a rising rushing air whoosh as a body is knocked into the air, quick upward sweep, no impact, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        },
+        {
+          "id": "sfx_wall_thud",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Body hitting an arena wall: a hard flat thud against a solid panel with a dull rattle, deep bass bump, very short, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/move"
+        }
+      ]
+    },
+    {
+      "name": "combat",
+      "description": "Hit feedback, KO, meter and assist cues. Impact-only layers pair with the swing-only whooshes so whiffs, blocks and hits sound different.",
+      "items": [
+        {
+          "id": "sfx_impact_light_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Light punch impact on a body: a tight snappy fist smack with no whoosh before it, crisp transient with a soft bass tick, very short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_impact_light_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Light kick impact: a quick slap of a shin on a padded body, a bright crack and a small low thump, no swing, very short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_impact_medium_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Medium punch impact: a solid meaty body thud with a punchy midrange crack and a bassy body, no whoosh, short clean decay. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_impact_medium_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Medium kick impact: a firm thwack on a torso, full low-mid punch and a short crunch, no swing sound, short decay. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_impact_heavy_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Heavy finisher impact: a hard crushing hit with a deep bass boom and a short punchy shock crack, no whoosh, tight decay. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_impact_heavy_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Heavy kick impact: a powerful bone-rattling slam on a body, a big low thump with a sharp crack layered on top, no swing, tight decay. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_counter_hit",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Counter-hit reward sting: a sharp metallic crack layered with a bright rising glassy ping and a punchy bass hit, distinct and exciting, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_chip",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Chip damage through a guard: a small gritty scrape and a thin sizzle tick on a blocking forearm, light and short, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_combo_tick",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Combo counter tick: one bright punchy blip with a short metallic ping and a small bass knock, clean and very short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.65,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx",
+          "note": "pitch steps up per hit in code"
+        },
+        {
+          "id": "sfx_ko_slowmo_boom",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Slow-motion knockout boom: a deep sub-bass impact that swells and pitches down, a low rumble and a muffled air-pressure thump, heavy and final, clean decay under two seconds. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 2,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 4,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_ko_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Final knockout hit: an enormous crunching punch impact with a sharp crack and a huge bass drop, punchy and decisive, short tight decay. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_meter_pip",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Meter pip gained: a quick bright rising blip with a soft energy sparkle and a small bass tick, very short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_meter_full",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Super meter full: a fast rising energy charge sweep that ends in a bright power-chord chime with a warm bass bloom, exciting and short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.2,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_relay_ready",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Team relay ready: a punchy double whoosh like a partner dashing in, then a bright crystalline ding with a deep bass hit, confident and short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.2,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_assist_enter",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Partner jumps into the fight: a quick swooping air whoosh with a light landing tap and a little energy shimmer, short and dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_assist_exit",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Partner leaps away: a fast receding upward whoosh with a soft cloth flutter, short fade, dry. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        }
+      ]
+    },
+    {
+      "name": "specials",
+      "description": "Team Special families for the 228 fighters without their own clip (docs/audio/special_families.json). _activate plays at the special start; _impact plays on each of the 2 to 6 contacts. The 27 bespoke special_*.mp3 files stay as overrides.",
+      "items": [
+        {
+          "id": "sfx_special_fire_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Fire power charge-up: a roaring flame ignition whoosh building into a crackling fireball burst, hot and bright with a deep bass push, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_fire_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Fireball impact on a body: a punchy fiery blast hit with a crackling burst and a deep bass thump, quick sizzle fade. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_electric_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Electric power charge-up: crackling high-voltage arcs buzzing and rising in pitch, ending in a sharp lightning snap with a bass punch. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_electric_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Electric shock impact: a sharp voltage crack with a buzzing zap burst and a bass thump, short sizzle. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_water_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Water power charge-up: a swirling splash rush building into a surging wave crash, bubbly and wet with a deep bass push. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_water_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Water blast impact: a heavy water slap with a burst of droplets and a punchy low thump, quick drip fade. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_ice_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Ice power charge-up: a crystalline freezing crackle building into a sharp shimmering ice-shard burst, cold glassy edges with bass weight. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_ice_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Ice impact: a hard ice shatter crack with tinkling glassy shards and a deep thump, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_wind_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Wind power charge-up: a swirling gust building into a fast cyclone whoosh, airy and powerful with a low rumbling push. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_wind_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Air blast impact: a sudden shockwave punch of air, a sharp gust burst with a heavy bass thump, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_shadow_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Dark power charge-up: a low ominous reversed whoosh pulling inward over a deep pulsing hum, then a dark punchy burst. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_shadow_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Dark energy impact: a heavy muffled bassy boom with a hissing distorted crack, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_holy_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Radiant light power charge-up: a bright bell-like shimmer swelling upward into a ringing chime burst with a warm bass bloom, no choir. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_holy_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Radiant light impact: a bright crack with a ringing golden chime and a deep bass hit, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_cash_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Money power charge-up: a cascade of jingling gold coins and a cash-register ka-ching building into a burst, bright metallic with bass weight. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_cash_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Coin-bag impact: a heavy coin sack slam with a burst of scattering coins and a punchy low thud. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_toxic_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Toxic slime power charge-up: bubbling goo and a hissing gas puff building into a wet gloopy burst, squelchy with bass weight. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_toxic_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Toxic slime impact: a thick wet splat with a fizzing acid hiss and a low punchy thump, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_cosmic_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Cosmic energy charge-up: a warping sci-fi energy swell with shimmering phaser tones rising into a powerful blast, deep sub weight. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_cosmic_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Cosmic energy impact: a punchy plasma blast hit with a sparkling crackle and a deep bass boom, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_mech_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Mechanical power charge-up: servo motors whirring up with clanking metal and a hydraulic hiss, ending in a heavy piston punch. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_mech_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Mechanical impact: a hard metal clang slam with rattling bolts and a deep bass thud, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_martial_activate",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Martial arts rush start: a sharp burst of fast fist whooshes and a stomping foot plant building into a powerful dash, clean bass push. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.4,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        },
+        {
+          "id": "sfx_special_martial_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Martial flurry impact: a huge crunchy fist impact with a deep bass boom, heavy and short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/special"
+        }
+      ]
+    },
+    {
+      "name": "projectiles",
+      "description": "Projectile families by COMBAT_STYLES[id].projectile.shape (6 families covering all 40 shapes and 255 fighters), plus clash and reflect. _fire plays at bolt startup, _impact on the projectile hit. atk_ranged_01 stays as the fallback.",
+      "items": [
+        {
+          "id": "sfx_proj_energy_fire",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Energy orb shot firing: a quick round plasma whomp with a bright humming chirp, punchy launch, no impact, very short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile",
+          "note": "shapes: orb, ring, darkRing, sun, twin, retain, heart, brokenHeart"
+        },
+        {
+          "id": "sfx_proj_energy_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Energy orb hitting a body: a tight popping plasma burst with a bass tick and a short fizz. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile"
+        },
+        {
+          "id": "sfx_proj_spark_fire",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Electric spark bolt firing: a sharp crackling zap launch with a bright buzz, no impact, very short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile",
+          "note": "shapes: spark, pixel, eyeLaser, mindBeam, lowerTorsoBolt"
+        },
+        {
+          "id": "sfx_proj_spark_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Spark bolt hitting a body: a snappy electric crack with a small sizzle and a bass tick. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile"
+        },
+        {
+          "id": "sfx_proj_shard_fire",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Crystal shard projectile fired: a thin glassy whistle with a crisp ping, fast, no impact, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile",
+          "note": "shapes: prism, needle, arrow"
+        },
+        {
+          "id": "sfx_proj_shard_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Crystal shard hitting a body: a sharp glassy crack with tiny tinkling fragments and a bass tick. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile"
+        },
+        {
+          "id": "sfx_proj_coin_fire",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Coin flicked hard: a metallic thumb-flick ting with a spinning ring whirr, no impact, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile",
+          "note": "shapes: coin, chadCoin, ethereum, referenceB, yellowEight, seven, scrap, chain, gift"
+        },
+        {
+          "id": "sfx_proj_coin_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Coin hitting a body: a bright metallic clink with a small jingle scatter and a bass tick. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile"
+        },
+        {
+          "id": "sfx_proj_splat_fire",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Liquid glob spat out: a wet gloopy spit with a squelchy whoosh, no impact, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile",
+          "note": "shapes: drop, acid, pelvicStream, egg, painting, serpent"
+        },
+        {
+          "id": "sfx_proj_splat_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Liquid glob hitting a body: a juicy wet splat with a droplet spray and a low thump. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile"
+        },
+        {
+          "id": "sfx_proj_thrown_fire",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Small solid object thrown hard: a spinning whirring whoosh as it is flung through the air, no impact, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile",
+          "note": "shapes: signature:* (74 signature objects), boulder, rock, pumpkin, skullBones, catToss, paw, miniSproto, joint"
+        },
+        {
+          "id": "sfx_proj_thrown_impact",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Thrown object hitting a body: a solid wood-and-plastic thunk with a small bounce rattle and a bass tick. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile"
+        },
+        {
+          "id": "sfx_projectile_clash",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Two projectiles colliding in mid-air: a sharp double crack with a bright burst and a fizzing cancel, punchy bass pop, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile"
+        },
+        {
+          "id": "sfx_projectile_reflect",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Projectile reflected back: a bright metallic ping with a quick ricochet zing changing direction, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx/projectile"
+        }
+      ]
+    },
+    {
+      "name": "boss",
+      "description": "Story boss forms (giant, mecha, dragon, juicy, art, vmu; src/storyBoss.ts) and hub boss intros. Scope boss:<form>, preloaded when the encounter launches.",
+      "items": [
+        {
+          "id": "sfx_boss_intro_roar",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Giant monster arrival: a huge deep guttural creature roar layered with a massive sub-bass boom and a rumbling ground shake, menacing, short decay. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 2.5,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 5,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_telegraph",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Attack warning alarm: a sharp two-pulse alarm beep with a bright rising whine and a tight bass pulse, urgent and short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.65,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss",
+          "note": "plays on the 24-frame telegraph before every volley"
+        },
+        {
+          "id": "sfx_boss_volley_missile",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Missile launch: a punchy rocket ignition thump with a hissing exhaust whoosh, quick and short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss",
+          "note": "art missile"
+        },
+        {
+          "id": "sfx_boss_volley_energy",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Energy cannon volley: a burst of three rapid laser blasts with a heavy bass punch, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss",
+          "note": "art laser, bolt, diamond, orb, seed"
+        },
+        {
+          "id": "sfx_boss_volley_roller",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Heavy rolling attack along the floor: a large metal wheel rumbling and grinding across stone, low and rattling, short fade. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.2,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss",
+          "note": "art roller (floor pattern)"
+        },
+        {
+          "id": "sfx_boss_explosion_small",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Small missile explosion: a punchy blast with a crackling burst and a debris pop, deep bass, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_phase_riser",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Phase change riser: a tense rising synthetic swell with a spiraling whoosh and a building rumble, accelerating into a sharp cutoff. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 2.5,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 5,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_transform_hit",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Transformation hit: a massive metallic boom with a shockwave whoosh and a deep sub-bass drop, powerful and short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.5,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_defeat_explosion",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Boss destroyed: a chain of three booming blasts with crackling debris and a deep sub-bass rumble, quick final decay. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 2.5,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 5,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_mecha_stomp",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Giant mecha foot stomp: a heavy steel foot slamming a metal floor, a deep clanging boom with a hydraulic hiss, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_mecha_servo",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Mecha servo movement: a whirring electric servo motor with mechanical clicks and a short hydraulic hiss. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.8,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_dragon_roar",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Dragon roar: a huge reptilian roar with a crackling flame-breath rush, deep rumbling low end, short tail. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 2,
+            "prompt_influence": 0.45,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 4,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_giant_step",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Giant footstep: a colossal heavy foot hitting the ground, a deep earth-shaking thud with a dust and gravel rattle. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_hit",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Shot hitting a big armored body: a hard metallic clank with a punchy thud and a short spark crackle. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_player_shot",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Rapid auto-fire blaster shot: one tiny bright pew with a crisp click, very short and light. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.65,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss",
+          "note": "fires every 12 frames: maxInstances 2, gain -6 dB"
+        },
+        {
+          "id": "sfx_boss_player_beam",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Charged laser beam firing: a sharp ignition zap into a thick buzzing beam blast, punchy bass, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_player_ball",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Heavy energy ball thrown: a deep whomp launch with a rolling hum, punchy and short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.7,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_shield",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Energy shield raised: a quick bright shimmering force-field hum with a solid deflect thunk, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.6,
+            "prompt_influence": 0.55,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 2,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss"
+        },
+        {
+          "id": "sfx_boss_blackout",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Power blackout: a heavy electrical breaker clunk followed by a falling power-down whine and a dead hum cutoff, ominous, short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.5,
+            "prompt_influence": 0.5,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/boss",
+          "note": "VMU blackout entry"
+        }
+      ]
+    },
+    {
+      "name": "crowd_warnings",
+      "description": "Crowd reactions and fight warnings. Crowd prompts use crowd_style_tag (the family line with \"no vocals\" swapped for \"no clear words or single voice\", since a cheer is voices).",
+      "items": [
+        {
+          "id": "sfx_crowd_cheer_01",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Arena crowd cheering: a lively burst of a big crowd shouting and clapping, wordless, rising then settling. Punchy colorful 2D arcade fighting-game crowd sound, short and tight, clean start, satisfying low-end weight, no clear words or single voice, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 3,
+            "prompt_influence": 0.35,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 6,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_crowd_cheer_02",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Arena crowd excited reaction: a quick swell of whoops, whistles and applause from a big audience, wordless, short fade. Punchy colorful 2D arcade fighting-game crowd sound, short and tight, clean start, satisfying low-end weight, no clear words or single voice, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 2.5,
+            "prompt_influence": 0.35,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 5,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_crowd_gasp",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Crowd gasp: a large audience sharply inhaling in surprise, a wordless rising ooh, short. Punchy colorful 2D arcade fighting-game crowd sound, short and tight, clean start, satisfying low-end weight, no clear words or single voice, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.5,
+            "prompt_influence": 0.4,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_crowd_roar_ko",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Crowd roar after a knockout: a huge stadium crowd erupting in a loud wordless roar and applause, peak then fade. Punchy colorful 2D arcade fighting-game crowd sound, short and tight, clean start, satisfying low-end weight, no clear words or single voice, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 3,
+            "prompt_influence": 0.35,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 6,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_low_timer_tick",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Low time warning tick: a sharp clock tick with a short high beep and a tight bass pulse, urgent, very short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 0.5,
+            "prompt_influence": 0.65,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 1,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        },
+        {
+          "id": "sfx_heartbeat_loop",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Tense heartbeat: a deep thumping lub-dub heartbeat, steady at 90 beats per minute, muffled low end, three even beats, seamless loop. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 2,
+            "prompt_influence": 0.5,
+            "loop": true
+          },
+          "takes": 1,
+          "estimated_credits": 4,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx",
+          "note": "low_health modifier (player < 25%); 3 beats at 90 BPM = 2.0 s"
+        },
+        {
+          "id": "sfx_time_buzzer",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Time up buzzer: a loud flat arcade buzzer blast with a punchy bass thud at the start, clean cutoff. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
+          "model_parameters": {
+            "duration_seconds": 1.2,
+            "prompt_influence": 0.6,
+            "loop": false
+          },
+          "takes": 1,
+          "estimated_credits": 3,
+          "kind": "sfx",
+          "out_dir": "public/audio/sfx/fx"
+        }
+      ]
+    },
+    {
+      "name": "lead_owned",
+      "description": "Generated by the lead, not by the SFX generator. Music cost estimated at the measured ~7.5 credits/s (130 credits for 17.28 s); weather at the measured 50 credits per 30 s bed; TTS at 1 credit per character (eleven_multilingual_v2).",
+      "items": [
+        {
+          "id": "amb_weather_rain",
+          "owner": "lead",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Ambience of steady rain outdoors at night: medium rain falling on concrete, metal roofs and puddles, soft gutter trickle, occasional heavier gust of drops, steady bed, no thunder, no music, no voices.",
+          "model_parameters": {
+            "duration_seconds": 30,
+            "prompt_influence": 0.3,
+            "loop": true
+          },
+          "takes": 1,
+          "estimated_credits": 50,
+          "kind": "ambience",
+          "out_dir": "public/audio/ambience"
+        },
+        {
+          "id": "amb_weather_storm",
+          "owner": "lead",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Ambience of a heavy storm: driving rain and strong gusting wind, distant rolling thunder every few seconds, a rattling loose sheet of metal, steady bed, no music, no voices.",
+          "model_parameters": {
+            "duration_seconds": 30,
+            "prompt_influence": 0.3,
+            "loop": true
+          },
+          "takes": 1,
+          "estimated_credits": 50,
+          "kind": "ambience",
+          "out_dir": "public/audio/ambience"
+        },
+        {
+          "id": "amb_weather_snow_wind",
+          "owner": "lead",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Ambience of a cold snowy night: howling icy wind gusting across open stone battlements, fine snow hissing against walls, faint creak of frozen wood, steady bed, no music, no voices.",
+          "model_parameters": {
+            "duration_seconds": 30,
+            "prompt_influence": 0.3,
+            "loop": true
+          },
+          "takes": 1,
+          "estimated_credits": 50,
+          "kind": "ambience",
+          "out_dir": "public/audio/ambience"
+        },
+        {
+          "id": "amb_weather_night_insects",
+          "owner": "lead",
+          "node_type": "sfx",
+          "model_id": "eleven_text_to_sound_v3",
+          "prompt": "Ambience of a warm summer night outdoors: dense crickets and cicadas, a few frogs croaking by water, light breeze in leaves, very calm, steady bed, no music, no voices.",
+          "model_parameters": {
+            "duration_seconds": 30,
+            "prompt_influence": 0.3,
+            "loop": true
+          },
+          "takes": 1,
+          "estimated_credits": 50,
+          "kind": "ambience",
+          "out_dir": "public/audio/ambience"
+        },
+        {
+          "id": "mus_story_map",
+          "owner": "lead",
+          "node_type": "music",
+          "model_id": "eleven_music_v2_5",
+          "prompt": "Warm adventurous video-game world-map theme, D major, 125 BPM: bright plucked synth lead and mallets over a bouncy bass, light shuffling drums, hopeful and curious, gentle steady energy for a story route map and comic cutscenes, same punchy colorful arcade production as the fight music, 32 bars, seamless loop, no intro fade, no ending.",
+          "model_parameters": {
+            "duration_seconds": 61.44,
+            "instrumental": true
+          },
+          "takes": 2,
+          "estimated_credits": 926,
+          "kind": "music",
+          "out_dir": "public/audio/music/story",
+          "note": "replaces the synth SONGS.story loop; 32 bars at 125 BPM = 61.44 s; feed menu_theme_loop.mp3 as the audio style reference"
+        },
+        {
+          "id": "mus_layer_boss",
+          "owner": "lead",
+          "node_type": "music",
+          "model_id": "eleven_music_v2_5",
+          "prompt": "Percussion-only boss intensity layer, 125 BPM, 4/4: driving pounding toms, heavy kick on every beat, snare rolls and taiko hits, urgent and relentless, unpitched drums only, no bass, no melody, no chords, 9 bars, seamless loop, no intro fade, no ending.",
+          "model_parameters": {
+            "duration_seconds": 17.28,
+            "instrumental": true
+          },
+          "takes": 1,
+          "estimated_credits": 131,
+          "kind": "music",
+          "out_dir": "public/audio/music/layers",
+          "note": "boss_p2 layer on top of the zone bed; trim to 8 bars (15.36 s) like the zone layers"
+        },
+        {
+          "id": "mus_stinger_boss_intro",
+          "owner": "lead",
+          "node_type": "music",
+          "model_id": "eleven_music_v2_5",
+          "prompt": "Dark menacing boss-intro sting, D minor, 125 BPM: a huge low brass-like synth stab, pounding taiko hits and a rising tense string swell that cuts off sharply, punchy arcade fighting-game production, 4 seconds, clear ending.",
+          "model_parameters": {
+            "duration_seconds": 4,
+            "instrumental": true
+          },
+          "takes": 1,
+          "estimated_credits": 31,
+          "kind": "stinger",
+          "out_dir": "public/audio/music/stingers",
+          "note": "plays after the -18 dB music dip; the zone bed resumes on the next downbeat"
+        },
+        {
+          "id": "mus_stinger_boss_defeated",
+          "owner": "lead",
+          "node_type": "music",
+          "model_id": "eleven_music_v2_5",
+          "prompt": "Triumphant boss-defeated fanfare, D major, 125 BPM: a bright ascending synth-brass fanfare over crashing cymbals and a big drum fill, ending on a held major chord, punchy colorful arcade fighting-game production, 6 seconds, clear ending.",
+          "model_parameters": {
+            "duration_seconds": 6,
+            "instrumental": true
+          },
+          "takes": 1,
+          "estimated_credits": 46,
+          "kind": "stinger",
+          "out_dir": "public/audio/music/stingers"
+        },
+        {
+          "id": "vo_round_1",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Round one!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 10,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer"
+        },
+        {
+          "id": "vo_round_2",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Round two!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 10,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer"
+        },
+        {
+          "id": "vo_round_3",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Round three!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 12,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer"
+        },
+        {
+          "id": "vo_final_round",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Final round!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 12,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer",
+          "note": "Best-of-3 at 1-1 / match point"
+        },
+        {
+          "id": "vo_fight",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Fight!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 6,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer",
+          "note": "on the FIGHT! frame of the countdown (frame 180)"
+        },
+        {
+          "id": "vo_ko",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "K.O.!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 5,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer",
+          "note": "if the model spells it out, retry the text as \"Kay-oh!\""
+        },
+        {
+          "id": "vo_double_ko",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Double K.O.!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 12,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer"
+        },
+        {
+          "id": "vo_perfect",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Perfect!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 8,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer",
+          "note": "render-side check: winner at full health on the KO frame"
+        },
+        {
+          "id": "vo_time",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Time!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 5,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer"
+        },
+        {
+          "id": "vo_draw",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Draw!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 5,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer"
+        },
+        {
+          "id": "vo_you_win",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "You win!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 8,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer"
+        },
+        {
+          "id": "vo_you_lose",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "You lose!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 9,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer"
+        },
+        {
+          "id": "vo_player_1_wins",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Player one wins!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 16,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer"
+        },
+        {
+          "id": "vo_player_2_wins",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Player two wins!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 16,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer"
+        },
+        {
+          "id": "vo_ready",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Get ready!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 10,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer",
+          "note": "intro / GET READY banner"
+        },
+        {
+          "id": "vo_boss_warning",
+          "owner": "lead",
+          "node_type": "tts",
+          "model_id": "eleven_multilingual_v2",
+          "voice_id": "JJCR1UICgHnHljtvu5uF",
+          "voice_name": "Don - deep epic trailer",
+          "prompt": "Warning! Boss approaching!",
+          "model_parameters": {
+            "stability": 0.35,
+            "similarity_boost": 0.8,
+            "style": 0.55,
+            "use_speaker_boost": true
+          },
+          "takes": 1,
+          "estimated_credits": 26,
+          "kind": "voice",
+          "out_dir": "public/audio/voice/announcer",
+          "note": "story boss form entry and hub boss intros"
+        }
+      ]
+    }
+  ],
+  "file_count": 124,
+  "estimate_total_credits": 265,
+  "lead_owned_count": 24,
+  "estimate_lead_owned_credits": 1504,
+  "status": "complete"
+}
