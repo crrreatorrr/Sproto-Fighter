@@ -24,6 +24,8 @@
     "stage-catalog-smoke": "node scripts/stage-catalog-smoke.mjs",
     "reaction-size-smoke": "node scripts/reaction-size-smoke.mjs",
     "test": "vitest run",
+    "audio:catalog": "node scripts/build-sound-catalog.mjs --write",
+    "audio:qa": "node scripts/audio-qa.mjs --run",
     "build:hub-sdk": "tsc -p vendor/hub-sdk/tsconfig.build.json && node vendor/hub-sdk/scripts/copy-third-party.mjs",
     "test:all": "vitest run && node scripts/run-all.mjs",
     "test:fast": "vitest run && node scripts/run-all.mjs --fast",

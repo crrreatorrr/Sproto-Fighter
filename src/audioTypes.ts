@@ -124,6 +124,8 @@ export interface MusicDirective {
     lowpassHz: number | null;
     heartbeat: number;                   // 0 = off, else playbackRate 1–1.25
     sceneDuckDb: number;                 // sustained bed duck (0, −6, −8, −12, −18)
+    /** Sustained ambience/crowd duck in dB (0 normally, −10 while paused). Optional; missing means 0. */
+    ambienceDuckDb?: number;
     cues: SoundEvent[];                  // one-shots fired this update (stingers, riser, boom)
     ducks: DuckRequest[];                // one-shot ducks (KO near-silence, …)
     scopes: Scope[];

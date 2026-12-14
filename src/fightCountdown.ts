@@ -9,6 +9,8 @@ export function createFightCountdown(host:HTMLElement){
  function hide(){root.hidden=true;age=0;suspend(false);}
  return {
   get isOpen(){return !root.hidden;},
+  /** The word on screen, for the announcer; null while hidden. */
+  get word():'3'|'2'|'1'|'FIGHT!'|null{return root.hidden?null:word.textContent as '3'|'2'|'1'|'FIGHT!';},
   show(){age=0;suspend(false);word.textContent='3';root.classList.remove('is-fight');root.hidden=false;},
   hide,
   suspend,

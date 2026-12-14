@@ -12,6 +12,7 @@ import {STAGES} from './stage';
 import {STORY_ENCOUNTERS,isStoryRecruitable,type Encounter,type StoryProgress} from './storyProgress';
 import {storyLocationForEncounter} from './stageVariants';
 import {CAMPAIGN_MAP_TITLE} from './storyDialogue';
+import {uiSound} from './uiSounds';
 
 /** One button per actual encounter; artwork never defines save order or adds rivals. */
 export function mountCampaignMap(parent:HTMLElement,progress:StoryProgress,choose:(encounter:Encounter)=>void){
@@ -47,7 +48,8 @@ export function mountCampaignMap(parent:HTMLElement,progress:StoryProgress,choos
   if(size.width<markerLayout.detailWidth){zoom.value=String(Math.min(size.maxZoom,Math.ceil(markerLayout.detailWidth/size.fitWidth*4)*25));resize(false);}
  }
  const select=(index:number,showDetail=false)=>{selected=Math.max(0,Math.min(STORY_ENCOUNTERS.length-1,index));for(const [i,b] of buttons.entries()){b.tabIndex=i===selected?0:-1;b.setAttribute('aria-pressed',String(i===selected));}if(showDetail)detail();if(Number(zoom.value)>100)pan();preview();};
- const focus=(index:number)=>{select(index,true);buttons[selected].focus({preventScroll:true});};
+ // Click, arrows, region and Find next fight: the cue goes before focus() so main's generic focus click is chained into it.
+ const focus=(index:number)=>{uiSound('ui_map_node_select');select(index,true);buttons[selected].focus({preventScroll:true});};
  function preview(){
   const encounter=STORY_ENCOUNTERS[selected],level=STAGES.find(s=>s.id===encounter.stage)!,locations=encounter.opponents.map((_,bout)=>storyLocationForEncounter(encounter,STORY_ENCOUNTERS,bout)).filter(location=>location!==null),available=progress.canPlay(selected),cleared=progress.isCleared(selected);
   const names=encounter.opponents.map(id=>ROSTER[id].name),portraits=document.createElement('div');portraits.className='campaign-rival-portraits';

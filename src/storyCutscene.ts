@@ -1,3 +1,5 @@
+import { uiSound } from './uiSounds';
+
 export interface StoryCutscene {
     folder: string;
     speaker: string;
@@ -5,6 +7,8 @@ export interface StoryCutscene {
 }
 
 const characterDelay = 38;
+/** Dialog blips: one every second typed character, never closer than this (ms), none on spaces. */
+const blipGap = 60;
 
 export function storyCutsceneArt(folder: string, art: string) {
     const base = document.querySelector<HTMLMetaElement>('meta[name="sproto-asset-base"]')?.content || './';
@@ -50,6 +54,7 @@ export function mountStoryCutscene(parent: HTMLElement, advance: HTMLButtonEleme
     let revealed = 0;
     let timer: number | undefined;
     let stopWaitingForArt: (() => void) | undefined;
+    let lastBlip = -Infinity;
 
     function stopPanel() {
         stopWaitingForArt?.();
@@ -95,6 +100,11 @@ export function mountStoryCutscene(parent: HTMLElement, advance: HTMLButtonEleme
             }
             timer = window.setInterval(() => {
                 reveal(revealed + 1);
+                const now = performance.now();
+                if (revealed % 2 === 1 && /\S/.test(panel.line[revealed - 1] ?? '') && now - lastBlip >= blipGap) {
+                    lastBlip = now;
+                    uiSound('ui_dialog_blip');
+                }
                 if (revealed === panel.line.length) stopTyping();
             }, characterDelay);
         }
@@ -114,6 +124,7 @@ export function mountStoryCutscene(parent: HTMLElement, advance: HTMLButtonEleme
         stopPanel();
         if (index < panels.length - 1) {
             index++;
+            uiSound('ui_cutscene_swoosh');
             showPanel();
         } else finish();
     };

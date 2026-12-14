@@ -7,7 +7,10 @@
  * so the context is created (or resumed) on the first key, click or controller press.
  */
 import type { SoundName } from './audioEvents';
-import { combatClip, fighterClipPaths, sharedClip, sharedClipPaths } from './combatSfx';
+import type { BedClock, Bus, DuckRequest, LayerId, MusicDirective, Scope, SoundEvent, SoundId } from './audioTypes';
+import { COMBAT_SFX_DIR, combatClip, fighterClipPaths, sharedClip, sharedClipPaths } from './combatSfx';
+import { SOUND_CATALOG, type SoundCatalogEntry } from './soundCatalog';
+import { fighterSoundIds } from './specialFamily';
 
 export type MusicTrack = 'menu' | 'fight' | 'story';
 /** Recorded bed for the fight track. Other stages keep the synthesised fight loop. */
@@ -238,6 +241,92 @@ export function fightMusicCue(input: MusicCueInput): { track: MusicTrack | null;
     return { track: 'fight', bed };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Engine v2 (docs/audio/SOUND_ARCHITECTURE.md §2): buses, catalog clips, the music directive.
+// ---------------------------------------------------------------------------------------------
+
+/** Ambience follows the effects slider, 5.2 dB under it: the beds are mastered at −24 LUFS. */
+export const AMB_TRIM = .55;
+/** Announcer and character lines follow the effects slider, slightly under it. */
+export const VOICE_TRIM = .9;
+/** panFor's ±0.8 becomes ±0.6 on catalog sounds. */
+export const PAN_SCALE = .75;
+/** The recorded story-map loop: 28 bars of 4/4 at 125 BPM. */
+export const STORY_LOOP_SECONDS = 53.76;
+export const STORY_TRIM = 1;
+/** Zone ambience, crowd and weather loops. They decode to 1,368,000 samples at 48 kHz. */
+export const AMBIENCE_LOOP_SECONDS = 28.5;
+/** Intensity layers are 8 bars long. Every bed is a whole number of them. */
+export const LAYER_BARS = 8;
+export const CLIP_ENCODER_DELAY_SAMPLES = 1105;
+/** Tempo of each recorded fight bed. */
+export const BED_BPM: Record<RecordedBed, number> = { trenches: 128, city: 125, yacht: 125, castle: 125, verse: 125, bar: 125, ranch: 125, hatchery: 125 };
+/** Fight bed to stage zone id (the catalog scopes use zone ids). */
+export const BED_ZONES: Record<RecordedBed, string> = { trenches: 'trenches', city: 'circuit', yacht: 'yacht', castle: 'throne', verse: 'verse', bar: 'bar', ranch: 'ranch', hatchery: 'hatchery' };
+/** Voices playing at once on each bus. A full bus steals its oldest voice of equal or lower priority. */
+export const BUS_LIMITS: Record<Bus, number> = { sfx: 24, ui: 6, voice: 2, ambience: 3, music: 2 };
+/** Any voice-bus line dips the music this far for its length. */
+export const VOICE_DUCK = { db: -6, attack: .03, release: .3 } as const;
+/** An entry with `duck: 'impact'` dips the music briefly, at most once per `gap`. */
+export const IMPACT_DUCK = { db: -4, attack: .01, hold: .25, release: .3, gap: .4 } as const;
+/** After a K.O. the killing blow rings: new effects under this priority are dropped for `seconds`. */
+export const KO_GATE = { seconds: .3, priority: 60 } as const;
+/** The heartbeat loop sits this far under its catalog gain. */
+export const HEARTBEAT_TRIM_DB = -9;
+const AMBIENCE_FADE_IN = 1.5, AMBIENCE_FADE_OUT = 1, LAYER_RAMP = .25, STEAL_FADE = .02, DEDUPE_SECONDS = .03, MAX_CLIP_DECODES = 2;
+export const dbToGain = (db: number) => 10 ** (db / 20);
+const gainToDb = (gain: number) => gain > 1e-6 ? Math.round(20 * Math.log10(gain) * 100) / 100 : -120;
+
+/** Loop region of a catalog clip. A buffer whose length does not match the catalog loops whole. */
+export function clipLoopRegion(entry: Pick<SoundCatalogEntry, 'loop'>, bufferLength: number, sampleRate: number): { loopStart: number; loopEnd: number } {
+    const rate = sampleRate > 0 ? sampleRate : GROOVE_MUSIC_RATE;
+    const whole = { loopStart: 0, loopEnd: Math.max(0, bufferLength) / rate };
+    if (!entry.loop) return whole;
+    const { seconds, encoderDelaySamples } = entry.loop;
+    const duration = bufferLength / rate, delay = encoderDelaySamples / GROOVE_MUSIC_RATE;
+    // A loop measured from the file (the heartbeat) may not match the processed clip: loop all of it.
+    if (!entry.loop.bpm && Math.abs(duration - seconds) > .25 && Math.abs(duration - seconds - delay) > .25) return whole;
+    return sampleLoopRegion(bufferLength, sampleRate, seconds, encoderDelaySamples, GROOVE_MUSIC_RATE);
+}
+
+/**
+ * The first bar boundary at least `lookahead` seconds after `now` on the bed's clock.
+ * `index` counts bars from the loop downbeat (it may equal the bar count at the wrap).
+ */
+export function nextBedBar(clock: BedClock, now: number, lookahead = .05): { at: number; index: number; bar: number } {
+    const bar = 60 / clock.bpm * clock.beatsPerBar, length = clock.loopEnd - clock.loopStart;
+    const pos = length > 0 ? (((now - clock.startedAt) % length) + length) % length : 0;
+    let index = Math.floor(pos / bar + 1e-6) + 1, at = now + (index * bar - pos);
+    if (at - now < lookahead) { index++; at += bar; }
+    return { at, index, bar };
+}
+/**
+ * Where an 8-bar intensity layer starts so it stays phase-locked to the bed: at bed bar `index`,
+ * `offset` seconds into the layer (in the layer's own time) at `rate` (a 125 BPM layer on a 128 BPM bed runs at 128/125).
+ */
+export function layerEntry(clock: BedClock, now: number, layerBpm: number, lookahead = .05): { at: number; offset: number; rate: number; index: number } {
+    const { at, index } = nextBedBar(clock, now, lookahead);
+    const layerBar = 60 / layerBpm * clock.beatsPerBar;
+    return { at, index, offset: (index % LAYER_BARS) * layerBar, rate: clock.bpm / layerBpm };
+}
+
+/** How the clip loader keeps a file. */
+type ClipPolicy = 'legacy' | 'resident' | 'stinger' | 'wanted';
+/** combat/ clips and the menu click have their own loaders; a stinger keeps its bytes and decodes when played; a weather bed decodes only while directed. */
+function clipPolicy(path: string, entry: SoundCatalogEntry): ClipPolicy {
+    if (path.startsWith(COMBAT_SFX_DIR) || path === UI_SELECT_PATH) return 'legacy';
+    if (entry.scope === 'weather') return 'wanted';
+    if (entry.bus === 'music' && !entry.loop) return 'stinger';
+    return 'resident';
+}
+
+export interface CreateAudioOptions {
+    /** The clip table. Tests pass one with every new file planned. */
+    catalog?: Readonly<Record<SoundId, SoundCatalogEntry>>;
+    /** Variation source (pitch, gain, variants). */
+    random?: () => number;
+}
+
 const assetUrl = (path: string): string => {
     const base = typeof document === 'undefined' ? '/' : ((document.querySelector?.('meta[name="sproto-asset-base"]') as HTMLMetaElement | null)?.content || '/');
     return base + path.replace(/^\/+/, '');
@@ -282,6 +371,8 @@ const notes = (ctx: AudioContext, out: AudioNode, at: number, wave: Wave, pitche
     pitches.forEach((pitch, i) => tone(ctx, out, at + i * step, wave, pitch, pitch, step * 1.6, level));
 
 const UI_SOUNDS = new Set<SoundName>(['menuMove', 'menuConfirm', 'menuBack']);
+/** A delivered catalog click replaces the shared one for these names. */
+const UI_NAME_IDS: Partial<Record<SoundName, SoundId>> = { menuMove: 'ui_cursor', menuConfirm: 'ui_confirm', menuBack: 'ui_back' };
 
 /** Every sound the game can ask for. tests/audio-events.test.ts checks the list is complete. */
 export const SOUND_VOICES: Record<SoundName, Voice> = {
@@ -330,8 +421,15 @@ export const SONGS: Record<MusicTrack, Song> = {
 const semitone = (root: number, step: number) => root * 2 ** ((step - 1) / 12);
 
 interface AudioWindow { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }
-export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null = null) {
+export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null = null, options: CreateAudioOptions = {}) {
+    const catalog = options.catalog ?? SOUND_CATALOG;
+    const random = options.random ?? Math.random;
     let ctx: AudioContext | null = null, master: GainNode | null = null, sfx: GainNode | null = null, musicBus: GainNode | null = null;
+    // Engine v2 buses (§2.1). The beds sum into bedSum, which is ducked and filtered; stingers join after that.
+    let sfxLimiter: DynamicsCompressorNode | null = null, bedSum: GainNode | null = null, duckScene: GainNode | null = null, duckSceneHit: GainNode | null = null;
+    let bedLowpass: BiquadFilterNode | null = null, musicMix: GainNode | null = null, duckVoice: GainNode | null = null, duckImpact: GainNode | null = null;
+    let stingerGain: GainNode | null = null, storyLevel: GainNode | null = null, layerLevel: GainNode | null = null;
+    let ambienceBus: GainNode | null = null, ambSustain: GainNode | null = null, ambDuck: GainNode | null = null, uiBus: GainNode | null = null, voiceBus: GainNode | null = null;
     let volume = readVolume((() => { try { return storage?.getItem(AUDIO_SETTINGS_KEY); } catch { return null; } })());
     let track: MusicTrack | null = null, playing: MusicTrack | null = null, step = 0, nextStep = 0, timer: ReturnType<typeof setInterval> | undefined;
     let played = 0, lastSound: SoundName | null = null;
@@ -367,6 +465,14 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         if (menuGain && menuSource) menuGain.gain.setTargetAtTime(volume.music, ctx.currentTime, .05);
         // The fade envelope owns fightFade. fightLevel follows the music slider, including mute, times any per-track trim.
         if (fightLevel && fightSource) fightLevel.gain.setTargetAtTime(volume.music * bedGain(), ctx.currentTime, .05);
+        // No new slider: ui and voice follow effects, ambience follows effects under AMB_TRIM, layers, story and stingers follow music.
+        const now = ctx.currentTime;
+        uiBus?.gain.setTargetAtTime(volume.sfx, now, .02);
+        voiceBus?.gain.setTargetAtTime(volume.sfx * VOICE_TRIM, now, .02);
+        ambienceBus?.gain.setTargetAtTime(volume.sfx * AMB_TRIM, now, .05);
+        storyLevel?.gain.setTargetAtTime(volume.music * STORY_TRIM, now, .05);
+        layerLevel?.gain.setTargetAtTime(volume.music, now, .05);
+        stingerGain?.gain.setTargetAtTime(volume.music, now, .05);
     };
     function requestSamples(): void {
         if (samplesRequested || typeof fetch !== 'function') return;
@@ -529,26 +635,46 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
             // Effects are limited on their own bus, with the curve that used to sit on the output.
             // Music joins after that, so a stack of hits cannot pump the bed. The ceiling only
             // catches a sum that would clip; the default music level stays under its knee.
-            const sfxLimiter = ctx.createDynamicsCompressor();
+            sfxLimiter = ctx.createDynamicsCompressor();
             const ceiling = ctx.createDynamicsCompressor();
             const shape = (node: DynamicsCompressorNode, limit: { threshold: number; knee: number; ratio: number; attack: number; release: number }) => {
                 node.threshold.value = limit.threshold; node.knee.value = limit.knee; node.ratio.value = limit.ratio;
                 node.attack.value = limit.attack; node.release.value = limit.release;
             };
             shape(sfxLimiter, SFX_LIMIT); shape(ceiling, OUTPUT_LIMIT);
-            sfx.connect(sfxLimiter); sfxLimiter.connect(master); musicBus.connect(master); master.connect(ceiling).connect(ctx.destination);
+            const gain = (value: number) => { const node = ctx!.createGain(); node.gain.value = value; return node; };
+            // Beds (menu, fight, story, layers, synth songs) → bedSum → duckScene → duckSceneHit → low-pass → musicMix.
+            // Stingers join musicMix after the scene duck and the filter. musicMix → duckVoice → duckImpact → master.
+            bedSum = gain(1); duckScene = gain(1); duckSceneHit = gain(1); musicMix = gain(1); duckVoice = gain(1); duckImpact = gain(1);
+            bedLowpass = ctx.createBiquadFilter(); bedLowpass.type = 'lowpass'; bedLowpass.Q.value = .7; bedLowpass.frequency.value = 20000;
+            stingerGain = gain(volume.music); storyLevel = gain(volume.music * STORY_TRIM); layerLevel = gain(volume.music);
+            ambienceBus = gain(volume.sfx * AMB_TRIM); ambSustain = gain(1); ambDuck = gain(1); uiBus = gain(volume.sfx); voiceBus = gain(volume.sfx * VOICE_TRIM);
+            bedSum.connect(duckScene).connect(duckSceneHit).connect(bedLowpass).connect(musicMix);
+            stingerGain.connect(musicMix); storyLevel.connect(bedSum); layerLevel.connect(bedSum);
+            musicMix.connect(duckVoice).connect(duckImpact).connect(master);
+            ambienceBus.connect(ambSustain).connect(ambDuck).connect(master);
+            // UI keeps the effects limiter (and so the click's calibration) but none of the ducks.
+            uiBus.connect(sfxLimiter);
+            voiceBus.connect(master);
+            sfx.connect(sfxLimiter); sfxLimiter.connect(master); musicBus.connect(bedSum); master.connect(ceiling).connect(ctx.destination);
             master.gain.value = volume.master; sfx.gain.value = volume.sfx; musicBus.gain.value = volume.music * .5;
         }
-        const pending = ctx.state === 'suspended' ? ctx.resume().then(() => undefined, () => undefined) : Promise.resolve();
-        void pending.then(() => decodeReady());
+        // A hidden tab stays suspended until it is shown again (setHidden).
+        const pending = ctx.state === 'suspended' && !hidden ? ctx.resume().then(() => undefined, () => undefined) : Promise.resolve();
+        void pending.then(() => { void decodeReady(); decodeClips(); applyLoops(); });
         if (track === 'menu') ensureMenu();
         else if (track === 'fight') ensureFight();
+        else if (track === 'story' && ensureStory()) { /* recorded story loop */ }
         else if (track && !timer) startMusic();
         return ctx.state === 'running';
     }
     /** One overlapping copy of the recorded click. The three menu names share it. */
     function playUi(name: SoundName, at: number, level: number): void {
         if (!ctx || !sfx) return;
+        // A delivered ui_cursor / ui_confirm / ui_back replaces the shared click for its name.
+        const id = UI_NAME_IDS[name];
+        const entry = id ? catalog[id] : undefined;
+        if (id && entry && !entry.planned && entry.files.every(path => path !== UI_SELECT_PATH) && startClip(id, entry, { volume: level }, at)) return;
         if (uiBuffer) {
             const source = ctx.createBufferSource(), gain = ctx.createGain();
             source.buffer = uiBuffer;
@@ -604,6 +730,8 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         if (hat) noise(ctx, musicBus, at, 'highpass', hat === 2 ? 1800 : 6000, hat === 2 ? 900 : 7000, hat === 2 ? .09 : .03, hat === 2 ? .22 : .1);
     }
     function stopFightSample(fade: number): void {
+        fightClock = null;
+        stopLayer(fade);
         if (!fightSource || !fightFade || !ctx) { fightSource = null; fightFade = null; fightLevel = null; playingBuffer = null; return; }
         const source = fightSource, fadeNode = fightFade;
         fightSource = null; fightFade = null; fightLevel = null; playingBuffer = null;
@@ -633,9 +761,11 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         fade.gain.setValueAtTime(0, now);
         fade.gain.linearRampToValueAtTime(1, now + FIGHT_FADE);
         level.gain.value = volume.music * FIGHT_BED_SPECS[fightBed].gain;
-        source.connect(fade).connect(level).connect(master);
+        source.connect(fade).connect(level).connect(bedSum ?? master);
         source.start(now, region.loopStart);
         fightSource = source; fightFade = fade; fightLevel = level; playingBuffer = row.buffer; fightStarts++;
+        // The bar clock: musical position 0 (the loop downbeat) is at `now`.
+        fightClock = { startedAt: now, loopStart: region.loopStart, loopEnd: region.loopEnd, bpm: BED_BPM[fightBed], beatsPerBar: 4 };
     }
     /** Recorded theme when that bed's file decoded; the synthesised fight loop if it did not, or the stage has none. */
     function ensureFight(): void {
@@ -647,11 +777,13 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         // A recorded loop replaces its pattern. The pattern is only the fallback when that file never decodes.
         if (!ctx || timer || (track === 'menu' && menuBuffer)) return;
         if (track === 'fight' && wantsRecorded(fightBed)) return;
+        if (track === 'story' && storyVoice) return;
         nextStep = ctx.currentTime + .08; step = 0; playing = track;
         // Look a little ahead of the clock so a busy frame never drops a note.
         timer = setInterval(() => {
             if (!ctx || !track || ctx.state !== 'running' || (track === 'menu' && menuBuffer)) return;
             if (track === 'fight' && wantsRecorded(fightBed)) return;
+            if (track === 'story' && storyVoice) return;
             if (playing !== track) { playing = track; step = 0; nextStep = Math.max(nextStep, ctx.currentTime + .05); }
             if (nextStep < ctx.currentTime - .5) nextStep = ctx.currentTime + .05;
             const song = SONGS[track];
@@ -682,7 +814,7 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         source.loopStart = region.loopStart;
         source.loopEnd = region.loopEnd;
         gain.gain.value = volume.music;
-        source.connect(gain).connect(master);
+        source.connect(gain).connect(bedSum ?? master);
         source.start(ctx.currentTime, region.loopStart);
         menuSource = source; menuGain = gain; menuStarts++;
     }
@@ -705,14 +837,18 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         if (next === track) {
             if (next === 'menu') ensureMenu();
             if (next === 'fight') { ensureFight(); kickFightDecode(); }
+            if (next === 'story') ensureStory();
             return;
         }
         const previous = track;
         track = next;
         if (previous === 'menu') stopMenuSample(MENU_FADE_OUT);
         if (previous === 'fight') stopFightSample(FIGHT_FADE);
+        if (previous === 'story') stopStory(FIGHT_FADE);
         if (!next) { clearInterval(timer); timer = undefined; playing = null; return; }
         if (next === 'menu') { clearInterval(timer); timer = undefined; playing = null; ensureMenu(); return; }
+        // The recorded story-map loop replaces the synthesised story song once it has decoded.
+        if (next === 'story' && ensureStory()) return;
         if (next === 'fight' && wantsRecorded(fightBed)) {
             clearInterval(timer); timer = undefined; playing = null;
             ensureFight();
@@ -725,6 +861,8 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     function fightBedSet(next: FightBed): void {
         if (next === fightBed) { if (track === 'fight') ensureFight(); wantBed(track === 'fight'); return; }
         fightBed = next;
+        // A new bed restarts its layer on the new bed's own bar grid.
+        stopLayer(LAYER_RAMP);
         // The prepared theme is now the fight bed, which keeps it; once the stage moves on it can go.
         if (next === preparedBed) preparedBed = null;
         if (track !== 'fight') { releaseIdleLongBeds(); kickFightDecode(); return; }
@@ -737,6 +875,7 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     /** Download the theme of the match being loaded, beside its art; null when that launch failed. */
     function prepareBed(bed: FightBed | null): void {
         preparedBed = bed && isRecordedBed(bed) ? bed : null;
+        syncScopes();
         if (!preparedBed) { releaseIdleLongBeds(); return; }
         // A theme that failed before (a dropped connection) is tried again for a new match.
         const row = slot(preparedBed);
@@ -746,16 +885,526 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     /** Download the Team Special recordings of the fighters in the coming match. */
     function prepareFighters(fighterIds: readonly string[]): void {
         for (const path of fighterClipPaths(fighterIds)) pullClip(path);
+        // Their catalog scopes too: fighter:<id> plus the special and projectile families WP3 maps them to.
+        const scopes = new Set<Scope>();
+        for (const id of fighterIds) {
+            scopes.add(`fighter:${id}`);
+            try { for (const sound of fighterSoundIds(id)) { const entry = catalog[sound]; if (entry) scopes.add(entry.scope); } } catch { /* family table missing: fighter scope only */ }
+        }
+        fighterScopes = scopes;
+        syncScopes();
     }
+    // ===== Engine v2: catalog clips, voices, ducks, loops and the music directive =====
+
+    /** Bar clock of the recorded fight bed that is playing (null otherwise). */
+    let fightClock: BedClock | null = null;
+    let hidden = false, resumeOnShow = false;
+    /** Scopes: boot always; the caller's (requireScopes / direct); the coming match's fighters; the prepared or playing zone. */
+    let externalScopes: readonly Scope[] = [], fighterScopes = new Set<Scope>(), requiredScopes = new Set<Scope>(['boot']), scopeKey = '';
+    /** Loops the directive asks for. A weather bed decodes only while it is wanted. */
+    const wantedIds = new Set<SoundId>();
+    interface ClipRow {
+        path: string; policy: ClipPolicy; scopes: Set<Scope>; ids: SoundId[]; loopEntry: SoundCatalogEntry | null;
+        bytes: ArrayBuffer | null; buffer: AudioBuffer | null; failed: boolean; fetching: boolean;
+        decoding: Promise<AudioBuffer | null> | null; generation: number;
+    }
+    const clipRows = new Map<string, ClipRow>();
+    for (const [id, entry] of Object.entries(catalog) as [SoundId, SoundCatalogEntry][]) {
+        if (entry.engine || entry.planned) continue;
+        for (const path of entry.files) {
+            let row = clipRows.get(path);
+            if (!row) {
+                row = { path, policy: clipPolicy(path, entry), scopes: new Set(), ids: [], loopEntry: null, bytes: null, buffer: null, failed: false, fetching: false, decoding: null, generation: 0 };
+                clipRows.set(path, row);
+            }
+            row.scopes.add(entry.scope); row.ids.push(id);
+            if (entry.loop) row.loopEntry = entry;
+        }
+    }
+    const rowNeeded = (row: ClipRow) => [...row.scopes].some(scope => requiredScopes.has(scope)) || row.ids.some(id => wantedIds.has(id));
+    const rowWantsPcm = (row: ClipRow) => rowNeeded(row) && (row.policy === 'resident' || (row.policy === 'wanted' && row.ids.some(id => wantedIds.has(id))));
+    /** A decoded buffer for a catalog path: the clip cache, the legacy combat clips or the shared click. */
+    const bufferFor = (path: string): AudioBuffer | null =>
+        clipRows.get(path)?.buffer ?? combatBuffers.get(path) ?? (path === UI_SELECT_PATH ? uiBuffer : null) ?? null;
+
+    function syncScopes(): void {
+        const required = new Set<Scope>(['boot', ...externalScopes, ...fighterScopes]);
+        if (preparedBed) required.add(`zone:${BED_ZONES[preparedBed]}` as Scope);
+        if (track === 'fight' && isRecordedBed(fightBed)) required.add(`zone:${BED_ZONES[fightBed]}` as Scope);
+        for (const id of wantedIds) { const entry = catalog[id]; if (entry) required.add(entry.scope); }
+        const key = [...required].sort().join('|') + '#' + [...wantedIds].sort().join('|');
+        if (key === scopeKey) return;
+        scopeKey = key; requiredScopes = required;
+        syncClips();
+    }
+    /** Fetch what the scopes need; drop the bytes and PCM of what they no longer need (never a buffer that is playing). */
+    function syncClips(): void {
+        if (typeof fetch !== 'function') return;
+        for (const row of clipRows.values()) {
+            const needed = rowNeeded(row);
+            if (row.policy === 'legacy') { if (needed) pullClip(row.path); continue; }
+            if (!needed) {
+                if (row.buffer && bufferBusy(row.buffer)) continue;
+                if (row.bytes || row.buffer || row.failed || row.fetching || row.decoding) {
+                    // Fetched again (normally from the browser cache) when the scope comes back.
+                    row.bytes = null; row.buffer = null; row.failed = false; row.generation++;
+                }
+                continue;
+            }
+            // Still in scope but no longer wanted decoded (a weather bed that stopped): keep the file, drop the PCM.
+            if (!rowWantsPcm(row) && row.policy !== 'stinger' && row.buffer && !bufferBusy(row.buffer)) row.buffer = null;
+            if (!row.bytes && !row.buffer && !row.failed && !row.fetching) fetchClip(row);
+        }
+        decodeClips();
+    }
+    function fetchClip(row: ClipRow): void {
+        if (typeof fetch !== 'function') return;
+        row.fetching = true;
+        const generation = row.generation;
+        void pull(row.path).then(bytes => {
+            row.fetching = false;
+            if (generation !== row.generation) { if (rowNeeded(row) && !row.bytes) fetchClip(row); return; }
+            if (!bytes) { row.failed = true; return; }
+            row.bytes = bytes;
+            decodeClips();
+        });
+    }
+    let activeDecodes = 0;
+    /** At most two clip decodes at once, separate from the long beds, so an announcer line never waits on a theme. */
+    function decodeClips(): void {
+        if (!ctx) return;
+        while (activeDecodes < MAX_CLIP_DECODES) {
+            let best: ClipRow | null = null, bestRank = -1;
+            for (const row of clipRows.values()) {
+                if (!row.bytes || row.buffer || row.failed || row.decoding || !rowWantsPcm(row)) continue;
+                const rank = row.ids.some(id => wantedIds.has(id)) ? 2 : row.scopes.has('boot') ? 1 : 0;
+                if (rank > bestRank) { best = row; bestRank = rank; }
+            }
+            if (!best) return;
+            void decodeRow(best);
+        }
+    }
+    function decodeRow(row: ClipRow): Promise<AudioBuffer | null> {
+        if (row.buffer) return Promise.resolve(row.buffer);
+        if (row.decoding) return row.decoding;
+        const context = ctx, bytes = row.bytes;
+        if (!context || !bytes || row.failed) return Promise.resolve(null);
+        const generation = row.generation;
+        activeDecodes++;
+        const decoding = (async () => {
+            let buffer: AudioBuffer | null = null;
+            try { buffer = await context.decodeAudioData(bytes.slice(0)); } catch { buffer = null; }
+            activeDecodes--; row.decoding = null;
+            if (generation !== row.generation) return null;
+            if (!buffer) { row.failed = true; return null; }
+            if (row.loopEntry) { try { softenLoopSeam(buffer, clipLoopRegion(row.loopEntry, buffer.length, buffer.sampleRate)); } catch { /* left as decoded */ } }
+            row.buffer = buffer;
+            return buffer;
+        })();
+        row.decoding = decoding;
+        void decoding.then(() => { decodeClips(); applyLoops(); });
+        return decoding;
+    }
+    /** Ask for the clips of these scopes (boot is always kept). Idempotent; safe every frame. */
+    function requireScopes(scopes: readonly Scope[]): void {
+        externalScopes = [...scopes];
+        syncScopes();
+    }
+
+    // ----- One-shot voices -----
+    interface ClipVoice { id: SoundId; bus: Bus; priority: number; startedAt: number; endsAt: number; source: AudioBufferSourceNode; gain: GainNode; buffer: AudioBuffer; path: string }
+    const voices: ClipVoice[] = [];
+    const lastIdAt = new Map<SoundId, number>(), variantBags = new Map<SoundId, number[]>(), lastVariant = new Map<SoundId, number>();
+    let koGateUntil = -1, lastImpactDuck = -Infinity, lastId: SoundId | null = null;
+    const silentLogged = new Set<SoundId>();
+    const busVolume = (bus: Bus) => volume.master * (bus === 'music' ? volume.music : volume.sfx);
+    const busNode = (bus: Bus): AudioNode | null => bus === 'sfx' ? sfx : bus === 'ui' ? uiBus : bus === 'voice' ? voiceBus : bus === 'music' ? stingerGain : ambienceBus;
+    function bufferBusy(buffer: AudioBuffer): boolean {
+        if (voices.some(voice => voice.buffer === buffer)) return true;
+        for (const loop of [...activeLoops(), ...stoppingLoops]) if (loop.buffer === buffer) return true;
+        return false;
+    }
+    /** Shuffled variants with no immediate repeat; the others follow in case the pick is not decoded. */
+    function variantOrder(id: SoundId, count: number): number[] {
+        if (count <= 1) return [0];
+        let bag = variantBags.get(id);
+        if (!bag || !bag.length) {
+            bag = Array.from({ length: count }, (_, i) => i);
+            for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+            // Picks pop from the end: the first pick of a new bag must not repeat the last pick of the old one.
+            if (bag[bag.length - 1] === lastVariant.get(id)) [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]];
+            variantBags.set(id, bag);
+        }
+        const pick = bag.pop()!;
+        lastVariant.set(id, pick);
+        return [pick, ...Array.from({ length: count }, (_, i) => i).filter(i => i !== pick)];
+    }
+    function steal(voice: ClipVoice): void {
+        const index = voices.indexOf(voice);
+        if (index >= 0) voices.splice(index, 1);
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        try {
+            voice.gain.gain.cancelScheduledValues(now);
+            voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+            voice.gain.gain.linearRampToValueAtTime(0, now + STEAL_FADE);
+            voice.source.stop(now + STEAL_FADE + .01);
+        } catch { /* already stopped */ }
+    }
+    /** Instance and bus limits. A full id steals its own oldest; a full bus its oldest of equal or lower priority, else the new sound is dropped. */
+    function admit(id: SoundId, entry: SoundCatalogEntry): boolean {
+        if (!ctx) return false;
+        const now = ctx.currentTime;
+        for (let i = voices.length - 1; i >= 0; i--) if (voices[i].endsAt < now - .05) voices.splice(i, 1);
+        const oldest = (list: ClipVoice[]) => list.reduce<ClipVoice | null>((a, b) => !a || b.startedAt < a.startedAt ? b : a, null);
+        const same = voices.filter(voice => voice.id === id);
+        if (same.length >= Math.max(1, entry.maxInstances)) steal(oldest(same)!);
+        const onBus = voices.filter(voice => voice.bus === entry.bus);
+        if (onBus.length >= BUS_LIMITS[entry.bus]) {
+            const victim = oldest(onBus.filter(voice => voice.priority <= entry.priority));
+            if (!victim) return false;
+            steal(victim);
+        }
+        return true;
+    }
+    function startVoice(id: SoundId, entry: SoundCatalogEntry, path: string, buffer: AudioBuffer, opts: Omit<SoundEvent, 'id'>, at: number): boolean {
+        if (!ctx) return false;
+        const out = busNode(entry.bus);
+        if (!out || !admit(id, entry)) return false;
+        const source = ctx.createBufferSource(), gain = ctx.createGain();
+        source.buffer = buffer;
+        const rate = Math.max(.25, (1 + (random() * 2 - 1) * entry.pitchJitter) * (opts.rate ?? 1));
+        source.playbackRate.value = rate;
+        const jitterDb = entry.gainJitterDb ?? (entry.bus === 'sfx' ? 1.5 : 0);
+        const db = entry.gainDb + (random() * 2 - 1) * jitterDb;
+        // The shared click is quiet as delivered; it keeps the boost the menus give it.
+        gain.gain.value = Math.max(0, Math.min(1.5, opts.volume ?? 1)) * dbToGain(db) * (path === UI_SELECT_PATH ? UI_SELECT_GAIN : 1);
+        source.connect(gain);
+        let tail: AudioNode = gain;
+        if (opts.pan && (entry.bus === 'sfx' || entry.bus === 'ui') && typeof ctx.createStereoPanner === 'function') {
+            const panner = ctx.createStereoPanner(); panner.pan.value = Math.max(-1, Math.min(1, opts.pan * PAN_SCALE));
+            gain.connect(panner); tail = panner;
+        }
+        tail.connect(out);
+        const offset = Math.max(0, Math.min(entry.offset ?? 0, buffer.duration));
+        source.start(at, offset);
+        const length = Math.max(0, buffer.duration - offset) / rate;
+        const voice: ClipVoice = { id, bus: entry.bus, priority: entry.priority, startedAt: at, endsAt: at + length, source, gain, buffer, path };
+        voices.push(voice);
+        source.onended = () => {
+            const index = voices.indexOf(voice);
+            if (index >= 0) voices.splice(index, 1);
+            // A stinger's PCM is held only while it plays.
+            const row = clipRows.get(path);
+            if (row?.policy === 'stinger' && row.buffer === buffer && !bufferBusy(buffer)) row.buffer = null;
+            else if (row && !rowNeeded(row) && row.buffer === buffer && !bufferBusy(buffer)) syncClips();
+        };
+        if (entry.bus === 'voice') duck('voice', VOICE_DUCK.db, VOICE_DUCK.attack, length, VOICE_DUCK.release, at);
+        if (entry.duck === 'impact') {
+            if (at - lastImpactDuck >= IMPACT_DUCK.gap) { lastImpactDuck = at; duck('impact', IMPACT_DUCK.db, IMPACT_DUCK.attack, IMPACT_DUCK.hold, IMPACT_DUCK.release, at); }
+        } else if (entry.duck) duck('scene', entry.duck.bedDb, .05, length, .5, at);
+        if (id === 'sfx_ko_impact') koGateUntil = Math.max(koGateUntil, at + KO_GATE.seconds);
+        return true;
+    }
+    /** One catalog entry: a decoded variant now, or a stinger decoded on demand. */
+    function startClip(id: SoundId, entry: SoundCatalogEntry, opts: Omit<SoundEvent, 'id'>, at: number): boolean {
+        if (!ctx) return false;
+        for (const index of variantOrder(id, entry.files.length)) {
+            const path = entry.files[index];
+            const buffer = bufferFor(path);
+            if (buffer) return startVoice(id, entry, path, buffer, opts, at);
+            const row = clipRows.get(path);
+            if (row?.policy === 'stinger' && row.bytes && !row.failed) {
+                void decodeRow(row).then(decoded => {
+                    if (!ctx) return;
+                    const when = Math.max(at, ctx.currentTime);
+                    if (decoded && when - at <= .75) { startVoice(id, entry, path, decoded, opts, when); return; }
+                    if (decoded && !bufferBusy(decoded)) row.buffer = null;
+                    if (!decoded) playChain(entry.fallback, opts, when, opts.legacy);
+                });
+                return true;
+            }
+        }
+        return false;
+    }
+    /** The entry, then its fallback ids, then the legacy SoundName (event override first). Never throws. */
+    /**
+     * The event's `legacy` replaces a legacy name the chain already has, and labels lastSound. It never adds a
+     * recorded fallback to an id whose manifest fallback is null: null means silent (a missing body fall must not
+     * play the medium punch, a missing swing must not play a whole atk_* clip).
+     */
+    function playChain(start: SoundId | undefined, opts: Omit<SoundEvent, 'id'>, at: number, legacyOverride?: SoundName): boolean {
+        let chainLegacy: SoundName | undefined, synthOnly: SoundName | undefined;
+        const seen = new Set<SoundId>();
+        for (let id = start; id && !seen.has(id); id = catalog[id]?.fallback) {
+            seen.add(id);
+            const entry = catalog[id];
+            if (!entry) break;
+            chainLegacy ??= entry.legacy;
+            synthOnly ??= entry.synth;
+            const legacy = legacyOverride ?? chainLegacy;
+            if (entry.planned || entry.engine) continue;
+            // A muted bus is a handled sound, not a reason to fall back to another bus.
+            if (busVolume(entry.bus) <= 0) { if (legacy) lastSound = legacy; return true; }
+            if (startClip(id, entry, opts, at)) { played++; if (legacy) lastSound = legacy; return true; }
+        }
+        const label = legacyOverride ?? chainLegacy;
+        const legacy = chainLegacy ? label : undefined;
+        // A synth-only fallback wins over the legacy name: play() would pick the recorded clip for it.
+        if (synthOnly && ctx) {
+            if (!sfx || volume.master * volume.sfx <= 0) return true;
+            const gain = ctx.createGain(); gain.gain.value = Math.max(0, Math.min(1.5, opts.volume ?? 1));
+            let out: AudioNode = gain;
+            if (opts.pan && typeof ctx.createStereoPanner === 'function') {
+                const panner = ctx.createStereoPanner(); panner.pan.value = Math.max(-1, Math.min(1, opts.pan));
+                gain.connect(panner); out = panner;
+            }
+            out.connect(sfx);
+            SOUND_VOICES[synthOnly](ctx, gain, at);
+            played++; lastSound = label ?? synthOnly;
+            return true;
+        }
+        if (legacy && ctx) {
+            play(legacy, { volume: opts.volume, pan: opts.pan, delay: Math.max(0, at - ctx.currentTime) || undefined, fighterId: opts.fighterId });
+            lastSound = legacy;
+            return true;
+        }
+        if (label) lastSound = label;
+        if (start && !silentLogged.has(start) && !catalog[start]?.planned && import.meta.env?.DEV) {
+            silentLogged.add(start);
+            console.debug(`audio: ${start} has no decoded clip yet and no fallback (scope ${catalog[start]?.scope})`);
+        }
+        return false;
+    }
+    /** Play a catalog sound. Returns true when something was (or will be, for a decoding stinger) heard. */
+    function playId(id: SoundId, opts: Omit<SoundEvent, 'id'> = {}): boolean {
+        const entry = catalog[id];
+        if (!entry || entry.engine || !ctx || ctx.state !== 'running' || volume.master <= 0) return false;
+        const at = ctx.currentTime + Math.max(0, opts.delay ?? 0);
+        // The same sound twice inside 30 ms (both fighters trading) is one sound.
+        if (!opts.delay && at - (lastIdAt.get(id) ?? -1) < DEDUPE_SECONDS) return false;
+        lastIdAt.set(id, at);
+        // The K.O. gate lets the killing blow ring.
+        if (entry.bus === 'sfx' && entry.priority < KO_GATE.priority && at < koGateUntil) return false;
+        lastId = id;
+        return playChain(id, opts, at, opts.legacy);
+    }
+    function playEvents(events: readonly SoundEvent[]): void {
+        for (const event of events) { try { playId(event.id, event); } catch { /* presentation only */ } }
+    }
+
+    // ----- Ducks -----
+    type DuckKind = DuckRequest['node'];
+    const duckStates: Record<DuckKind, { gain: number; until: number; release: number }> = {
+        scene: { gain: 1, until: -1, release: 0 }, voice: { gain: 1, until: -1, release: 0 },
+        impact: { gain: 1, until: -1, release: 0 }, ambience: { gain: 1, until: -1, release: 0 },
+    };
+    const duckNode = (kind: DuckKind): GainNode | null => kind === 'scene' ? duckSceneHit : kind === 'voice' ? duckVoice : kind === 'impact' ? duckImpact : ambDuck;
+    /**
+     * Dip (or, with a positive db, swell) one duck node: attack, hold, release. A request that lands while
+     * another holds keeps the larger change for the longer time. `release: 'bar'` holds until the next bed bar.
+     */
+    function duck(kind: DuckKind, db: number, attack: number, hold: number, release: number | 'bar', start?: number): void {
+        const node = duckNode(kind);
+        if (!ctx || !node) return;
+        const now = ctx.currentTime, from = Math.max(now, start ?? now);
+        const rise = Math.max(.001, attack);
+        let until = from + rise + Math.max(0, hold), fall = .3;
+        if (release === 'bar') { const clock = bedClock(); if (clock) until = Math.max(until, nextBedBar(clock, until, 0).at); }
+        else fall = Math.max(.005, release);
+        const state = duckStates[kind];
+        // A scene request names the level the bed goes to; the sustained duck already sits on duckScene,
+        // so this node carries the difference and returns to unity (the sustained level) on release.
+        let target = dbToGain(kind === 'scene' ? db - sceneDuckDb : db);
+        if (state.until > now) {
+            if (Math.abs(Math.log(state.gain)) > Math.abs(Math.log(target))) target = state.gain;
+            until = Math.max(until, state.until); fall = Math.max(fall, state.release);
+        }
+        const param = node.gain, current = param.value;
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(current, now);
+        if (from > now) param.setValueAtTime(current, from);
+        param.linearRampToValueAtTime(target, from + rise);
+        param.setValueAtTime(target, until);
+        param.linearRampToValueAtTime(1, until + fall);
+        state.gain = target; state.until = until; state.release = fall;
+        // The K.O. near-silence: let the killing blow ring alone.
+        if (kind === 'scene' && db <= -24) koGateUntil = Math.max(koGateUntil, from + KO_GATE.seconds);
+    }
+    let sceneDuckDb = 0, sceneApplied: number | null = null, lowpassHz = 20000, lowpassApplied: number | null = null;
+    let ambienceDuckDb = 0, ambienceApplied: number | null = null;
+    function applySustained(): void {
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        if (duckScene && sceneApplied !== sceneDuckDb) {
+            const down = sceneApplied === null || sceneDuckDb < sceneApplied;
+            duckScene.gain.setTargetAtTime(dbToGain(sceneDuckDb), now, down ? .03 : .3);
+            sceneApplied = sceneDuckDb;
+        }
+        if (ambSustain && ambienceApplied !== ambienceDuckDb) {
+            const down = ambienceApplied === null || ambienceDuckDb < ambienceApplied;
+            ambSustain.gain.setTargetAtTime(dbToGain(ambienceDuckDb), now, down ? .1 : .3);
+            ambienceApplied = ambienceDuckDb;
+        }
+        if (bedLowpass && lowpassApplied !== lowpassHz) {
+            const down = lowpassApplied === null || lowpassHz < lowpassApplied;
+            bedLowpass.frequency.setTargetAtTime(Math.max(40, Math.min(lowpassHz, 20000, ctx.sampleRate / 2)), now, down ? .15 : .3);
+            lowpassApplied = lowpassHz;
+        }
+    }
+
+    // ----- Loops: ambience, intensity layer, story map, heartbeat -----
+    interface LoopVoice { id: SoundId; source: AudioBufferSourceNode; fade: GainNode; buffer: AudioBuffer }
+    const stoppingLoops = new Set<LoopVoice>();
+    function startLoop(id: SoundId, out: AudioNode, fadeIn: number, level: number, at?: number, offset = 0, rate = 1): LoopVoice | null {
+        const entry = catalog[id];
+        if (!ctx || !entry || entry.planned) return null;
+        const buffer = entry.files.map(bufferFor).find((b): b is AudioBuffer => !!b);
+        if (!buffer) return null;
+        const region = clipLoopRegion(entry, buffer.length, buffer.sampleRate);
+        const length = region.loopEnd - region.loopStart;
+        if (!(length > 0)) return null;
+        const source = ctx.createBufferSource(), fade = ctx.createGain();
+        source.buffer = buffer; source.loop = true; source.loopStart = region.loopStart; source.loopEnd = region.loopEnd;
+        source.playbackRate.value = rate;
+        const now = ctx.currentTime, when = Math.max(now, at ?? now);
+        fade.gain.setValueAtTime(0, now);
+        if (when > now) fade.gain.setValueAtTime(0, when);
+        fade.gain.linearRampToValueAtTime(level, when + Math.max(.01, fadeIn));
+        source.connect(fade).connect(out);
+        source.start(when, region.loopStart + (((offset % length) + length) % length));
+        return { id, source, fade, buffer };
+    }
+    function stopLoop(voice: LoopVoice | null, fade: number, at?: number): void {
+        if (!voice || !ctx) return;
+        const now = ctx.currentTime, when = Math.max(now, at ?? now), param = voice.fade.gain, value = param.value;
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(value, now);
+        if (when > now) param.setValueAtTime(value, when);
+        param.linearRampToValueAtTime(0, when + Math.max(.005, fade));
+        stoppingLoops.add(voice);
+        // Once the tail has gone, a scope that was left while it played can drop its PCM.
+        voice.source.onended = () => { stoppingLoops.delete(voice); syncClips(); };
+        try { voice.source.stop(when + Math.max(.005, fade) + .05); } catch { stoppingLoops.delete(voice); }
+    }
+    const AMBIENCE_SLOTS = ['bed', 'crowd', 'weather'] as const;
+    const ambience: Record<typeof AMBIENCE_SLOTS[number], { want: SoundId | null; voice: LoopVoice | null }> = {
+        bed: { want: null, voice: null }, crowd: { want: null, voice: null }, weather: { want: null, voice: null },
+    };
+    let layerWant: LayerId | null = null, layerVoice: (LoopVoice & { bed: RecordedBed }) | null = null;
+    let storyVoice: LoopVoice | null = null;
+    let heartbeatRate = 0, heartbeatApplied = 0, heartbeatVoice: LoopVoice | null = null;
+    const STORY_ID: SoundId = 'mus_story_map', HEARTBEAT_ID: SoundId = 'sfx_heartbeat_loop';
+    const activeLoops = (): LoopVoice[] => [ambience.bed.voice, ambience.crowd.voice, ambience.weather.voice, layerVoice, storyVoice, heartbeatVoice].filter((v): v is LoopVoice => !!v);
+    const running = () => !!ctx && ctx.state === 'running';
+    function bedClock(): BedClock | null {
+        return fightSource && fightClock ? { ...fightClock } : null;
+    }
+    function applyAmbience(): void {
+        for (const slot of AMBIENCE_SLOTS) {
+            const state = ambience[slot];
+            if (state.voice && state.voice.id !== state.want) { stopLoop(state.voice, AMBIENCE_FADE_OUT); state.voice = null; }
+            if (!state.voice && state.want && running() && ambienceBus) state.voice = startLoop(state.want, ambienceBus, AMBIENCE_FADE_IN, dbToGain(catalog[state.want].gainDb));
+        }
+    }
+    /** Stop the layer now, or at the next bar of the bed it follows. */
+    function stopLayer(fade: number, atBar = false): void {
+        if (!layerVoice) return;
+        const clock = atBar && ctx ? bedClock() : null;
+        stopLoop(layerVoice, fade, clock && ctx ? nextBedBar(clock, ctx.currentTime).at : undefined);
+        layerVoice = null;
+    }
+    function applyLayer(): void {
+        const clock = bedClock();
+        if (layerVoice && (layerVoice.id !== layerWant || !clock || layerVoice.bed !== fightBed)) stopLayer(LAYER_RAMP, !!clock && layerVoice.bed === fightBed);
+        if (layerVoice || !layerWant || !clock || !running() || !layerLevel || !isRecordedBed(fightBed)) return;
+        const entry = catalog[layerWant];
+        if (!entry || entry.planned) return;
+        const plan = layerEntry(clock, ctx!.currentTime, entry.loop?.bpm ?? BED_BPM[fightBed]);
+        const voice = startLoop(layerWant, layerLevel, .01, dbToGain(entry.gainDb), plan.at, plan.offset, plan.rate);
+        if (voice) layerVoice = { ...voice, bed: fightBed };
+    }
+    /** The recorded story-map loop, once decoded, replaces the synthesised story song. Returns true while it plays. */
+    function ensureStory(): boolean {
+        if (track !== 'story') return false;
+        if (storyVoice) return true;
+        const entry = catalog[STORY_ID];
+        if (!running() || !storyLevel || !entry || entry.planned) return false;
+        storyVoice = startLoop(STORY_ID, storyLevel, FIGHT_FADE, dbToGain(entry.gainDb));
+        if (!storyVoice) return false;
+        if (timer) { clearInterval(timer); timer = undefined; playing = null; }
+        return true;
+    }
+    function stopStory(fade: number): void { stopLoop(storyVoice, fade); storyVoice = null; }
+    function applyHeartbeat(): void {
+        if (heartbeatRate <= 0) { if (heartbeatVoice) { stopLoop(heartbeatVoice, .3); heartbeatVoice = null; } return; }
+        if (!heartbeatVoice) {
+            const entry = catalog[HEARTBEAT_ID];
+            if (!running() || !sfx || !entry || entry.planned) return;
+            heartbeatVoice = startLoop(HEARTBEAT_ID, sfx, .2, dbToGain(entry.gainDb + HEARTBEAT_TRIM_DB), undefined, 0, heartbeatRate);
+            heartbeatApplied = heartbeatRate;
+            return;
+        }
+        if (ctx && Math.abs(heartbeatApplied - heartbeatRate) > 1e-3) {
+            heartbeatVoice.source.playbackRate.setTargetAtTime(heartbeatRate, ctx.currentTime, .1);
+            heartbeatApplied = heartbeatRate;
+        }
+    }
+    function applyLoops(): void {
+        if (!ctx) return;
+        applyAmbience(); applyLayer(); applyHeartbeat(); applySustained();
+        if (track === 'story') ensureStory();
+    }
+
+    /** One frame of the music director's output. Track and bed go through music() and fightBed() exactly as before. */
+    let directive: MusicDirective | null = null;
+    function direct(d: MusicDirective): void {
+        directive = d;
+        fightBedSet(d.bed);
+        music(d.track);
+        layerWant = d.layer;
+        ambience.bed.want = d.ambience?.bed ?? null;
+        ambience.crowd.want = d.ambience?.crowd ?? null;
+        const weather = d.ambience?.weather ? `amb_weather_${d.ambience.weather}` as SoundId : null;
+        ambience.weather.want = weather && catalog[weather] ? weather : null;
+        heartbeatRate = d.heartbeat > 0 ? d.heartbeat : 0;
+        wantedIds.clear();
+        for (const id of [layerWant, ambience.bed.want, ambience.crowd.want, ambience.weather.want, d.track === 'story' ? STORY_ID : null, heartbeatRate > 0 ? HEARTBEAT_ID : null]) if (id) wantedIds.add(id);
+        sceneDuckDb = Number.isFinite(d.sceneDuckDb) ? d.sceneDuckDb : 0;
+        ambienceDuckDb = typeof d.ambienceDuckDb === 'number' && Number.isFinite(d.ambienceDuckDb) ? d.ambienceDuckDb : 0;
+        lowpassHz = d.lowpassHz ?? 20000;
+        requireScopes(d.scopes);
+        for (const request of d.ducks) duck(request.node, request.db, request.attack, request.hold, request.release);
+        if (d.cues.length) playEvents(d.cues);
+        applyLoops();
+    }
+    /** Suspend the context in a hidden tab; resume on show only if it was running before. Never unlocks early. */
+    function setHidden(next: boolean): void {
+        hidden = next;
+        if (!ctx) return;
+        if (next) {
+            if (ctx.state === 'running') { resumeOnShow = true; void ctx.suspend().catch(() => undefined); }
+        } else if (resumeOnShow) {
+            resumeOnShow = false;
+            void ctx.resume().then(() => { void decodeReady(); decodeClips(); applyLoops(); }, () => undefined);
+        }
+    }
+    const clipStats = () => {
+        let decoded = 0, bytes = 0;
+        for (const row of clipRows.values()) if (row.buffer) { decoded++; bytes += row.buffer.length * row.buffer.numberOfChannels * 4; }
+        return { decoded, mb: Math.round(bytes / 1e4) / 100 };
+    };
+
     function setVolume(next: Partial<Volume>): void {
         volume = { master: clamp01(next.master, volume.master), sfx: clamp01(next.sfx, volume.sfx), music: clamp01(next.music, volume.music) };
         try { storage?.setItem(AUDIO_SETTINGS_KEY, JSON.stringify({ ...volume, mix: AUDIO_MIX_VERSION })); } catch { /* not saved */ }
         applyVolume();
     }
-    if (typeof window !== 'undefined') requestSamples();
+    if (typeof window !== 'undefined') { requestSamples(); syncScopes(); }
     return {
         unlock, play, music, setVolume, prepareFighters, prepareBed,
         fightBed: fightBedSet,
+        playId, playEvents, direct, requireScopes, bedClock, setHidden,
         volume: (): Volume => ({ ...volume }),
         /** Read-only state for QA and the browser smoke check. */
         status: () => ({
@@ -768,6 +1417,16 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
             fightBed, fightStarts,
             fightMusic: fightLevel && fightSource ? fightLevel.gain.value : null,
             fightLoop: fightSource && playingBuffer ? { start: fightSource.loopStart, end: fightSource.loopEnd, rate: playingBuffer.sampleRate, samples: playingBuffer.length } : null,
+            // Engine v2. clipMB is the decoded catalog-clip PCM only (not the beds, the menu theme or the combat clips).
+            scopes: [...requiredScopes].sort(), clipsDecoded: clipStats().decoded, clipMB: clipStats().mb,
+            layer: layerVoice?.id ?? null, ambience: ambience.bed.voice?.id ?? null, crowd: ambience.crowd.voice?.id ?? null,
+            weather: ambience.weather.voice?.id ?? null, storyLoop: !!storyVoice, heartbeat: heartbeatVoice ? heartbeatRate : 0,
+            director: directive?.state ?? null, hidden,
+            duckDb: {
+                scene: gainToDb((duckScene?.gain.value ?? 1) * (duckSceneHit?.gain.value ?? 1)), voice: gainToDb(duckVoice?.gain.value ?? 1),
+                impact: gainToDb(duckImpact?.gain.value ?? 1), ambience: gainToDb((ambSustain?.gain.value ?? 1) * (ambDuck?.gain.value ?? 1)),
+            },
+            lowpassHz: bedLowpass ? Math.round(bedLowpass.frequency.value) : lowpassHz, voices: voices.length, lastId,
         }),
     };
 }

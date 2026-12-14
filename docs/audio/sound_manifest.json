@@ -1,8 +1,8 @@
 {
  "version": 1,
  "game": "sproto-fighter",
- "generated": "2026-12-14T05:33:53.712Z",
- "notes": "Canonical sound map (not shipped). Paths are relative to public/. status: existing = kept file, new = generated in the audio overhaul (source.generation_id null = not generated yet), synth = code only. Triggers are render-side event names; the simulation emits nothing. Fallback = id (or synth:<SoundName>) played when this file is missing or not decoded.",
+ "generated": "2026-12-14T06:04:18.796Z",
+ "notes": "Canonical sound map (not shipped). Paths are relative to public/. status: existing = kept file, new = generated in the audio overhaul (source.generation_id null = not generated yet), synth = code only. Triggers are render-side event names; the simulation emits nothing. Fallback = id (or synth:<SoundName>: that name through the old play(), clip or synth; or synth-only:<SoundName>: the synthesised voice only, never the clip; null = silent) played when this file is missing or not decoded.",
  "sounds": [
   {
    "id": "atk_light",
@@ -1691,7 +1691,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_layer_trenches",
+    "prompt": "Percussion-only loop for the final round of an arcade fighting game: gritty industrial war drums, tight marching snare rolls, pounding floor toms and taiko, metallic anvil hits, four-on-the-floor kick, 128 BPM in 4/4, relentless and tense, steady energy throughout. Unpitched drums only: no melody, no bass line, no chords, no pads, no vocals. Starts on the downbeat, seamless loop, no intro fade, no ending.",
     "settings": {
      "duration_seconds": 16.875,
      "instrumental": true
@@ -1764,7 +1764,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_layer_city",
+    "prompt": "Percussion-only loop for the final round of an arcade fighting game: driving four-on-the-floor house kick, crisp claps on two and four, busy sixteenth-note open and closed hi-hats, shakers, punchy tom fills every four bars, 125 BPM in 4/4, urgent club energy, steady throughout. Unpitched drums only: no melody, no bass line, no chords, no pads, no vocals. Starts on the downbeat, seamless loop, no intro fade, no ending.",
     "settings": {
      "duration_seconds": 17.28,
      "instrumental": true
@@ -1837,7 +1837,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_layer_yacht",
+    "prompt": "Percussion-only loop for the final round of an arcade fighting game: funky disco-house drums, four-on-the-floor kick, congas and bongos, tambourine sixteenths, crisp claps, cowbell accents, 125 BPM in 4/4, sunny but urgent, steady energy throughout. Unpitched drums only: no melody, no bass line, no chords, no pads, no vocals. Starts on the downbeat, seamless loop, no intro fade, no ending.",
     "settings": {
      "duration_seconds": 17.28,
      "instrumental": true
@@ -1910,7 +1910,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_layer_castle",
+    "prompt": "Percussion-only loop for the final round of an arcade fighting game: dark gothic orchestral percussion, booming timpani and taiko, driving snare ostinato, deep bass drum hits, cymbal swells, steady kick pulse, 125 BPM in 4/4, ominous and relentless, steady energy throughout. Unpitched drums only: no melody, no bass line, no chords, no pads, no choir, no vocals. Starts on the downbeat, seamless loop, no intro fade, no ending.",
     "settings": {
      "duration_seconds": 17.28,
      "instrumental": true
@@ -1983,7 +1983,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_layer_bar",
+    "prompt": "Percussion-only loop for the final round of an arcade fighting game: hard rock drum kit, pounding kick and fat backbeat snare, driving eighth-note ride and crash accents, big tom fills every four bars, 125 BPM in 4/4, aggressive and loud, steady energy throughout. Unpitched drums only: no guitar, no melody, no bass line, no chords, no vocals. Starts on the downbeat, seamless loop, no intro fade, no ending.",
     "settings": {
      "duration_seconds": 17.28,
      "instrumental": true
@@ -2056,7 +2056,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_layer_verse",
+    "prompt": "Percussion-only loop for the final round of an arcade fighting game: electronic sci-fi drums, punchy four-on-the-floor kick, glitchy snare rolls, ticking metallic hi-hats, noise-burst claps, stuttering fills every four bars, 125 BPM in 4/4, cosmic and urgent, steady energy throughout. Unpitched drums only: no melody, no bass line, no chords, no pads, no vocals. Starts on the downbeat, seamless loop, no intro fade, no ending.",
     "settings": {
      "duration_seconds": 17.28,
      "instrumental": true
@@ -2129,7 +2129,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_layer_hatchery",
+    "prompt": "Percussion-only loop for the final round of an arcade fighting game: tribal alien percussion, deep booming kick on every beat, organic hand drums, clicking wooden rattles and shakers, low tom rolls, 125 BPM in 4/4, primal and tense, steady energy throughout. Unpitched drums only: no melody, no bass line, no chords, no pads, no vocals. Starts on the downbeat, seamless loop, no intro fade, no ending.",
     "settings": {
      "duration_seconds": 17.28,
      "instrumental": true
@@ -2202,7 +2202,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_layer_ranch",
+    "prompt": "Percussion-only loop for the final round of an arcade fighting game: driving country rock drums, galloping train-beat snare, boot stomps and hand claps, tambourine, kick on every beat, 125 BPM in 4/4, rowdy and urgent, steady energy throughout. Unpitched drums only: no guitar, no banjo, no melody, no bass line, no chords, no vocals. Starts on the downbeat, seamless loop, no intro fade, no ending.",
     "settings": {
      "duration_seconds": 17.28,
      "instrumental": true
@@ -2239,7 +2239,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_stinger_victory",
+    "prompt": "Short triumphant victory fanfare for a colorful arcade fighting game: punchy funky house drums, bright brass stabs and a soaring synth lead in D major, 125 BPM, a quick rising run that lands on a big final hit chord and rings out, 5 seconds, clear ending.",
     "settings": {
      "duration_seconds": 5,
      "instrumental": true
@@ -2276,7 +2276,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_stinger_defeat",
+    "prompt": "Short defeat sting for a colorful arcade fighting game: a slow descending synth brass phrase in D minor over a soft low drum hit, a little sad but playful, not dramatic, fades on a low held note, 5 seconds, clear ending.",
     "settings": {
      "duration_seconds": 5,
      "instrumental": true
@@ -2313,7 +2313,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_stinger_round_win",
+    "prompt": "Very short round-win sting for an arcade fighting game: two punchy drum hits and a bright upward synth brass stab in D major, confident, 3 seconds, clear ending.",
     "settings": {
      "duration_seconds": 3,
      "instrumental": true
@@ -2349,7 +2349,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_stinger_versus",
+    "prompt": "Short versus-screen sting for an arcade fighting game: a fast rising drum roll and whooshing synth riser slamming into one huge drum and brass hit, tense and hyped, 125 BPM, 4 seconds, clear ending on the hit.",
     "settings": {
      "duration_seconds": 4,
      "instrumental": true
@@ -2385,7 +2385,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "see flow node mus_stinger_chapter_clear",
+    "prompt": "Celebratory chapter-complete jingle for a colorful arcade fighting game story mode: funky house drums, bright brass and synth melody in D major, 125 BPM, upbeat and proud, builds for two bars and ends on a big resolved chord, 7 seconds, clear ending.",
     "settings": {
      "duration_seconds": 7,
      "instrumental": true
@@ -3140,7 +3140,7 @@
     "fight.knockdown.bodyfall"
    ],
    "status": "new",
-   "fallback": "atk_medium",
+   "fallback": null,
    "notes": "reaction.phase flight -> down (the hit effect at FLOOR-8). Replaces the medium-punch clip. Gain scaled by fall vy. A K.O.'d body plays ko instead.",
    "source": {
     "generator": "elevenlabs",
@@ -3248,7 +3248,7 @@
     "fight.swing.light"
    ],
    "status": "new",
-   "fallback": "atk_light",
+   "fallback": "synth-only:whooshLight",
    "notes": "Move start of light, low, airLight. Swing only: identical for whiff, block and hit.",
    "source": {
     "generator": "elevenlabs",
@@ -3286,7 +3286,7 @@
     "fight.swing.medium"
    ],
    "status": "new",
-   "fallback": "atk_medium",
+   "fallback": "synth-only:whooshMedium",
    "notes": "Move start of medium, airMedium, launcher.",
    "source": {
     "generator": "elevenlabs",
@@ -3324,7 +3324,7 @@
     "fight.swing.heavy"
    ],
    "status": "new",
-   "fallback": "atk_heavy",
+   "fallback": "synth-only:whooshHeavy",
    "notes": "Move start of heavy, sweep, airHeavy.",
    "source": {
     "generator": "elevenlabs",
@@ -3396,7 +3396,7 @@
     "fight.throw.slam"
    ],
    "status": "new",
-   "fallback": "atk_grab",
+   "fallback": "sfx_impact_heavy",
    "notes": "throwState hold -> release. The release damage hit and the landing body-fall are not voiced again (one sequence).",
    "source": {
     "generator": "elevenlabs",
@@ -3447,7 +3447,8 @@
     "credits": null,
     "estimated_credits": 2,
     "prompt_ref": "docs/audio/prompts.json"
-   }
+   },
+   "fallback": null
   },
   {
    "id": "sfx_wall_thud",
@@ -4654,17 +4655,19 @@
    "source": {
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
+    "flow": "jBh2zK6XJbs4EWNnF0X5",
     "prompt": "Water power charge-up: a swirling splash rush building into a surging wave crash, bubbly and wet with a deep bass push. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
     "settings": {
      "duration_seconds": 1.4,
      "prompt_influence": 0.45,
      "loop": false
     },
-    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
-    "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "generation_id": [
+     "ca7FC9K890yisgoaAXhm"
+    ],
+    "credits": 2,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -6251,7 +6254,7 @@
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "Ambience of steady rain outdoors at night: medium rain falling on concrete, metal roofs and puddles, soft gutter trickle, occasional heavier gust of drops, steady bed, no thunder, no music, no voices.",
+    "prompt": "Steady medium rain falling on concrete, metal roofs and puddles, soft gutter trickles, even and continuous, no thunder, no music, no voices.",
     "settings": {
      "duration_seconds": 30,
      "prompt_influence": 0.3,
@@ -6288,7 +6291,7 @@
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "Ambience of a heavy storm: driving rain and strong gusting wind, distant rolling thunder every few seconds, a rattling loose sheet of metal, steady bed, no music, no voices.",
+    "prompt": "Heavy storm: driving rain and gusting wind, distant rolling thunder every few seconds, surf crashing nearby, continuous and powerful, no music, no voices.",
     "settings": {
      "duration_seconds": 30,
      "prompt_influence": 0.3,
@@ -6325,7 +6328,7 @@
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "Ambience of a cold snowy night: howling icy wind gusting across open stone battlements, fine snow hissing against walls, faint creak of frozen wood, steady bed, no music, no voices.",
+    "prompt": "Cold winter wind howling over snowy battlements, gusts rising and falling, fine snow hiss, icy and open, continuous, no music, no voices.",
     "settings": {
      "duration_seconds": 30,
      "prompt_influence": 0.3,
@@ -6362,7 +6365,7 @@
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "Ambience of a warm summer night outdoors: dense crickets and cicadas, a few frogs croaking by water, light breeze in leaves, very calm, steady bed, no music, no voices.",
+    "prompt": "Warm quiet night outdoors: crickets and katydids chirping, occasional frog croaks, soft breeze through leaves, calm and continuous, no music, no voices.",
     "settings": {
      "duration_seconds": 30,
      "prompt_influence": 0.3,
@@ -6400,7 +6403,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "Warm adventurous video-game world-map theme, D major, 125 BPM: bright plucked synth lead and mallets over a bouncy bass, light shuffling drums, hopeful and curious, gentle steady energy for a story route map and comic cutscenes, same punchy colorful arcade production as the fight music, 32 bars, seamless loop, no intro fade, no ending.",
+    "prompt": "Adventurous story-mode map theme for a colorful arcade fighting game: warm funky house groove with a light four-on-the-floor kick and shuffling hats, bright plucked synth arpeggios, warm electric piano chords and a hopeful brass-like synth melody in D major, 125 BPM, curious and determined, a journey between fights, steady medium energy throughout, seamless loop, no intro fade, no ending.",
     "settings": {
      "duration_seconds": 63.36,
      "instrumental": true
@@ -6437,7 +6440,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "Percussion-only boss intensity layer, 125 BPM, 4/4: driving pounding toms, heavy kick on every beat, snare rolls and taiko hits, urgent and relentless, unpitched drums only, no bass, no melody, no chords, 9 bars, seamless loop, no intro fade, no ending.",
+    "prompt": "Percussion-only loop for a giant boss battle in an arcade fighting game: massive war taiko ensemble, booming low drums on every beat, thunderous double-time snare rolls, metallic industrial clangs, huge cymbal crashes on each bar, 125 BPM in 4/4, menacing and overwhelming, maximum intensity throughout. Unpitched drums only: no melody, no bass line, no chords, no pads, no choir, no vocals. Starts on the downbeat, seamless loop, no intro fade, no ending.",
     "settings": {
      "duration_seconds": 17.28,
      "instrumental": true
@@ -6473,7 +6476,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "Dark menacing boss-intro sting, D minor, 125 BPM: a huge low brass-like synth stab, pounding taiko hits and a rising tense string swell that cuts off sharply, punchy arcade fighting-game production, 4 seconds, clear ending.",
+    "prompt": "Ominous boss-arrival sting for an arcade fighting game: a deep sub-bass boom, low distorted brass blasts and a rising tense synth swell, pounding taiko hits, menacing and huge, ends on one massive low hit, 5 seconds, clear ending.",
     "settings": {
      "duration_seconds": 5,
      "instrumental": true
@@ -6510,7 +6513,7 @@
     "generator": "elevenlabs",
     "model": "eleven_music_v2_5",
     "flow": "jBh2zK6XJbs4EWNnF0X5",
-    "prompt": "Triumphant boss-defeated fanfare, D major, 125 BPM: a bright ascending synth-brass fanfare over crashing cymbals and a big drum fill, ending on a held major chord, punchy colorful arcade fighting-game production, 6 seconds, clear ending.",
+    "prompt": "Epic boss-defeated fanfare for a colorful arcade fighting game: a huge drum hit, then soaring triumphant brass and synth lead in D major over driving drums, heroic and relieved, builds to a big final chord that rings out, 7 seconds, clear ending.",
     "settings": {
      "duration_seconds": 7,
      "instrumental": true
