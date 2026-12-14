@@ -262,8 +262,10 @@ try{
  }
  await page.waitForFunction(()=>{const s=window.neonRelay.storySnapshot();return s.opponent==='sproto3215'&&!s.launching&&window.neonRelay.audioStatus().track==='fight';},null,{timeout:120000});
  await page.waitForFunction(()=>window.neonRelay.audioStatus().scopes.includes('boss'),null,{timeout:5000}).catch(()=>undefined);
+ // The story map's loop fades out for a moment after the fight track starts before its PCM can go.
+ await page.waitForFunction(max=>window.neonRelay.audioStatus().clipMB<=max,CLIP_MB.boss,{timeout:5000}).catch(()=>undefined);
  const guardian=await status();
- check(`a story guardian is a boss fight (director ${guardian.director}) that holds at most ${CLIP_MB.boss} MB of decoded clips (${guardian.clipMB} MB)`,guardian.scopes.includes('boss')&&/^boss_/.test(guardian.director??'')&&guardian.clipMB<=CLIP_MB.boss);
+ check(`a story guardian is a boss fight (director ${guardian.director}) that holds at most ${CLIP_MB.boss} MB of decoded clips (${guardian.clipMB} MB, story loop ${guardian.storyLoop?'decoded':'off'}, scopes ${guardian.scopes.join(' ')})`,guardian.scopes.includes('boss')&&/^boss_/.test(guardian.director??'')&&guardian.clipMB<=CLIP_MB.boss);
  assert.deepEqual(errors,[],'no page errors');
  const guarded=await page.evaluate(()=>window.neonRelay.audioErrors());
  check(`no audio error was caught by the guard (${guarded.errors.join(' | ')||'none'})`,guarded.errors.length===0&&guarded.suppressed===0);
