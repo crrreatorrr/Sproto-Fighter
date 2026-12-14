@@ -1,228 +1,329 @@
-# Sound architecture (2026-12-14)
+# Sound architecture (2026-12-14, updated after the architecture pass)
 
-Step B of the audio overhaul. Inputs: the audit [SOUND_QA.md](SOUND_QA.md), the lead's decisions, and
-`~/games/audio-overhaul/AUDIO_SPEC.md` §3–§8. The repo's `AGENTS.md` wins over the spec. Line numbers are
-as of `3ec67bce`.
+Step B of the audio overhaul, and the design the code now follows. Inputs: the audit [SOUND_QA.md](SOUND_QA.md), the
+lead's decisions, and `~/games/audio-overhaul/AUDIO_SPEC.md` §3–§9 (with the Sproto-Fighter section of
+`ARCHITECTURE_REVIEW.md`). The repo's `AGENTS.md` wins over the spec. Line numbers in §1 are as of `3ec67bce`; the
+rest of the doc names files and symbols. Where this doc and the code disagree, the code is right and this doc is stale.
 
 Ground rules used throughout:
-- `createAudio` is extended, not replaced. Every existing export, the saved `sproto-arena-audio` format,
-  `fightMusicCue`, story music carry, loop regions and synth fallbacks keep working as they do today.
+- `createAudio` is extended, not replaced. Every existing export, the saved `sproto-arena-audio` format (plus an
+  optional `muted`), `fightMusicCue`, story music carry, loop regions and synth fallbacks keep working as before.
 - `public/audio/music/*`, `music_manifest.json` and the 41 files in `public/audio/sfx/combat/` are not touched.
-- Nothing in `src/sim/**` changes. Audio stays render-side and never feeds back.
-- New audio ships as MP3 at 48 kHz. The new budget is 9 MB or less.
+- Nothing in `src/sim/**` changes. Audio stays render-side and never feeds back: gameplay never awaits audio and never
+  reads the audio clock, and an audio error never stops a frame (§2.5).
+- New audio ships as MP3 at 48 kHz. The target was 9 MB; `tests/sound-catalog.test.ts` caps the delivered new files at 12 MB.
+
+Contents: §1 starting point · §2 engine · §3 director · §4 event mapping · §5 bosses · §6 ducking and the KO ·
+§7 manifest and catalog · §8 budget and robustness checks · §9 implementation plan (done) · §10 deviations from
+AUDIO_SPEC §9 · §11 spec items not built yet.
 
 ---
 
-## 1. Current state and problems
+## 1. Starting point (`3ec67bce`) and what replaced it
 
-| Area | Today | Problem |
-|---|---|---|
-| Graph | `sfx → sfxLimiter → master → ceiling` (`audio.ts:528-540`). The menu loop connects straight to `master` (`:685`), and so does the fight loop (`:636`). `musicBus` carries only the synth songs (`:539`). | No single music node exists, so music cannot be ducked or filtered. There is no ui, voice or ambience bus. |
-| Volume | `{master,sfx,music,mix:2}` under `sproto-arena-audio` (`:65`, `:750-753`). Each music source has its own gain at `volume.music × trim` (`:359-370`). | Fine. `status().fightMusic` (`:769`) is asserted by `audio-smoke`, so `fightLevel` has to keep its meaning. |
-| Loading | Boot loads the menu, the click and 12 shared clips (`:371-391`). `prepareBed` (`:738`) and `prepareFighters` (`:747`) load lazily. Only one long bed is kept decoded (`releaseIdleLongBeds` `:437`). | The loader covers only these three kinds of file. There are no scopes for new files. |
-| Playback | `play(name)` (`:565-597`): UI clicks retrigger, combat sounds have a 30 ms dedupe per name, and a missing clip falls back to its synth voice. | No instance limits, priority, stealing, round-robin or jitter. Pan is ±0.8 (`audioEvents.ts:23`). |
-| Events | `SoundTracker.collect` (`audioEvents.ts:81-147`) diffs the state. Its output is pinned by `tests/audio-events.test.ts:56-109`. | Whiffs sound like hits, and blocked hits play the hit clip. A throw plays 4 clips. A body fall plays `hitMedium`. Move cues have no age guard. KO and win fire on predicted state. |
-| Music logic | `fightMusicCue` (`audio.ts:231`) is called from `updateAudio` (`main.ts:180-200`). `roundStart` plays at the intro→fight switch (`main.ts:195`), 2.1 s before FIGHT!. | No director, layers, stingers, low-health handling, ducking or bar quantisation. Story music is always the synth loop (`SONGS.story`). |
-| Voice | `retain.wav` plays through an `HTMLAudioElement` (`characterVoice.ts:12-16`). | It ignores the sliders and the unlock. |
-| Hidden tab | `visibilitychange` (`main.ts:917-921`) only pauses the game. | Music keeps playing in a hidden tab. |
-| Bosses | `stepStoryBoss` (`storyBoss.ts:250-382`) pushes no effects. | Boss fights are silent apart from K.O. and win. |
+| Area | Before | Problem | Now |
+|---|---|---|---|
+| Graph | `sfx → sfxLimiter → master → ceiling` (`audio.ts:528-540`). Menu and fight loops straight into `master`; `musicBus` carried only the synth songs. | No single music node: music could not be ducked or filtered. No ui, voice or ambience bus. | §2.1: five buses, keyed ducks, bed low-pass. |
+| Volume | `{master,sfx,music,mix:2}` under `sproto-arena-audio`. | Fine. `status().fightMusic` is asserted by `audio-smoke`. | Unchanged, plus a separate mute (§2.6). `fightMusic` still equals slider × trim. |
+| Loading | Boot loaded the menu, the click and 12 shared clips; `prepareBed` / `prepareFighters` lazily; one long bed decoded. | No scopes for new files. | §2.2: scoped clip loader with its own decode queue; streamed beds on low-memory devices (§2.5). |
+| Playback | `play(name)`: UI retrigger, 30 ms dedupe, synth fallback. | No limits, priority, stealing, round-robin or jitter. | §2.3: `playId` with all of these. |
+| Events | `SoundTracker.collect` diffed the state. | Whiffs sounded like hits, blocks played the hit clip, a throw played 4 clips, body falls played `hitMedium`, no move age guard, KO on predicted state. | §4: `collectEvents` (second stream, `collect()` frozen). |
+| Music logic | `fightMusicCue` from `updateAudio`; `roundStart` 2.1 s before FIGHT!. | No director, layers, stingers, low health, ducking or bar quantisation. Story music was the synth loop. | §3: `MusicDirector`; `vo_fight` on the FIGHT! frame; recorded story loop. |
+| Voice | `retain.wav` through an `HTMLAudioElement`. | Ignored sliders and unlock. | `vo_retain` on the voice bus through the engine only (§2.3). |
+| Hidden tab | `visibilitychange` only paused the game. | Music kept playing. | §2.5: fade, suspend, resume, fade in. |
+| Bosses | `stepStoryBoss` pushed no effects. | Boss fights were silent apart from K.O. and win. | §4.5, §5. |
 
 Correction to the audit: a boss volley's telegraph opens at `beat===24` and fires at `beat===76` (`storyBoss.ts:303-311`).
 The warning therefore lasts **52 frames (0.87 s)**. "24" is the offset inside the period, not the telegraph length.
 
 ---
 
-## 2. Target engine (WP1: `src/audio.ts`, new `src/soundCatalog.ts`)
+## 2. Engine (WP1, done: `src/audio.ts`, `src/audioEngine{Ducks,Pool,Guard,Unlock}.ts`, generated `src/soundCatalog.ts`)
 
 ### 2.1 Bus graph
 
 ```
- bed path (ducked + filtered)                                       stinger path
- menuSrc→menuGain(vol.music) ─────────┐                             stingerSrc→stingerGain(vol.music×gainDb)─┐
- fightSrc→fightFade→fightLevel ───────┤                                                                       │
- storySrc→storyFade→storyLevel ───────┼→ bedSum → duckScene → bedLowpass ──────────────────────→ musicMix ←──┘
- layerSrc→layerFade→layerLevel ───────┤                                                                        │
- synth songs → musicBus(vol.music×.5) ┘                                         musicMix → duckVoice → duckImpact → master
- ambSrc→ambFade→ambLevel ─→ ambienceBus(vol.sfx×AMB_TRIM) → ambDuck ───────────────────────────────────────→ master
- sfx voices→[gain]→[panner]→ sfx(vol.sfx) → sfxLimiter (SFX_LIMIT) ────────────────────────────────────────→ master
- ui voices →[gain]→ uiBus(vol.sfx) ─────────────→ sfxLimiter input (same calibration as today; never ducked)
- announcer / retain →[gain]→ voiceBus(vol.sfx×VOICE_TRIM) ──────────────────────────────────────────────────→ master
- master(vol.master) → ceiling (OUTPUT_LIMIT) → destination
+ BEDS
+ menuSrc → menuGain (vol.music) ───────────────┐
+ fightSrc | stream → fightFade → fightLevel ───┤
+ storySrc → fade → storyLevel (vol.music) ─────┼─→ bedSum → bedDuck → bedLowpass ──┐
+ layerSrc → fade → layerLevel (vol.music) ─────┤                                   ├─→ musicMix ──────────┐
+ synth songs → musicBus (vol.music × .5) ──────┘                                   │                      │
+ STINGERS   chain → stingerGain (vol.music) → stingerDuck ─────────────────────────┘                      │
+ AMBIENCE   bed, crowd, weather → fade → ambienceBus (vol.sfx × AMB_TRIM) → ambDuck ──────────────────────┤
+ SFX        clips, synth voices, heartbeat → [gain → panner] → sfx (vol.sfx) → sfxLimiter ────────────────┤
+ UI         clips → [gain → panner] → uiBus (vol.sfx) → sfxLimiter                                        │
+ VOICE      announcer, vo_retain → gain → voiceBus (vol.sfx × VOICE_TRIM) ────────────────────────────────┤
+                                                                                                          ▼
+                master (vol.master, 0 while muted) → focus (hidden-tab fade) → ceiling (OUTPUT_LIMIT) → destination
 ```
 
-Changes to existing nodes:
-- `menuGain`, `fightLevel` and `musicBus` connect to `bedSum`, not `master`. Their gains do not change, so
-  `status().fightMusic === volume.music × trim` still holds, and the smoke check at `audio-smoke.mjs:134` still passes.
-- The ducks are three separate unity `GainNode`s in series: `duckScene`, `duckVoice` and `duckImpact`. Each kind of duck
-  automates its own node, so overlapping ducks multiply. No interval bookkeeping is needed.
-- `bedLowpass` is a `BiquadFilterNode` (lowpass, Q 0.7) that sits at 20 kHz when idle. Only the beds pass through it.
-  Stingers bypass both `duckScene` and the filter: a victory stinger must not be muffled or ducked by the scene it ends.
-- UI keeps going through `sfxLimiter`, so `UI_SELECT_GAIN = 3.2` keeps its calibration. "Never ducked" means it skips the duck nodes.
-- Slider mapping. There is no new slider, and `Volume`, `readVolume`, `DEFAULT_VOLUME` and `AUDIO_MIX_VERSION` stay the same.
-  - music: unchanged.
+- Only the ceiling connects to `ctx.destination`, and every sound (the synth fallbacks included) passes the master
+  and the ceiling. `tests/audio-engine.test.ts` ("mixer graph") walks the graph to prove it. No other module creates an
+  AudioContext.
+- `[gain → panner]` chains come from `ChainPool` (`audioEnginePool.ts`): one gain, plus a `StereoPannerNode` only for a
+  panned sound, reclaimed by time and reused (900 plays build at most 24 gains and 12 panners). Panned and unpanned
+  chains are pooled apart, so an unpanned sound never loses the 3 dB of an equal-power centre.
+- **Ducks are keyed and the deepest wins** (`DuckMixer`, `audioEngineDucks.ts`; AUDIO_SPEC §9). There is one duck
+  node per path, `bedDuck`, `stingerDuck` and `ambDuck`, and each holds keyed envelopes (attack, hold, release, or a
+  sustained level). The node's gain is the deepest active cut; a positive request (a swell) applies only while no key
+  cuts, and only on ambience. The curve is written to the `AudioParam` only when a duck changes, as linear ramps
+  through each envelope corner and midpoint; nothing runs per frame. This replaces the planned three series nodes
+  (`duckScene`, `duckVoice`, `duckImpact`) and the `ambSustain` node, under which overlapping ducks multiplied
+  (KO −30 dB plus announcer −6 dB was −36 dB; it is now −30 dB).
+  - `bedDuck` keys: `sustained` (the director's `sceneDuckDb`), `scene` (the director's one-shots), `stinger`, `voice`, `impact`.
+  - `stingerDuck` keys: `voice`, `impact` only. Stingers are never ducked by the scene or by another stinger.
+  - `ambDuck` keys: `sustained` (the director's `ambienceDuckDb`), `oneshot` (KO near-silence, crowd swell).
+- `bedLowpass` is a `BiquadFilterNode` (lowpass, Q 0.7) that sits at 20 kHz when idle and moves with a 0.15 s time
+  constant going down and 0.3 s coming back. Only the beds pass through it; stingers bypass it and the scene duck, so a
+  victory stinger is never muffled by the scene it ends.
+- UI keeps going through `sfxLimiter`, so `UI_SELECT_GAIN = 3.2` keeps its calibration. "Never ducked" means it has no duck.
+- Limiters: `SFX_LIMIT` (−10 dB, knee 30, 8:1, 3 ms / 150 ms) on sfx and ui, then `OUTPUT_LIMIT` (−1 dB, knee 2,
+  20:1, 2 ms / 50 ms) as the ceiling. This is the calibrated mix, kept on purpose (§10 item 1).
+- Slider mapping. There is no new slider, and `Volume`, `readVolume`, `DEFAULT_VOLUME` and `AUDIO_MIX_VERSION` stay
+  the same apart from the optional `muted` flag (§2.6). Sliders are linear (§10 item 2).
+  - music: beds, layers, story loop and stingers (`musicBus` at `volume.music × .5` for the synth songs, as before).
   - ambience: `volume.sfx × AMB_TRIM`, with `AMB_TRIM = 0.55` (−5.2 dB). The beds are mastered at −24 LUFS.
-  - ui: `volume.sfx`.
-  - voice: `volume.sfx × VOICE_TRIM`, with `VOICE_TRIM = 0.9`.
-  - `applyVolume()` also sets `uiBus`, `voiceBus`, `ambienceBus`, `storyLevel`, `layerLevel` and `stingerGain`.
+  - ui: `volume.sfx`. voice: `volume.sfx × VOICE_TRIM`, with `VOICE_TRIM = 0.9`.
+  - `applyVolume()` sets every bus; the master ramps linearly over `MUTE_RAMP_SECONDS` (30 ms), so neither a slider
+    move nor mute clicks.
 
 ### 2.2 Clip loader with scopes
 
-- Each `SOUND_CATALOG` entry has a `scope`.
-- A new `clipCache: Map<path, {bytes, buffer, failed, scope}>` is separate from the bed slots. It has its own decode queue
-  with at most 2 decodes at once, so a 140 MB bed decode never holds up an announcer line. Decode happens once per file, and the result is cached.
-- `requireScopes(scopes)` is idempotent and safe to call every frame. It fetches entries whose scope is in the set.
-  Every `fight:*`, `weather:*`, `boss` and `story` entry outside the set (and not prepared) is evicted the same way
-  `releaseIdleLongBeds` does it: bytes and PCM are dropped, the file is fetched again from the browser cache, and a
-  playing buffer is never dropped.
+- Each `SOUND_CATALOG` entry has a `scope`. A `clipRows` map (one row per file path) is separate from the bed slots and
+  has its own decode queue with at most 2 decodes at once (`MAX_CLIP_DECODES`), so a 140 MB bed decode never holds up an
+  announcer line. Rows that are wanted now decode first, then boot rows.
+- Each row has a policy:
+  - `legacy`: `audio/sfx/combat/*` and `ui_select.mp3` stay with their old loaders (the 12 shared clips at boot, a
+    fighter's bespoke special on `prepareFighters`).
+  - `resident`: decoded while its scope is required.
+  - `stinger`: a music one-shot keeps its compressed bytes while in scope and decodes only when played; the PCM is
+    dropped when it ends.
+  - `wanted`: weather beds and the story-map loop keep their bytes in scope and decode only while the director plays
+    them (the story scope stays required through story fights, where 23.6 MB of idle map-loop PCM would sit).
+- The required set is `boot` + the caller's scopes (`requireScopes`, or the directive's `scopes`) + the coming
+  match's fighter scopes + the prepared and playing zone + the scope of every loop the directive wants. It is
+  recomputed only when an input changed (`requireScopes` compares the array by reference, then item by item), so it
+  is free per frame. Anything outside the set loses its bytes and PCM, except a buffer that is playing.
+- Failed files (§2.5): an HTTP error or a decode error is permanent for the session; a network error is fetched again
+  only when its scope comes back.
 
-| Scope | Contents | When required |
+| Scope | Contents (catalog ids) | Required by |
 |---|---|---|
-| `boot` | all `ui_*`, all `vo_*`, `sfx_*` movement and throw, `fx_*` core (counter, chip, combo, meter, relay, KO boom, timer tick, heartbeat, clash) | From `createAudio` in a browser, next to `sharedClipPaths()` |
-| `fight:<bed>` | `amb_<bed>`, `mus_layer_<bed>` | `prepareBed(bed)` (internal), plus the directive's `scopes` |
-| `weather:<kind>` | `amb_weather_<kind>` | The directive, when a stage or location keyword matches |
-| `fighter:<id>` | `fx_special_<family>_*` and `fx_proj_<family>_*` from `fighterSoundIds(id)` | `prepareFighters(ids)` (internal) |
-| `boss` | `sfx_boss_*`, `mus_layer_boss`, `mus_stinger_boss_*` | The directive, when `snapshot.boss !== null` (known at versus) |
-| `story` | `mus_story_map`, `mus_stinger_chapter_clear` | The directive, while `storyOpen` or `story.isActive` |
-| `fight` | `mus_stinger_{versus,round_win,victory,defeat}` | With every `fight:<bed>` scope |
+| `boot` | every `ui_*` except the story ones, every `vo_*` announcer line, movement, combat, KO, meter, crowd one-shots, timer and heartbeat sfx, the non-zone stingers (`versus`, `round_win`, `victory`, `defeat`, `perfect`, `time_up`, `final_round`, `story_encounter`, `chapter_clear`), the `atk_*` / `ko` / `ui_select` legacy clips | always |
+| `zone:<zone>` (`trenches`, `circuit`, `yacht`, `throne`, `bar`, `verse`, `hatchery`, `ranch`) | `amb_<bed>`, `amb_crowd_<bed>`, `mus_layer_<bed>`, `mus_stinger_victory_<bed>` (and the bed-engine themes `mus_zone_*`, never loaded as clips) | `prepareBed` and the playing fight bed (engine); the stage zone and the recorded bed on screen (directive) |
+| `weather` | `amb_weather_{rain,storm,snow_wind,night_insects}` | the directive, when the location or stage name has weather (`weatherFor`) |
+| `fighter:<id>` | the 27 bespoke `special_*` clips; `vo_retain` (`fighter:michael`) | `prepareFighters` |
+| `special:<family>`, `projectile:<family>` | `sfx_special_<family>_{activate,impact}`, `sfx_proj_<family>_{fire,impact}` | `prepareFighters`, through `fighterSoundIds(id)` |
+| `boss` | the shared `sfx_boss_*` set, `mus_layer_boss`, `mus_stinger_boss_{intro,defeated}` | the directive, while `snapshot.boss !== null` (known at the versus card) |
+| `boss:<form>` | `boss:mecha` servo and stomp, `boss:giant` step, `boss:dragon` roar | the directive, through `bossFormScopes(form)` (mecha, juicy and vmu add `boss:mecha`; giant and art add `boss:giant`; art adds `projectile:splat` for its paint-splat flavour) |
+| `story` | `mus_story_map`, `ui_map_node_select`, `ui_chapter_unlock`, `ui_cutscene_swoosh`, `ui_dialog_blip` | the directive, while the track is `story` or the mode is story |
 
 ### 2.3 Playback, voice management and variation
 
-- `playId(id, options)` resolves the entry and picks a variant by round-robin: index `n % variants`, with no immediate repeat
-  after a reshuffle.
-- Rate is `1 + (rng()*2-1) × pitchJitter`:
-  - default jitter 0.03;
-  - 0.06 for footsteps, impacts and body falls;
-  - 0 for music, voice and UI.
-  - `options.rate` multiplies on top. Combo ticks use it to step up in pitch.
-- Gain is `gainDb + U(−1.5, +1.5) dB`. The jitter is 0 for music and voice.
-- Pan is `options.pan × PAN_SCALE` with `PAN_SCALE = 0.75`, so `panFor`'s ±0.8 becomes ±0.6.
-  `panFor` itself stays as it is, because `audio-events.test.ts:38` pins it.
-- Instances:
-  - Each active voice is recorded as `{id, bus, priority, startedAt, source, gain}`. `onended` removes it.
-  - Limits per id: `maxInstances`, default 4.
-  - Limits per bus: sfx 24, ui 6, voice 2 (one announcer and one character line), ambience 3 (bed, weather, fade-out tail), stingers 2.
-  - When a limit is full, the oldest voice of equal or lower priority is stolen with a 20 ms fade. If no such voice exists, the new sound is dropped.
-  - Priority: boss 90, announcer 85, player 70, enemy 60, world 40, ui 30.
-- The 30 ms dedupe per id is kept, the same as `play()` does for names.
-- KO gate: for 300 ms after a KO, new sfx with priority below 60 are dropped. This replaces "duck everything but the hit"
-  and lets the killing blow ring.
-- Fallback order:
-  1. the decoded catalog buffer;
-  2. `legacy` through the existing `play(legacy)`, which uses the old clip or the synth voice;
-  3. silence, logged once in dev.
-- Legacy names keep working. `play('menuMove'|'menuConfirm'|'menuBack')` resolves to `ui_move` / `ui_confirm` / `ui_back` when
-  decoded, else to `ui_select.mp3`, else to the synth voice. `lastSound` stays the `SoundName`, so `audio-smoke.mjs:33` holds.
-  `playId` also sets `lastSound = entry.legacy` when the entry has one.
-- `retain.wav` becomes the catalog id `vo_michael_retain`, with its file unchanged (`michael-smoke` checks it).
-  `characterVoice.ts` gains a `setRetainPlayer(fn)` hook. When the context is not running it falls back to the current `HTMLAudioElement`.
-- Hidden tab: `setHidden(true)` calls `ctx.suspend()`. `setHidden(false)` calls `ctx.resume()` only if the context was
-  running before it was hidden, so it never unlocks early.
-- `status()` gains these fields. `toMatchObject` in `audio-events.test.ts:176` tolerates extra fields:
-  - `scopes`, `clipsDecoded`, `clipMB`
-  - `layer`, `ambience`, `weather`
-  - `duckDb: {scene, voice, impact}`, `lowpassHz`, `voices`, `lastId`
+- `playId(id, options)` plays a catalog id. Variants are a shuffled bag per id with no immediate repeat, also across a
+  reshuffle, and no allocation once the bag exists.
+- Rate is `(1 + (rng()*2−1) × pitchJitter) × options.rate`. `pitchJitter` comes from the catalog (0.06 for footsteps
+  and impacts, 0.05 for swings and projectiles, 0.02–0.03 for UI, 0 for music, voice and one-off stings). Combo ticks
+  pass `rate` to step up a semitone per hit.
+- Gain is `gainDb + U(−j, +j)` with `j = gainJitterDb`, default 1.5 dB on the sfx bus and 0 elsewhere.
+- Pan is `options.pan × PAN_SCALE` with `PAN_SCALE = 0.75` on the sfx and ui buses, so `panFor`'s ±0.8 becomes ±0.6.
+  `panFor` itself stays as it is (`audio-events.test.ts` pins it). Legacy fallbacks keep ±0.8 (§10 item 11).
+- Voices (`admit()`):
+  - Limits: `maxInstances` per id from the catalog; `BUS_LIMITS` sfx 24, ui 6, voice 2, ambience 3, music 2; and
+    `GLOBAL_VOICE_LIMIT = 32` over every bus.
+  - A full id gives up its own oldest instance. A full bus, then the global cap, gives up its voice with the lowest
+    priority, oldest among equals, provided that priority is not above the new sound's. With no such voice the new
+    sound is dropped.
+  - The victims are chosen first and stopped only once the new sound is accepted, so a refused sound stops nothing.
+  - A stolen voice fades out over `STEAL_FADE_SECONDS` (15 ms), then stops.
+  - Priorities come from the manifest (announcer 100, KO and boss events 90–100, specials 80–85, hits 75–80, throws
+    and blocks 65–75, projectiles 60–65, swings 55–60, UI 30–70, movement 25–55, crowd 30–35, ambience 10–20).
+- The same id twice inside `REPEAT_GAP_SECONDS` (25 ms) is one sound (an undelayed play only). `play(name)` keeps the
+  same gap per `SoundName`.
+- KO gate (`KO_GATE`): for 300 ms after `sfx_ko_impact`, or after a scene duck at −24 dB or deeper (the KO
+  near-silence), new sfx under priority 60 are dropped, so the killing blow rings.
+- Fallback chain (`playChain`), never throwing:
+  1. a decoded variant of the entry;
+  2. the entry's `fallback` catalog ids in turn (at most 8 hops; the test proves the chains are loop-free);
+  3. a `synth` name: that synthesised voice only, never its recorded clip (a missing swing must not play a whole
+     `atk_*` swing-and-impact clip);
+  4. the `legacy` `SoundName` through the old `play()`, which uses the old clip or its synth voice;
+  5. silence, logged once in dev.
+  An event's own `legacy` relabels `lastSound` and replaces a legacy name the chain already has, but never adds a
+  recorded fallback to an id whose manifest fallback is null (a missing body fall stays silent).
+- Late starts: a stinger, or a voice-bus or music-bus line that has not decoded, is loaded on demand and still starts
+  if it is at most `LATE_START_LIMIT` (0.75 s) late; later than that, its fallback plays.
+- Legacy names keep working. `play('menuMove'|'menuConfirm'|'menuBack')` uses `ui_cursor` / `ui_confirm` / `ui_back`
+  once delivered, else the shared `ui_select.mp3` click, else the synth blip. `main.ts`'s generic focus and click cues
+  call `playId('ui_select' | 'ui_confirm' | 'ui_back', { legacy })`. `lastSound` stays the `SoundName`, so
+  `audio-smoke` still sees `menuMove`.
+- `vo_retain` (`fighters/voices/retain.wav`, unchanged) is the retain callout. `main.ts` wires
+  `setRetainPlayer(() => audio.playId('vo_retain'))`; the engine loads the line on demand when Michael's scope did not.
+  The old `HTMLAudioElement` path is gone: it played outside the mixer and ignored mute.
+- `status()` reports, for QA and `audio-smoke` (`toMatchObject` tolerates extra fields): `context`, `unlocked`,
+  `track`, `played`, `lastSound`, the menu and bed fields as before (`fightMusic`, `fightLoop`, `bedsHeld`, …),
+  `bedStreaming`, `scopes`, `clipsDecoded`, `clipMB` (decoded catalog clips only), `clipsFailed`, `layer`, `ambience`,
+  `crowd`, `weather`, `storyLoop`, `heartbeat`, `director`, `hidden`, `muted`,
+  `duckDb: {scene, voice, impact, stinger, bed, stingerPath, ambience}`, `lowpassHz`, `voices`, `lastId`,
+  `chainsCreated`, `chainsActive`.
 
 ### 2.4 Applying a directive
 
-`direct(d: MusicDirective)` runs once per frame and does the following:
-1. Calls `fightBed(d.bed)` and `music(d.track)`. These are the existing functions, so their behaviour is unchanged.
-2. Story track: when `track === 'story'` and `mus_story_map` has decoded, a recorded loop plays on `storyLevel`.
-   `SONGS.story` stays as the fallback, and the `SONGS` test is unaffected.
-3. Ambience: the bed and weather crossfade (1.5 s in, 1.0 s out) when `d.ambience` changes.
-4. Layer:
-   - `d.layer` set and not playing: schedule `nextLayerStart(bedClock(), ctx.currentTime)` (§3.3).
-   - Layer swap: the old layer ends at that same bar boundary with a 0.25 s ramp. `d.layer` null: the layer ends at the next bar.
-   - `fightBedSet` to a new bed stops the layer, which restarts aligned to the new bed.
-5. Filter and ducks:
-   - `bedLowpass.frequency.setTargetAtTime(d.lowpassHz ?? 20000, now, 0.15)`.
-   - `duckScene` follows `d.sceneDuckDb`. The time constant is 0.03 s going down and 0.3 s coming back up.
-   - A `release: 'bar'` duck holds until `nextBar(bedClock())`.
-6. Heartbeat: `d.heartbeat > 0` loops `fx_heartbeat` on sfx at −12 dB, with `playbackRate = d.heartbeat`.
-7. One-shots: `d.cues` are played with `playId`, and each `d.ducks` request is applied to its node.
-8. Scopes: `requireScopes(d.scopes)`.
+`direct(d)` runs once per frame:
+0. The director hands back the same frozen object while nothing changed. Then only the upkeep runs (`fightBed`,
+   `music`, the loops). An equal but new object is compared slot by slot: the wanted loops sit in six fixed slots, so
+   no frame allocates (tested over 400 frames).
+1. `fightBed(d.bed)` and `music(d.track)`: the existing functions, unchanged.
+2. Story: when `track === 'story'` and `mus_story_map` has decoded, it loops on `storyLevel` (0.6 s fade in) and stops
+   the synthesised `SONGS.story`, which plays until then and whenever the loop is planned or failed.
+3. Ambience: three slots, `bed`, `crowd` and `weather`, each crossfading (linear, 1.5 s in, 1.0 s out) when its id changes.
+4. Layer: `d.layer` set and not playing starts it at `layerEntry(bedClock, now, layerBpm)` (§3.3), at offset
+   `(bar index mod 8) × layer bar` and rate `bedBpm / layerBpm`. A layer swap, a null layer or a new bed ends the old
+   one at the next bed bar with a 0.25 s ramp.
+5. Sustained levels: `sceneDuckDb` and `ambienceDuckDb` are the `sustained` keys, written only when they change, as
+   linear ramps (`SUSTAIN_RAMP`: 0.1 s going down, 0.9 s coming back; ambience 0.3 s down). Low-pass:
+   `d.lowpassHz ?? 20000`.
+6. Scopes: `requireScopes(d.scopes)`.
+7. One-shot ducks: each `d.ducks` request goes to its key (`scene`, `voice`, `impact` on the beds; `ambience` on
+   ambience). `db` is the absolute level for that key; `release: 'bar'` holds until the next bed bar, then releases
+   over 0.3 s (no bed clock: after the hold).
+8. One-shots: `playEvents(d.cues)`.
+9. Heartbeat: `d.heartbeat > 0` loops `sfx_heartbeat_loop` on the sfx bus at its catalog −8 dB (`HEARTBEAT_TRIM_DB` 0)
+   with `playbackRate = d.heartbeat`.
 
-Engine-side ducks:
-- Any `voice`-bus play automates `duckVoice` to −6 dB with a 30 ms attack, holds for the clip length, then releases over 300 ms.
-- An entry with `duck: 'impact'` automates `duckImpact` to −4 dB, holds 250 ms, and releases over 300 ms. It is rate-limited to one every 400 ms.
+Engine-side ducks (no director involved):
+- Any voice-bus play ducks `voice` −6 dB, 30 ms attack, held for the clip, 300 ms release, on both music nodes.
+- An entry with `duck: 'impact'` ducks `impact` −4 dB, 10 ms attack, 250 ms hold, 300 ms release, at most one per
+  400 ms, on both music nodes.
+- An entry with `duck: { bedDb }`, or any other music-bus one-shot, ducks the beds under the `stinger` key
+  (`STINGER_DUCK`: −8 dB, 50 ms, held for the clip, 500 ms). So a stinger played outside the director (the chapter-clear
+  stinger from `storyMode`) still dips the bed, and never lifts a deeper duck.
+
+### 2.5 Robustness
+
+- **Unlock.** `unlock()` is idempotent and returns at once on a running context, so it is safe on every gesture and on
+  every frame a pad button goes down. It creates the context (48 kHz, else the default rate) and the graph inside
+  `try/catch`: on failure the game runs silent and the next gesture tries again. It resumes from any state but
+  `running` (iOS reports `interrupted`), and never while the tab is hidden. A `statechange` listener resumes a
+  context that has run before when it stops while visible. `main.ts` registers `pointerdown`, `keydown`, `touchend`
+  and `click` on `window` (capture, passive, never removed). A controller press calls `unlock()` from the pad poll on
+  each new press; if sound is still off 800 ms later, a one-time "Sound is off" toast says to press a key or click.
+  `bindAudioUnlock` / `UNLOCK_EVENTS` (`audioEngineUnlock.ts`, adding `pointerup` and `mousedown`) are exported for
+  other hosts; `main.ts` does not use them.
+- **iOS return.** `createSoundOffNotice` (`audioGuard.ts`): if sound was running when the page was hidden and the
+  context is still suspended or interrupted 800 ms after it returns (`visibilitychange`, or a `pageshow` from the
+  back/forward cache), the player is told once to tap or press a key.
+- **Hidden tab.** `setHidden(true)` fades `focus` to 0 over 50 ms, then suspends. `setHidden(false)` resumes only a
+  context that has run before (it never unlocks early) and fades in over 150 ms.
+- **Guard.** Every public method of the engine is wrapped twice: `guardApi` inside `createAudio` (a throw is logged
+  once per method and answered with a safe default: `false`, `null`, the last status) and `guardMethods` in `main.ts`.
+  Promise callbacks and timers go through `safely()`. `updateAudio` runs the snapshot, director and trackers under
+  `guardAudio`; each distinct error is logged once (`AUDIO_ERROR_LIMIT` 50 distinct, then counted) and exposed as
+  `neonRelay.audioErrors()`. The director and the trackers also catch internally and never throw.
+- **Failed files.** An HTTP error or a decode error marks the file dead: it is never fetched or decoded again, and its
+  fallback chain plays. A network error is retried once its scope returns. `status().clipsFailed` counts them.
+- **Streamed beds.** At `navigator.deviceMemory ≤ 4` (`STREAM_BED_MEMORY_GB`) the arena beds play from a media element
+  through a `MediaElementAudioSourceNode` into the same fade, level and duck chain, so the ~140 MB of bed PCM never
+  exists. The engine wraps the element at the bed's musical length each frame and keeps the bar clock on it (§10 item
+  6). Layers, ambience and stingers stay decoded. A stream error falls back to the synthesised fight loop.
+  `status().bedStreaming` reports it.
+- **Log.** `?audiolog=1` keeps up to `AUDIO_LOG_LIMIT` (500) entries in `window.__audioLog` (also `audio.log()`):
+  `{ t, from, to, reason }` for director states, tracks, loops, ducks, the low-pass, context state and visibility.
+
+### 2.6 Settings
+
+The sound settings have Master, Effects and Music sliders and a "Mute all sound" checkbox (`#volume-muted`). Mute is a
+separate flag (`Volume.muted`): the master ramps to 0 over 30 ms and back, the sliders keep their values (moving one
+while muted leaves it muted), one-shots are skipped while muted, and the flag is saved with the volumes (old saves read
+as unmuted).
 
 ---
 
-## 3. Music director (WP2: new `src/musicDirector.ts`, pure)
+## 3. Music director (WP2, done: `src/musicDirector.ts`, pure)
 
-There is no Web Audio inside it and no DOM. Its only imports are `fightMusicCue` and types. `now` is passed in, so tests use a fake clock.
+There is no Web Audio inside it and no DOM. `now` is passed in, so tests use a fake clock. `update(s)` returns a
+`DirectorDirective` (a `MusicDirective` plus `tension: 'last_hit' | null`); the engine reads only the
+`MusicDirective` fields. It never throws: odd snapshots (NaN health, unknown zone, form or winner) are read
+defensively, a clock that runs backwards rebases every stored time, and a throw inside a frame keeps the cue's track
+and bed and drops that frame's one-shots.
 
 ### 3.1 Input: `AudioSnapshot`, built in `main.ts`
 
-`main.ts` builds the snapshot every frame inside `updateAudio`. The field-by-field source is in the interfaces in §9.1. In short:
-- `cue`: today's `fightMusicCue` input, unchanged (`main.ts:185-191`).
-- Screen state:
-  - `versusOpen` = `versus.isOpen`;
-  - `countdown` = the new `countdown.word` getter;
-  - `phase` = `presentation.phase`, or null when `!started`;
-  - `paused` = `started && !running && !resultShowing()`.
-- `listener`:
-  - 0 for cpu, story, dummy, guard and tutorial;
-  - the seat online;
-  - null in local versus.
-- `match` comes from `state.matchDepth`. Drawn rounds so far are
-  `draws = (roundRecorded ? round : round − 1) − wins[0] − wins[1]` (`matchRules.ts:51`). `remaining` is in seconds
-  (`remaining / 60`), or null.
-- Health: `hp` = `state.fighters[i].hp`, and `maxHp` = `matchDepth.startHp` or 1000.
-- `ko`:
-  - local: from `state.winner`, with `byTime = state.notice === 'TIME'`;
-  - online: only from the confirmed `ko` event (§4.4), never from `state.winner`.
-- `boss`:
-  - `kind: 'chain'` when `storyAnimation.bossForm` is set or `storyBoss` exists;
-  - `kind: 'guardian'` when `story.isActive` and the opponent is in `STORY_BOSSES` (`src/hub/config.ts:17`) but not part of a chain;
-  - `form` = `storyBoss?.form`, `formStartedAt` = `storyBoss?.startFrame`;
-  - `transforming` = `storyAnimation.blackingOut || storyAnimation.active === 'boss' || storyAnimation.active === 'mecha'`.
-- `zone` = `fightBedForZone(stageZone(currentStage))` when the result is recorded.
-- `weather` = `weatherFor(story location title ?? stage name)`.
+`main.ts` rebuilds one snapshot object in place every frame (`audioSnapshot()`). The fields are in `src/audioTypes.ts`:
+- `cue`: `fightMusicCue`'s input, unchanged.
+- Screen state: `versusOpen` = `versus.isOpen`; `countdown` = `countdown.word`; `phase` = `presentation.phase`, or null
+  when `!started`; `paused` = `started && !running && !resultShowing()`.
+- `mode`: `online`, `story`, `tutorial`, else the match mode. `listener`: the seat online, null in local versus, else 0.
+- `match` from `state.matchDepth`. Drawn rounds so far are
+  `draws = (roundRecorded ? round : round − 1) − wins[0] − wins[1]`; `remaining` in seconds.
+- Health: `hp` = `state.fighters[i].hp`, `maxHp` = `matchDepth.startHp` or 1000.
+- `ko`: local, from `state.winner` (`byTime = notice === 'TIME'`), a new object only when it changes; online, only
+  `confirmedKoInfo`, set from the confirmed `OnlineEvent` `{kind:'ko', winner, hp, byTime}`.
+- `boss` (not online): `kind: 'chain'` when `storyAnimation.bossForm` or `storyBoss` is set; `kind: 'guardian'` when
+  story is active and the rival is in `STORY_BOSSES`. `id` is `<kind>:<encounter id>` (stable across bouts and
+  retries); `form` and `formStartedAt` from `storyBoss`; `transforming` = blackout, or the `boss` / `mecha` animation.
+- `zone` = the stage's recorded bed in a match; `weather` = `weatherFor(story location subtitle ?? stage title, zone)`.
 
-### 3.2 States and transitions
+### 3.2 States, transitions and modifiers
 
 `MusicState`: `silent | menu | story_map | versus | fight | final_round | boss_intro | boss_p1 | boss_p2 | ko | round_end | victory | defeat | draw_end | boss_defeated | carry`.
-Modifiers: `lowHealth` and `paused`.
 
-`track` and `bed` are **always copied from `fightMusicCue(s.cue)`**. The director never changes them. Story carry and every
-`fight-song.test.ts` and `audio-events.test.ts` case therefore hold by construction. A test asserts that
-`director.update(s).track/bed` equals `fightMusicCue(s.cue)` over the whole truth table.
+`track` and `bed` are **always copied from `fightMusicCue(s.cue)`**. The director never changes them, so story carry and
+every `fight-song.test.ts` and `audio-events.test.ts` case hold by construction; `tests/music-director.test.ts` checks
+it over every combination of the cue's inputs.
 
-| From | To | Condition | On entry (cues / directive) |
+Stingers never overlap: each one waits for the one playing (`stingerUntil`). Every stinger has a duck
+(`STINGER_DUCKS`); it is sent as a `scene` one-shot on the frame the stinger starts, and skipped when the sustained
+level already holds the bed at or below it, or no track plays (§6).
+
+| From | To | Condition | On entry |
 |---|---|---|---|
-| any | `silent` | `cue.feedbackHold` | everything off |
-| any | `menu` | `cue.selectionOpen` | layer, ambience and heartbeat off |
-| any | `story_map` | `fightMusicCue → 'story'` | `scopes += story` |
-| menu, story_map, round_end | `versus` | `started && versusOpen` | `mus_stinger_versus` + `ui_versus_slam`, `sceneDuck −8` for the stinger length, ambience fades in. For a boss encounter, go to `boss_intro` instead. |
-| versus | `boss_intro` | `boss !== null` (guardian, or the first bout of a chain) | `mus_stinger_boss_intro` + `sfx_boss_intro_roar`, `sceneDuck −18` with `release: 'bar'` after the sting (2.4 s) |
-| versus, boss_intro | `fight` | `phase === 'fight'` or `countdown !== null`, and `!versusOpen` | — |
-| fight | `final_round` | `intense(s)` (below). Latched until the round ends. | `layer = mus_layer_<zone>` (bar-synced) |
-| boss_intro | `boss_p1` | the sting has ended and `phase` is fight or intro | `layer = mus_layer_<zone>` |
-| boss_p1 | `boss_p2` | (a) chain: `boss.transforming` became true; (b) guardian: rival `hp/maxHp < 0.40` (`GUARDIAN_P2_AT`, proposed) | `sfx_boss_phase_riser`, then `sfx_boss_transform_hit` on the next bar; `layer = mus_layer_boss`. In (a), `sceneDuck −18` holds while transforming. |
-| boss_p2 | `boss_p2` | a second transform (giant → mecha) | riser + transform hit, `sceneDuck −12` while transforming, the layer stays `boss` |
-| `silent` / blackout | `boss_p2` | VMU: `transforming` with no fighter bout | `mus_stinger_boss_intro`, `sceneDuck −18` through the 1.5 s blackout, release on the bar when the form fight starts |
-| fight, final_round, boss_p1 | `ko` | `ko` went null → set (and `confirmed` online) | KO timeline (§6) |
-| boss_p2 | `boss_defeated` | `ko.winner === listener` on the last form (`vmu`, `mecha`, `art`, `dragon`, `juicy`) | KO timeline + `sfx_boss_defeat_explosion` + `mus_stinger_boss_defeated` at +1.2 s; the layer ends |
-| boss_p2 | `ko` | the player loses against a form | normal KO, then `defeat` |
-| ko | `round_end` | `match.rounds && !match.complete` | at KO + 1.3 s: `mus_stinger_round_win` if the listener won the round, or always in local versus. Nothing on a lost round. |
-| round_end | versus / fight | the next round's versus or countdown | layer off; `intense` is re-evaluated for the new round |
-| ko | `victory` / `defeat` / `draw_end` | `phase === 'result'` (or the online result), with no `transforming` | `mus_stinger_victory` or `_defeat`; draw has no stinger. `sceneDuck −8` while it plays if `cue.carryFight`. |
-| victory, defeat | `carry` | `cue.carryFight` | the bed continues, no layer, ambience continues |
-| any fight state | `+lowHealth` | `listener !== null && hp[listener]/maxHp[listener] < 0.25`, in fight / final_round / boss_* | `lowpassHz = 1200`, `heartbeat = 1 + 0.25 × (1 − hp/(0.25 × max))` |
-| any fight state | `+paused` | `paused` | `lowpassHz = 1800` (the min with lowHealth), `sceneDuck −6`, ambience −10 dB |
+| any | `silent` | `cue.feedbackHold` | everything off; scopes kept; edges that happen meanwhile fire after it |
+| any | `menu` / `story_map` | `fightMusicCue` track `menu` / `story` | layer, ambience and heartbeat off; low health, last hit and boss intros forgotten |
+| no card answered yet | `versus` | `started && versusOpen`, once per card, no boss to introduce | `mus_stinger_versus`, or `mus_stinger_story_encounter` for a story card opened from the menu or map; zone ambience, no crowd |
+| no card answered yet | `boss_intro` | the card of a guardian, or of a chain's first bout (once per chain id) | `mus_stinger_boss_intro` + `sfx_boss_intro_roar`; bed held at −18 dB |
+| versus, menu, story_map, round_end, carry, results | `fight` / `final_round` / `boss_p1` / `boss_p2` | `fightStarting`: started, card closed, no KO, phase `fight` or a countdown word | a boss form → `boss_p2`; a boss fighter bout → `boss_p1`; `intense(s)` → `final_round` + `mus_stinger_final_round`; else `fight` |
+| boss_intro | `boss_p1` / `boss_p2` | ≥ `BOSS_INTRO_SECONDS` (2.4 s), card closed, phase intro or fight or a countdown word | a −18 dB scene one-shot released on the next bar |
+| fight | `final_round` | `intense(s)`, latched until the KO | `mus_stinger_final_round`; layer `mus_layer_<bed>` from the next bar |
+| boss_p1 | `boss_p2` | guardian: rival health < 40 % (`GUARDIAN_P2_AT`) | `sfx_boss_phase_riser`, `sfx_boss_transform_hit` at +2.4 s, `RISER_DUCK` −12 dB until the hit, released on the bar; layer `mus_layer_boss` |
+| a fight state or ko | `boss_p2` | chain: `boss.transforming` rises (a form reveal after a won bout, or a second transform) | `sfx_boss_phase_riser` (from a KO: at KO + 0.6 s, after the near-silence); bed held at −18 dB (first form) or −12 dB (second) while transforming; at the end `sfx_boss_transform_hit` and a one-shot at that depth released on the bar |
+| boss_defeated, silent, menu, … | `boss_p2` | VMU blackout: `transforming` rises outside a fight | `mus_stinger_boss_intro` + `sfx_boss_intro_roar`; bed −18 dB; ambience off through the blackout; released on the bar, no transform hit |
+| fight, final_round, boss_p1, boss_p2 | `ko` | a KO edge (online: confirmed only) | KO timeline (§6). Time-out: `mus_stinger_time_up` instead of the boom. Perfect (the listener, or anyone in local versus, wins at full health; not chains): `mus_stinger_perfect` at +1.3 s |
+| same | `boss_defeated` | the listener wins on a last form (`vmu`, `mecha`, `art`, `dragon`, `juicy`) | KO timeline with `sfx_boss_defeat_explosion` (+0.22 s; VMU +0.30 s) and `mus_stinger_boss_defeated` at +1.2 s |
+| ko | `round_end` | best-of-3 not complete, ≥ 1.3 s after the KO | `mus_stinger_round_win` if the listener won (any win in local versus) and no perfect stinger played; nothing on a lost round |
+| ko | `victory` / `defeat` / `draw_end` | phase `result`, ≥ 0.5 s after the KO | `mus_stinger_victory_<zone>` (no zone: `mus_stinger_victory`), plus `sfx_crowd_cheer` 0.2 s after it for a guardian in the yacht or bar; `mus_stinger_defeat`; a draw has none. The winner of a best-of-3 comes from the round wins |
+| victory, defeat, draw_end, boss_defeated | `carry` | `cue.carryFight`, once the stinger has played | the bed continues, no layer, ambience on |
 
 `intense(s)`:
-- Best-of-3 (`match.rounds`): the round is the final round, meaning `round ≥ 3` or `wins = [1,1]`, or it is match point,
-  meaning `wins[0] === 1 || wins[1] === 1 || draws === 1`.
-- Otherwise (story, online, classic, chapter clock): `min(hp/maxHp) < 0.35`, or `match.remaining !== null && match.remaining < 15`.
+- Best-of-3 (`match.rounds`): only a true final round, both sides at one win (1–1). Match point alone and drawn rounds
+  are not.
+- Otherwise (story, online, classic, chapter clock): `min(hp/maxHp) < 0.35`, or `match.remaining < 15` s.
 
-Hysteresis: once the layer is on it stays on until `ko`, so a health bar hovering at 35% never toggles it.
-Ambience runs from `versus` until the stinger at the end of the result, and keeps going under `carry`.
+Modifiers (in the fight states `fight`, `final_round`, `boss_p1`, `boss_p2`):
+- **Low health** (listener only): enter below 25 %, exit above 30 % (`LOW_HEALTH_AT` / `LOW_HEALTH_EXIT`). Low-pass
+  1.2 kHz and the heartbeat at `1 + 0.25 × (1 − share/0.25)`, between 1 and 1.25.
+- **Last-hit tension**: when a K.O. would decide the match (`koDecides`: a single-round fight, a boss form, or a
+  best-of-3 round the other side wins the match with), a deciding side at or below 12 % health (`LAST_HIT_AT`; exit at
+  16 %) is one heavy hit from the end. The bed's sustained level goes to −4 dB at most and the heartbeat runs at 1.25
+  for every listener. Off in dummy, guard and tutorial, between fights and during a transform; it ends at the KO frame,
+  where the near-silence takes over.
+- **Pause** (any on-screen state): music −8 dB under a 900 Hz low-pass (the lower one wins with low health), ambience −10 dB.
 
-### 3.3 Bar clock (pure; also used by the engine)
+Sustained bed level (`sceneDuckDb`) is the deepest of: `boss_intro` −18; `ko` and `boss_defeated` −12 (the KO outro);
+`round_end` −8; a chain transform −18 or −12; last hit −4; pause −8.
+
+Ambience: the zone bed plays from the versus card to the result (and on under carry). The zone crowd loop
+(`amb_crowd_<bed>`) plays from FIGHT! to the result. The weather overlay follows the bed. Everything is off through the
+VMU blackout.
+
+Scopes in the directive: `boot`; `story` when the track is story or the mode is story; on screen, the stage zone, the
+recorded bed's zone and `weather`; `boss` and the form scopes while a boss is set. The scopes array and the ambience
+object are kept by reference while unchanged, and empty cue, duck and scope lists are shared frozen arrays.
+
+### 3.3 Bar clock (pure; the engine uses the same maths)
 
 ```ts
-export interface BedClock { startedAt: number; loopStart: number; loopEnd: number; bpm: number; beatsPerBar: 4 }
 export const BED_BPM: Record<RecordedBed, number> = { trenches: 128, city: 125, yacht: 125, castle: 125, verse: 125, bar: 125, ranch: 125, hatchery: 125 };
 export function barPosition(c: BedClock, now: number) {
     const bar = 60 / c.bpm * c.beatsPerBar, len = c.loopEnd - c.loopStart;
@@ -237,8 +338,10 @@ export function nextLayerStart(c: BedClock, now: number, lookahead = 0.05): { at
 }
 ```
 
-`startFightSample` records `startedAt = now` and the region; the bed starts at buffer offset `loopStart`.
-`bedClock()` returns null when no recorded bed is playing; with no clock, layers are not started.
+The engine's versions are `nextBedBar` and `layerEntry` in `src/audio.ts` (the same grid, plus the layer rate).
+`startFightSample` records `startedAt = now` and the loop region; the bed starts at buffer offset `loopStart`.
+`bedClock()` returns null when no recorded bed is playing; with no clock, layers do not start and `'bar'` releases fall
+back to their hold. A streamed bed moves `startedAt` each time the engine wraps it.
 
 Why the layer stays in phase:
 - Every bed is a whole number of 8-bar phrases: 192, 192 and 160 bars.
@@ -246,517 +349,464 @@ Why the layer stays in phase:
 - So a sample-exact loop that starts at bed bar `n` with offset `(n mod 8)` bars stays in phase across the bed's wrap.
 
 Layer files:
-- Their region comes from `sampleLoopRegion(len, rate, 8 × bar, encoderDelaySamples, 48000)`.
-- The QA test checks that `catalog.loop.seconds === 8 × 240/bpm` and that `bedLoopSeconds / layerSeconds` is a whole number.
-- With a context that is not 48 kHz (the fallback at `audio.ts:527`), each start is re-aligned; drift is at most 1 sample per loop.
+- Their region comes from `clipLoopRegion`, which uses the catalog `loop.seconds` (8 × 240 / bpm) and the 1105-sample
+  priming. `tests/sound-catalog.test.ts` checks the length and that each bed loop is a whole number of layers.
+- With a context that is not 48 kHz each start is re-aligned; drift is at most 1 sample per loop.
 
 `mus_layer_boss` is written at 125 BPM. On a Trenches bed (128 BPM) the engine plays it at `playbackRate = 128/125`.
-The layer is unpitched drums, so the 2.4% speed-up is inaudible. `barPosition` uses the bed's BPM.
+The layer is unpitched drums, so the 2.4 % speed-up is inaudible.
+
+The story-map loop is 28 bars at 125 BPM (53.76 s). Ambience, crowd and weather beds loop at 28.5 s.
 
 ### 3.4 Coexisting with `fightMusicCue` and carry
 
-- `fightMusicCue`, `MusicCueInput` and `carryFight` stay exported and unchanged. `updateAudio` replaces its two calls
-  (`audio.fightBed`, `audio.music`) with `audio.direct(director.update(snapshot))`. The directive carries the identical `track` and `bed`.
-- Under carry, the result screen keeps `track = 'fight'`. The director goes to `carry`: no layer, and the stinger plays ducked over the bed.
-- Opening the story map still switches to `story`. That is now the recorded `mus_story_map`, with the synth as fallback.
-  Cutscenes between fights that keep `carryStage` still carry the fight bed, the same as today (`SOUND_QA` Part 3 §2).
+- `fightMusicCue`, `MusicCueInput` and `carryFight` stay exported and unchanged. `updateAudio` calls
+  `audio.direct(director.update(snapshot))`; the directive carries the identical `track` and `bed`.
+- Under carry, the result screen keeps `track = 'fight'`. The director goes to `carry`: no layer, and the stinger plays
+  ducked over the bed.
+- Opening the story map switches to `story`: the recorded `mus_story_map`, with the synth as fallback. Cutscenes between
+  fights that keep `carryStage` still carry the fight bed (`SOUND_QA` Part 3 §2).
 
 ---
 
-## 4. Event mapping (WP3)
+## 4. Event mapping (WP3, done)
 
-### 4.1 `SoundTracker` gets a second output, and its legacy output is frozen
+Ids and triggers per sound are in [SOUND_MAP.md](SOUND_MAP.md); this section is the detection logic.
 
-`collect()` keeps returning exactly today's `SoundCue[]`. `audio-events.test.ts:56-109` pins it, and those tests stay
-untouched. A shared private `step(s, listener)` computes both lists in **one** diff pass:
-`collect()` returns `.legacy` and `collectEvents()` returns `.events: SoundEvent[]`. Calling both on one frame returns
-the same cached result. `main.ts` switches to `collectEvents()`.
+### 4.1 `SoundTracker.collectEvents` (second output; legacy `collect()` frozen)
 
-No new `SoundName` is added and no file is added to `sfx/combat/`, so `combat-sfx.test.ts` stays as it is. New sounds
-are catalog `SoundId`s, and each event carries `legacy` for the fallback.
+`collect()` keeps returning exactly the old `SoundCue[]` (`audio-events.test.ts` pins it; `combat-events.test.ts`
+checks a golden run of 2224 events and that `collect()` is byte-identical with or without `collectEvents()` on the same
+frame). One diff pass per frame feeds both. No `SoundName` and no file in `sfx/combat/` was added; new sounds are
+catalog ids, and each event carries `legacy` where one fits. Online, `collectEvents` leaves out `sfx_ko_impact` and
+turns the K.O.'d body's `ko` crash into `sfx_bodyfall`: `main.ts` plays `sfx_ko_impact` from the confirmed `ko` event.
 
-| Event (detection in `collectEvents`) | Ids | Legacy |
+| Event (detection) | Ids | Legacy |
 |---|---|---|
-| Move start: light, low, airLight / medium, airMedium, launcher / heavy, sweep, airHeavy | `sfx_whoosh_{light,medium,heavy}` (swing only) | `whooshLight`… |
-| Melee hit (`hit` effect with a striker, freeze 4/6/9) | `sfx_impact_{light,medium,heavy}`, now always played, with no `attackCovered` suppression | `hitLight`… |
-| Counter-hit (`hit` with colour `#ff8844`, `combat.ts:161`) | adds `fx_counter_hit` | — |
-| Block / just-defend | `block` / `justDefend` clips only, with no impact | same |
-| Chip (defender hp drops on a frame with a `block` effect at the defender) | adds `fx_chip` | — |
-| Grab start, with no catch yet | `sfx_whoosh_light` at volume 0.5 | `whooshLight` |
+| Move start: light, low, airLight / medium, airMedium, launcher / heavy, sweep, airHeavy | `sfx_whoosh_{light,medium,heavy}` (swing only; whiff, block and hit alike) | `whooshLight`… (fallback is the synth voice only) |
+| Grab start with nothing caught | `sfx_whoosh_light` at 0.5 | `whooshLight` |
+| Team Special start | the bespoke `special_*` clip, or `sfx_special_<family>_activate` | `teamSpecial` |
+| Team Special contact (`special` effect) | `sfx_special_<family>_impact` (last contact at 1.25); none for a bespoke clip, which contains its contacts | — |
+| Partner assist in / out | `sfx_assist_enter` / `sfx_assist_exit` | — |
+| Bolt reaches startup | `sfx_proj_<family>_fire` | `shot` |
+| Melee hit (`hit` with a striker; freeze 4/6/9) | `sfx_impact_{light,medium,heavy}` (always; no "attack covered" suppression) | `hitLight`… |
+| Counter-hit (`hit` colour `#ff8844`) | adds `sfx_counter_hit`, and `sfx_crowd_gasp` at +0.1 s | — |
+| Projectile hit (no melee striker) | `sfx_proj_<family>_impact` | `shotImpact` |
+| Block / just-defend | `atk_block` / `atk_justdefend` only, no impact | `block` / `justDefend` |
+| Chip (the defender loses health on a guarded frame) | adds `sfx_chip` at +30 ms | — |
 | Throw catch (`throwState` null → set) | `sfx_throw_catch` | `throw` |
-| Throw release (`phase` hold → release) | `sfx_throw_slam` (duck: impact). Suppresses the release `hit` effect and the thrown fighter's body fall for 40 frames. | `hitLight` |
-| Knockdown floor hit (`hit` at `y ≥ FLOOR−20`) | `sfx_body_fall` | `hitMedium` |
-| Jump (grounded → airborne, `vy < 0`, `reaction === null`) | `sfx_jump` (launcher chase-jump `vy ≤ −17`: volume 1.2) | — |
-| Land (airborne → grounded, no reaction) | `sfx_land` | — |
-| Footsteps: grounded, no move, no reaction, `!dash`, `\|dx\| > 0.5`; each `stepDistance(id)` px of accumulated `\|dx\|` (default 56 = half of the 112 walk cycle) | `sfx_footstep` (4 variants), volume 0.45, run ×1.15 | — |
-| Wake-up (`reaction.phase` down → rise) | `sfx_wakeup_quick` if `riseDelay ≤ 6`, else `sfx_wakeup` | — |
-| Combo tick (`f.combo` rises to 2 or more) | `fx_combo_tick`, `rate = 1 + 0.03 × min(combo−1, 10)` | — |
-| Meter full (`pips` < 3 → 3) | `fx_meter_full` (opponent: volume 0.5) | — |
-| Relay ready (notice starts with `RELAY READY`, or `[P1 ]RELAY READY`) | `fx_relay_ready` | — |
-| Clean finish (`charge` effect) | `atk_charge` (existing) | `charge` |
-| Dash / tech | existing clips | `dash` / `tech` |
-| Low timer (`matchDepth.remaining` crosses each whole second ≤ 10) | `fx_timer_tick` (pan 0) | — |
-| Bolt reaches startup | `fx_proj_<family>_fire`, with `family = projectileFamily(fighterId)` | `shot` |
-| Projectile hit (`ranged`) | `fx_proj_<family>_impact` | `shotImpact` |
-| Projectile clash (count drops by 2 with no new `hit` effect) | `fx_proj_clash` | — |
-| Team Special start, fighter with own file | own `special_*` clip, covered (no per-contact sound) | `teamSpecial` |
-| Team Special start, the 228 others | `fx_special_<family>_start` | `teamSpecial` |
-| Team Special contact (`special` effect) | `fx_special_<family>_impact` (max 2 instances; the last contact volume 1.25) | `hitSpecial` |
-| KO, win/lose | **not** emitted here. The director and announcer own them (§3.2, §4.3). | — |
-| `catScratch` | ignored (explicit) | — |
+| Throw release (hold → release) | `sfx_throw_slam` (duck impact); the release hit and the thrown fighter's body fall are covered for 40 frames | `hitLight` |
+| Throw break (`THROW BREAK` notice) | `atk_tech` | `tech` |
+| Knockdown floor hit | `sfx_bodyfall`; a K.O.'d body lands with `ko` (ko_01) | `hitMedium` / `ko` |
+| K.O. frame (winner set) | `sfx_ko_impact` (local; online from the confirmed event) | `ko` |
+| Jump (grounded → airborne, `vy < 0`, no reaction) | `sfx_jump` (launcher chase-jump at 1.2) | — |
+| Land (airborne → grounded, not a knockdown) | `sfx_land` | — |
+| Footsteps (grounded, no move or reaction, not dashing) | `sfx_footstep` per 56 px walked, 0.45 (running 0.57) | — |
+| Wake-up (down → rise) | `sfx_quick_rise` when `riseDelay ≤ 6`, else `sfx_wakeup` | — |
+| Launch reaction (`vy ≤ −8`) / knockdown flight at the wall | `sfx_launch_whoosh` / `sfx_wall_thud` | — |
+| Combo tick (combo rises to 2+) | `sfx_combo_tick`, a semitone up per hit (cap 12), 0.8; at 5+ `sfx_crowd_cheer` (240-frame cooldown) | — |
+| Meter (pips rise) | clean finish to 3: `sfx_relay_ready` (+0.25 s); 3 otherwise: `sfx_meter_full`; else `sfx_meter_pip` | `charge` |
+| Clean finish / dash / pumpkin | `atk_charge` / `atk_dash` / `sfx_proj_thrown_impact` | `charge` / `dash` / `shotImpact` |
+| Projectile clash / reflect | `sfx_projectile_clash` / `sfx_projectile_reflect` | — |
+| Low timer (each whole second ≤ 10) | `sfx_low_timer_tick` | — |
+| KO, win/lose | **not** emitted here: the director and the announcer own them (§3.2, §4.3) | — |
 
-`IGNORED_TRIGGERS = ['catScratch', 'pumpkin(never emitted)', 'practice refill', 'juggle cap', 'wall stop', 'block push']`.
-The coverage test asserts that every effect kind and every detection above maps to a `SoundId` or to this list.
+`IGNORED_TRIGGERS` lists what is silent on purpose (`catScratch`, practice refill, juggle cap, block push, win/lose,
+move recovery and cancels). The coverage test asserts that every effect kind is voiced or ignored and that every
+emitted id is a catalog id.
 
-### 4.2 Family classifiers (`src/specialFamily.ts`, pure, tested over all 255 fighters)
+### 4.2 Family classifiers (`src/specialFamily.ts`)
 
-```ts
-export type SpecialFamily = 'fire'|'electric'|'water_ice'|'dark'|'holy_gold'|'cash'|'toxic'|'earth'|'martial';
-export type ProjectileFamily = 'energy'|'electric'|'sharp'|'liquid'|'coin'|'heavy'|'flare'|'beam';
-```
+There is no element field in the data, so each fighter's Team Special family and projectile family were classified
+once in [special_families.json](special_families.json) (rules and per-fighter results; summary in SOUND_MAP.md).
+`scripts/build-special-families.mjs` copies them into `specialFamily.ts` as compact tables, and
+`tests/special-family.test.ts` keeps the two in sync.
+- 12 special families: fire, electric, water, ice, wind, shadow, holy, cash, toxic, cosmic, mech, martial. The 27
+  fighters in `FIGHTER_SPECIAL_FILES` keep their bespoke clip (`specialFamily` is null for them); the other 228 get a family.
+- 6 projectile families: energy, spark, shard, coin, splat, thrown (all shapes covered).
+- `fighterSoundIds(id)` returns the activate (or bespoke) id, the impact id when there is one, and the two projectile
+  ids; `prepareFighters` requires their scopes.
 
-`specialFamily(id)` takes the first rule that matches:
-1. A `FIGHTER_SPECIAL_FILES` entry returns null (the fighter has its own clip).
-2. `SPECIAL_FAMILY_OVERRIDES[id]`, a hand-authored table that starts empty.
-3. Keywords in `COMBAT_STYLES[id].specialName`:
-   - fire: SUN, SOLAR, FLARE, FLAME, EMBER, BLAZE, HEAT
-   - electric: LASER, FLASH, SHOCK, SIGNAL, VOLT, PULSE, CIRCUIT
-   - water_ice: REEF, RAIN, STREAM, TIDE, FROST, ICE, SNOW
-   - dark: NIGHT, SHADOW, GHOST, LUNAR, ECLIPSE, VOID
-   - holy_gold: GOLD, HOLY, HALO, CROWN, PRISM
-   - cash: COIN, BITCOIN, SEVENS, MARKET, CASH, PUMP
-   - toxic: SMOKE, ACID, TOXIC, SPORE
-   - earth: FAULT, ATLAS, CRASH, SLAB, QUAKE, ROCK
-4. `power`: slow → water_ice, drain → dark, slam and launch → earth, pull → dark.
-5. `projectileFamily` → special family: flare → fire, electric and beam → electric, liquid → water_ice, coin → cash,
-   heavy → earth, sharp → holy_gold, energy → by `ROSTER[id].color` hue (red/orange → fire, cyan/blue → electric,
-   purple → dark, green → toxic, yellow → holy_gold).
-6. The default is `martial`.
+### 4.3 Announcer (`src/announcer.ts`, pure, `AnnouncerTracker.collect(s)`)
 
-`projectileFamily(id)` maps `COMBAT_STYLES[id].projectile.shape`:
-
-| Family | Shapes |
+| Snapshot edge | Lines |
 |---|---|
-| energy | orb, ring, darkRing |
-| electric | spark, pixel, lowerTorsoBolt |
-| beam | eyeLaser, mindBeam, or any shape with `beamLength` |
-| sharp | prism, needle, arrow, twin |
-| liquid | drop, acid, pelvicStream |
-| coin | coin, chadCoin, seven, yellowEight, ethereum, gift |
-| heavy | boulder, rock, scrap, egg, pumpkin, painting, referenceB, skullBones |
-| flare | sun, heart, brokenHeart |
-| default (energy) | serpent, chain, paw, catToss, miniSproto, retain, joint |
+| Countdown `'3'` | `ui_countdown_tick`, plus best-of-3 `vo_round_1` / `vo_round_2`, or `vo_final_round` when `round ≥ 3` or wins are 1–1 (in place of "three"); single round `vo_count_3` |
+| Countdown `'2'`, `'1'` | `ui_countdown_tick` + `vo_count_2` / `vo_count_1` |
+| Countdown `'FIGHT!'` | `vo_fight`, legacy `roundStart` (the old early `play('roundStart')` is gone) |
+| `ko` edge, by time | `sfx_time_buzzer`, `vo_time` at +0.10 s, then `vo_draw` at +1.0 s on a draw |
+| `ko` edge, by K.O. | `vo_double_ko` (draw) or `vo_ko`, at +0.45 s |
+| `ko` edge, winner at full health | `vo_perfect` at +1.3 s |
+| Phase → `result`, match decided, not transforming | `vo_you_win` / `vo_you_lose` from the listener's side; local versus `vo_player_1_wins` / `vo_player_2_wins`; a drawn match `vo_draw` (not twice after a time-out draw); +0.35 s. Online only after a confirmed KO |
+| A boss appears (a guardian at its card, each story form once its fight starts, never while transforming) | `vo_boss_warning` at +0.6 s |
 
-`signature:N` shapes go by `SIGNATURE_OBJECTS[N].icon` (`powerArt.ts:215`):
-- sun, torch → flare;
-- bottle, bubble → liquid;
-- gear, cartridge, satellite, camera, mic, brain → electric;
-- fist, mitten, claw, axe, nunchuk, fang, case → heavy;
-- medal, crown, button, pendant, marble → coin;
-- snow, feather, star → sharp;
-- anything else → energy.
-
-If importing `powerArt.ts` pulls DOM or image imports into node tests, the icon table is copied into `specialFamily.ts`
-and a test keeps it in sync. `fighterSoundIds(id)` returns the 2 special ids plus the 2 projectile ids for that fighter,
-and the engine's `prepareFighters` loads them.
-Tests:
-- all 255 fighters resolve;
-- the 27 bespoke fighters return null;
-- no family holds more than 45% of the 228;
-- the result is deterministic.
-
-### 4.3 Announcer (`src/announcer.ts`, pure, `AnnouncerTracker.collect(s: AudioSnapshot): SoundEvent[]`)
-
-| Moment (snapshot edge) | Line |
-|---|---|
-| Countdown shows `'3'` | best-of-3: `vo_final_round` when `round ≥ 3` or `wins = [1,1]`, else `vo_round_<n>`; single round: `vo_ready` |
-| Countdown `'2'` and `'1'` | `fx_timer_tick` at −6 dB (`'3'` is under the round call) |
-| Countdown `'FIGHT!'` (age 180, `fightCountdown.ts:19`) | `vo_fight`, legacy `roundStart`. **`main.ts:195`'s `play('roundStart')` is removed.** |
-| `ko` edge, `byTime` | `vo_time` at +0.10 s, then `vo_draw` at +1.0 s if `winner === 2` |
-| `ko` edge, by KO | `vo_double_ko` (`winner === 2`) or `vo_ko`, at +0.45 s |
-| `ko` edge, the winner at full health (`hp[w] === maxHp[w]`) | `vo_perfect` at +1.3 s |
-| Result (phase → `result`, match complete or single round, not `transforming`) | `listener !== null`: `vo_you_win` / `vo_you_lose`; local versus: `vo_player_1_wins` / `vo_player_2_wins`; drawn match: `vo_draw` (unless `byTime` already said it). Fires at +0.35 s after the result stinger. |
-| Boss form fight starts (chain), or guardian versus | `vo_boss_warning` at +0.6 s after the boss sting |
-| Story loss result view | `vo_continue` (WP4 dispatches it, §4.6) |
-| Online `time_up` outcome | `vo_time` (in `showOnlineResult`) |
+Practice modes (dummy, guard, tutorial) get the countdown only. There is no `vo_continue` and no `vo_ready`: the game
+has no continue screen, and the countdown voice replaces "get ready".
 
 ### 4.4 Rollback rules
 
-Hit feel (whooshes, impacts, blocks, throws, movement) comes from **predicted** state, with today's guards:
-- effect birth keys;
-- the ≤ 3-frame effect age limit;
-- edge detection;
-- the 30 ms dedupe.
+Hit feel (swings, impacts, blocks, throws, movement) comes from **predicted** state, with these guards:
+- effect keys by kind, coarse place (`round(x/16)`, `round(y/16)`) and birth frame, so a rebuilt spark moved a few
+  pixels by a correction is not voiced again;
+- effects older than 3 frames when first seen are silent (`EFFECT_AGE_LIMIT`);
+- a move, throw or projectile first seen 4 or more frames after it began is a rollback rebuild and silent
+  (`MOVE_AGE_LIMIT`); a move with the same slot and id within ±2 birth frames counts as already voiced;
+- movement cues are skipped when the observed frame jumped by more than 3 (`MOVEMENT_GAP_LIMIT`);
+- a frame read twice is silent; a reload and re-simulation of the same inputs adds nothing.
 
-New guards, used only by `collectEvents`:
-- Move age guard: a move is voiced only if `move.t ≤ 3` when it is first seen. It is keyed
-  `(slot, id, birth = frame − t)`, and a move with the same slot and id within ±2 birth frames counts as already voiced.
-  This stops late whooshes and the replay after a start-shifting correction. It does not mute a misprediction.
-- Effect events also use a coarse key, `kind|round(x/16)|round(y/16)|birth`. A rebuilt spark that a correction moved a
-  few pixels is then not voiced again.
-- Movement cues (jump, land, footsteps) are skipped when the observed frame jumped by more than 3 frames (a rollback catch-up).
+Announcer, KO near-silence, stingers and results come from **confirmed** state online: `OnlineEvent` `ko` carries
+`winner`, `hp` and `byTime` (`net/onlineMatch.ts`, client only; the hub bundle is unaffected). A predicted KO that is
+corrected away makes no call and no duck. The countdown is local presentation, so it is safe.
 
-Announcer, KO near-silence, stingers and result come from **confirmed** state online:
-- `OnlineEvent` `{kind:'ko'}` (`net/onlineMatch.ts:15`) becomes `{kind:'ko'; winner: 0|1|2; hp: [number, number]}`, filled in `observer.after` from `s`.
-- `main.ts` stores it as `confirmedKoInfo`. The snapshot's `ko` online comes only from it.
-- Latency is the remote input delay plus the ping (about 50–150 ms), which falls inside the KO near-silence.
-- A predicted KO that is later corrected away makes no announcer call and no duck.
-- The countdown is local presentation, so it is safe.
+### 4.5 Story bosses (`src/bossSounds.ts`, pure, `BossSoundTracker.collect(state, boss)`)
 
-### 4.5 Story bosses (`src/bossSounds.ts`, pure, `BossSoundTracker.collect(state, boss): SoundEvent[]`)
+`storyBoss.ts` is not edited; the tracker diffs the `StoryBoss` record it already keeps. Story bosses are local only.
 
-`storyBoss.ts` itself is not edited. `StoryBoss` already exposes `warning`, `pending`, `releasedAt`, `blasts`,
-`impacts`, `shieldReadyAt` and `startFrame`. Story bosses are local only, so there is no rollback concern.
-
-| Detection | Id |
+| Detection | Ids |
 |---|---|
-| `warning` null → set (beat 24) | `sfx_boss_telegraph` (pitch by form: dragon 0.85, giant 0.8, mecha and juicy 1.0, art 1.1, vmu 1.2), plus a form flavour sound (§5) |
-| A new `owner: 1` projectile (each pending shot at `age === at`) | `sfx_boss_volley_<kind>`. `art`: missile → missile; laser → laser; orb, diamond → cannon; roller → roller; seed, bolt → spit. Max 3 instances, steal oldest; each shot after the first in a volley at volume 0.7. |
-| `blasts` grows | `sfx_boss_blast` (duck: impact) |
-| `impacts` grows (a player shot hit the boss) | `sfx_boss_hit_metal` (mecha, juicy, vmu) or `sfx_boss_hit_flesh` (giant, dragon, art) |
-| A player `bossAutoShot` spawns | `sfx_boss_autoshot`, volume 0.35, max 1 |
-| `bossBeam` / `bossBall` spawns | `fx_proj_beam_fire` / `fx_proj_heavy_fire` |
-| Player hp drops | `sfx_impact_heavy`, plus `fx_counter_hit` at volume 0.6 |
-| `shieldReadyAt` jumps | `justDefend` clip; player dash → `dash`; jump → `sfx_jump` |
-| Form defeat (`target.hp` → 0) | the director handles `boss_defeated` |
+| A new form (start, or giant → mecha) | its entry sound at +0.25 s (`FORM_ENTRY_SOUND`): dragon `sfx_boss_dragon_roar`; giant and art `sfx_boss_giant_step`; mecha and juicy `sfx_boss_mecha_stomp`; vmu `sfx_boss_mecha_servo` |
+| `warning` null → set (beat 24, 52 frames before the shot) | `sfx_boss_telegraph` at the form's rate (`TELEGRAPH_RATE`: dragon 0.85, giant 0.8, mecha and juicy 1.0, art 1.1, vmu 1.2), plus the form's flavour (§5, `TELEGRAPH_FLAVOUR`) |
+| A boss shot released (`bossHazard`, owner 1) | `sfx_boss_volley_missile` (missile), `_roller` (roller), else `_energy`; later shots of one volley at 0.7 |
+| `blasts` grows | `sfx_boss_explosion_small` |
+| `impacts` grows (a player shot hit the form) | `sfx_boss_hit` |
+| The player's `bossAutoShot` / `bossBeam` / `bossBall` | `sfx_boss_player_shot` (0.35) / `_beam` / `_ball` |
+| `shieldReadyAt` jumps | `sfx_boss_shield` |
+| Player dash / air jump | `atk_dash` / `sfx_jump` (ground jumps come from `collectEvents`) |
+| Player hp drops | `sfx_impact_heavy` + `sfx_counter_hit` at 0.6 |
 
-### 4.6 UI cues (WP4: `src/uiSounds.ts` + menu files)
+Owned elsewhere: the director plays `sfx_boss_intro_roar`, `sfx_boss_phase_riser`, `sfx_boss_transform_hit`,
+`sfx_boss_defeat_explosion` and the stingers; the announcer plays `vo_boss_warning`; `main.ts` plays `sfx_boss_blackout`
+where the VMU blackout starts.
 
-`uiSound(id)` dispatches `CustomEvent('sproto-ui-sound', {detail: {id}})`, following the `sproto-menu-ui` pattern
-(`selectionMenu.ts:105`), so the menu files never import `audio.ts`. `installUiSounds(audio, gate)` adds the one
-listener; `main.ts` calls it. A specific cue dispatched inside a button's `onclick` runs before the document `click`
-listener, so the generic click is skipped by `chainedUi()` (`main.ts:157`).
+### 4.6 UI cues (WP4, done: `src/uiSounds.ts` + menu files)
 
-| Action | Id | Trigger file |
+`uiSound(id)` dispatches `CustomEvent('sproto-ui-sound', {detail: {id, …}})`, so the menu files never import audio code
+(`uiSounds.ts` imports nothing). `installUiSounds(audio, gate)` adds the one listener; `main.ts` calls it, and the gate
+stamps the UI chain time so the generic focus or click cue of the same press stays quiet.
+
+| Action | Id | Trigger |
 |---|---|---|
-| Focus move (generic) | `ui_move` (= `ui_select.mp3`) | `main.ts:160` (kept) |
-| Roster portrait cursor | `ui_cursor_tick` (legacy `menuMove`) | `selectionMenu.ts:110-125` `navigate` |
-| Button press (generic) / back | `ui_confirm` / `ui_back` | `main.ts:165,178` (kept, through the legacy names) |
-| Pick fighter or rival, partner confirm | `ui_lock_in` | `selectionMenu.ts:96` `choose`, `partnerPicker.ts:63` |
-| Random fighter / random stage | `ui_random_roll` | `selectionMenu.ts:36`, `:103` |
-| Pause open / resume | `ui_pause_open` / `ui_pause_close` | `main.ts:622-628` (`pause`), `start()` |
-| Opponent found | `ui_match_found` | `main.ts:1177` |
-| Connection lost / match unavailable | `ui_connection_lost` | `main.ts:1125-1127` |
-| Result overlay (local and online) | `ui_result_tally` | `main.ts:1330,1339`, `showOnlineResult` `:1241` |
-| Story map node select | `ui_map_node` | `campaignMap.ts` (node click or focus) |
-| Chapter arrival (`scene(next, true)`) | `ui_chapter_unlock` + `mus_stinger_chapter_clear` | `storyMode.ts` arrival path |
-| Cutscene panel advance | `ui_panel_swoosh` | `storyCutscene.ts` panel change |
-| Cutscene text reveal tick | `ui_text_blip` (at most 1 per 60 ms) | `storyCutscene.ts:96` timer |
-| Versus card shown | `ui_versus_slam` (the director pairs it with the stinger) | `versusScreen.ts:32` |
-| Story loss result | `vo_continue` | `storyMode.ts` result view, `winner !== 0` |
+| Focus move, slider (generic) | `ui_select` (legacy `menuMove`) | `main.ts` `focusin` / `change` |
+| Button press / back (generic) | `ui_confirm` / `ui_back` (legacy `menuConfirm` / `menuBack`) | `main.ts` `click`, `sproto-menu-ui` |
+| Roster or partner cursor | `ui_cursor` (legacy `menuMove`) | `selectionMenu.ts`, `partnerPicker.ts` |
+| Pick fighter or rival, partner confirm / back | `ui_lock_in` / `ui_back` | `selectionMenu.ts`, `partnerPicker.ts` |
+| Random fighter or stage | `ui_random_roll` | `selectionMenu.ts` |
+| Pause open / resume | `ui_pause_open` / `ui_pause_close` (once each) | `main.ts` `pause`, `start` |
+| Opponent found / connection lost or forfeit | `ui_match_found` / `ui_connection_lost` | `main.ts` online flow |
+| Result tally (local, online, story) | `ui_result_tally` | `main.ts`, `storyMode.ts` |
+| Hub reward toast, story rewards | `ui_reward_chime` | `main.ts`, `storyMode.ts` |
+| Story map node | `ui_map_node_select` | `campaignMap.ts` |
+| Chapter arrival | `mus_stinger_chapter_clear` + `ui_chapter_unlock` | `storyMode.ts` |
+| Cutscene panel advance / text reveal | `ui_cutscene_swoosh` / `ui_dialog_blip` (at most one per 60 ms) | `storyCutscene.ts` |
+| Versus card | `ui_versus_slam` (the director adds the stinger) | `versusScreen.ts` |
 
-`main.ts` edits belong to the integration step (§9).
+`UI_SOUND_IDS` is checked against the catalog (`ui` bus, or the listed exception `mus_stinger_chapter_clear`), and
+every `uiSound('…')` literal in `src/` is a UI sound id (`tests/ui-sounds.test.ts`).
 
 ---
 
 ## 5. Boss tension plan
 
-Layers: `Z` is `mus_layer_<zone>` and `B` is `mus_layer_boss`. "KO timeline" is §6. "Flavour" is the form sound added to each telegraph.
+Layers: `Z` is `mus_layer_<zone>` and `B` is `mus_layer_boss`. "KO timeline" is §6. "Flavour" is the form sound added to
+each telegraph (`TELEGRAPH_FLAVOUR`); "entry" is the form's own sound when it appears (`FORM_ENTRY_SOUND`).
 
 | Boss (encounter) | Intro | Phases | Final blow / defeat |
 |---|---|---|---|
-| **Artdude → MEGA ARTCHICK** (246, Hatchery) | Versus of Artdude: `boss_intro` (−18 dB dip, boss sting, `vo_boss_warning`), then Z from FIGHT!. | Artdude bout: Z. Artchick bout: Z continues (same bed, so the layer stays phase-locked). `art-fusion` / `mega-woman-growth`: riser, dip −18, transform hit on the bar. MEGA ARTCHICK form: B. Flavour: paint-burst splat (telegraph pitch 1.1). | KO near-silence → `sfx_boss_defeat_explosion` → `mus_stinger_boss_defeated`. |
-| **Nick → NICK & DRAGON** (247 bout 1, Verse) | The `nick-juicy` intro clip runs under the bed; `boss_intro` at versus. | Nick fighter: Z. `nick-mount`: riser, dip. Dragon form: B. Flavour: `sfx_boss_dragon_roar` on the Dragonfire and Wing-volley warnings. | Defeat explosion; `nick-flight` outro under the boss_defeated stinger. |
-| **Juicy → JUICY MECHA** (247 bout 2) | No new intro (same gauntlet); `vo_boss_warning` when the form fight starts. | Juicy fighter: Z. `juicy-robot`: riser. Form: B. Flavour: `sfx_boss_mecha_servo` on every warning, cannon thumps. | Defeat explosion, stinger. |
-| **Morelight → GIANT MORELIGHT** (248, Verse) | The `morelight` opening cutscene stops the carry (`SOUND_QA` Part 3 §2), so the bed restarts. `boss_intro` at versus. | Fighter: Z. `morelight-smoke`: riser, dip −18. Giant form: B. Flavour: `sfx_boss_giant_step` on the Ground-roll and Spit-screen warnings. | No defeat yet: the giant's KO is a transform. |
-| **MORELIGHT MECHA** (248) | — | `morelight-shrink` / `morelight-mecha`: second riser, dip −12, B continues (§3.2 row "second transform"). Flavour: `sfx_boss_mecha_stomp` + servo. | Defeat explosion, `mus_stinger_boss_defeated`; ejection/wizard outro. |
-| **VMU – FINAL BOSS** (248) | Blackout entry (1.5 s, `main.ts:1280`): bed dipped −18 dB, near-silence, `mus_stinger_boss_intro` + `sfx_boss_intro_roar`, `vo_boss_warning`. The release lands on a bar when the form fight starts. | Straight to B (it is the final phase). Low health below 25% gives the 1.2 kHz low-pass plus heartbeat. Flavour: telegraph at pitch 1.2 and a laser charge. | `vmu-shield` / `vmu-black-hole`: KO near-silence held 300 ms (the longest), explosion, `mus_stinger_boss_defeated`, then the bed fades into the "White Step" ending. |
-| **Captain Green** (83, Yacht) | `boss_intro` at versus. | Z from FIGHT!; below 40% rival health: riser, then B (guardian p2). | Normal KO timeline, `mus_stinger_victory`, plus `fx_crowd_cheer` (yacht crowd). |
-| **Sun God** (156, Castle) | Same. | Z, then B below 40%. | KO, victory. |
-| **Pissing Sproto** (192, Bar) | Same. | Z, then B below 40%. | KO, victory, crowd cheer. |
-| **Golden Sproto** (245, Hatchery) | Same. | Z, then B below 40%. Its own `special_golden_sproto_crosscurrent_01` stays. | KO, victory. |
+| **Artdude → MEGA ARTCHICK** (246, Hatchery) | Versus of Artdude: `boss_intro` (−18 dB, boss sting, roar), `vo_boss_warning`, then Z from FIGHT!. | Artdude and Artchick bouts: Z (same bed, so the layer stays phase-locked). `art-fusion` / `mega-woman-growth`: riser, −18 dB, transform hit and release on the bar. MEGA ARTCHICK form: B. Entry: giant step. Flavour: paint splat (`sfx_proj_splat_impact`, telegraph rate 1.1; the art form loads `projectile:splat`). | KO near-silence → `sfx_boss_defeat_explosion` → `mus_stinger_boss_defeated`. |
+| **Nick → NICK & DRAGON** (247 bout 1, Verse) | `boss_intro` at versus. | Nick fighter: Z. `nick-mount`: riser, −18 dB. Dragon form: B. Entry: dragon roar. Flavour: `sfx_boss_dragon_roar` on the Dragonfire and Wing-volley warnings. | Defeat explosion, boss-defeated stinger. |
+| **Juicy → JUICY MECHA** (247 bout 2) | No second intro (one per chain id); `vo_boss_warning` when the form fight starts. | Juicy fighter: Z. `juicy-robot`: riser. Form: B. Entry: mecha stomp. Flavour: `sfx_boss_mecha_servo` on every warning; the cannons are its volleys. | Defeat explosion, stinger. |
+| **Morelight → GIANT MORELIGHT** (248, Verse) | The `morelight` opening cutscene stops the carry, so the bed restarts. `boss_intro` at versus. | Fighter: Z. `morelight-smoke`: riser, −18 dB. Giant form: B. Entry: giant step. Flavour: `sfx_boss_giant_step` on the Ground-roll and Spit-missile-screen warnings. | No defeat yet: the giant's KO is a transform. |
+| **MORELIGHT MECHA** (248) | — | `morelight-shrink` / `morelight-mecha`: second riser, −12 dB, B continues. Entry: mecha stomp. Flavour: servo, then stomp at +0.12 s. | Defeat explosion, `mus_stinger_boss_defeated`. |
+| **VMU – FINAL BOSS** (248) | Blackout entry: `sfx_boss_blackout` (main.ts), bed −18 dB, ambience off, `mus_stinger_boss_intro` + `sfx_boss_intro_roar`, `vo_boss_warning`. Released on a bar when the form fight starts; no transform hit. | Straight to B. Low health below 25 % gives the 1.2 kHz low-pass and heartbeat; last-hit tension below 12 %. Entry: servo. Flavour: servo on every warning, `atk_charge` on the Laser burst (telegraph rate 1.2). | Near-silence held 300 ms (the longest), explosion at +0.30 s, `mus_stinger_boss_defeated`. |
+| **Captain Green** (83, Yacht) | `boss_intro` at versus, `vo_boss_warning`. | Z from FIGHT!; below 40 % rival health: riser (−12 dB, `RISER_DUCK`), transform hit at +2.4 s, then B, released on the bar. | Normal KO timeline, `mus_stinger_victory_yacht`, then `sfx_crowd_cheer` 0.2 s after it. |
+| **Sun God** (156, Castle) | Same. | Z, then B below 40 %. | KO, `mus_stinger_victory_castle`. |
+| **Pissing Sproto** (192, Bar) | Same. | Z, then B below 40 %. | KO, `mus_stinger_victory_bar`, crowd cheer. |
+| **Golden Sproto** (245, Hatchery) | Same. | Z, then B below 40 %. Its own `special_golden_sproto_crosscurrent_01` stays. | KO, `mus_stinger_victory_hatchery`. |
 
 Chapter-end rivals (60 s clock, `storyRules.ts`) get no boss intro. Their layer starts when the timer goes below 15 s
-or health goes below 35%.
+or health goes below 35 %.
 
 ---
 
 ## 6. Ducking and the KO near-silence
 
-| Duck | Node | Depth | Attack | Hold | Release |
+All ducks are keyed and the deepest active one wins (§2.1). "Sustained" levels are the director's `sceneDuckDb` /
+`ambienceDuckDb`, ramped linearly (0.1 s down, 0.9 s up; ambience 0.3 s down). `bar` means: held until the next bed
+bar, then released over 0.3 s.
+
+| Duck | Key (path) | Depth | Attack | Hold | Release |
 |---|---|---|---|---|---|
-| Announcer or character line | `duckVoice` | −6 dB | 30 ms | clip length | 300 ms |
-| Heavy impact (`fx_ko_boom`, `sfx_boss_blast`, `sfx_boss_transform_hit`, `sfx_throw_slam`, `sfx_boss_defeat_explosion`) | `duckImpact` | −4 dB | 10 ms | 250 ms | 300 ms (at most 1 per 400 ms) |
-| Stinger over a playing bed (versus, carry victory) | `duckScene` | −8 dB | 50 ms | stinger length | 500 ms |
-| Boss intro / transform | `duckScene` | −18 dB (−12 for the 2nd transform) | 80 ms | until the sting ends and a fight phase starts | on the next bar, 300 ms |
-| Pause | `duckScene` + low-pass 1.8 kHz | −6 dB | 100 ms | while paused | 300 ms |
-| Low health | low-pass 1.2 kHz | — | τ 0.15 s | while hp < 25% | τ 0.3 s |
+| Announcer or character line (any voice-bus sound) | `voice` (beds and stingers) | −6 dB | 30 ms | line length | 300 ms |
+| Heavy impact (`duck: 'impact'`: `sfx_ko_slowmo_boom`, `sfx_throw_slam`, `sfx_boss_phase_riser`, `sfx_boss_transform_hit`, `sfx_boss_defeat_explosion`) | `impact` (beds and stingers) | −4 dB | 10 ms | 250 ms | 300 ms, at most one per 400 ms |
+| Stinger over a bed (`STINGER_DUCKS`; any music one-shot outside the director) | `scene` / `stinger` (beds) | −8 dB | 50 ms | stinger length | 500 ms |
+| Boss intro stinger | sustained in `boss_intro`, then a `scene` one-shot | −18 dB | 80 ms | at least 2.4 s, until the fight starts | `bar` |
+| Boss defeated stinger | sustained (KO outro) | −12 dB | — | the `boss_defeated` state | — |
+| Guardian phase riser (`RISER_DUCK`) | `scene` | −12 dB | 80 ms | 2.4 s, until the transform hit | `bar` |
+| Chain transform (`TRANSFORM_DUCK`) | sustained while transforming, then a `scene` one-shot | −18 dB first form and VMU entry, −12 dB second transform | 0.1 s ramp | while transforming | `bar` |
+| KO near-silence (music and ambience) | `scene` + ambience `oneshot` | −30 dB | 10 ms | 220 ms (VMU 300 ms) | 300 ms |
+| KO outro | sustained in `ko` / `boss_defeated` | −12 dB | 0.1 s ramp | the state | 0.9 s ramp |
+| Between best-of-3 rounds | sustained in `round_end` | −8 dB | 0.1 s ramp | the state | 0.9 s ramp |
+| Last-hit tension | sustained | −4 dB | 0.1 s ramp | while ≤ 12 % (exit 16 %) | 0.9 s ramp |
+| Pause | sustained + low-pass 900 Hz; ambience sustained −10 dB | −8 dB | 0.1 s (ambience 0.3 s) | while paused | 0.9 s |
+| Low health | low-pass 1.2 kHz | — | τ 0.15 s | below 25 %, until above 30 % | τ 0.3 s |
+| KO crowd swell | ambience `oneshot` | +4 dB | 150 ms | 2 s | 1 s |
+
+A stinger's duck is skipped when the sustained level is already at or below it, so a versus stinger over a boss intro
+adds nothing, and a deeper duck is never lifted.
 
 KO timeline. `t0` is the frame the KO is detected: locally the KO frame, online the confirmed event.
 
 | t | What happens |
 |---|---|
-| 0 | The killing hit plays as normal (the sfx bus is not ducked). `duckScene` goes to **−30 dB in 25 ms** and `ambDuck` to −20 dB. The KO gate drops new sfx with priority below 60 for 300 ms. Heartbeat and low-pass are released. |
-| 0.22 s | `fx_ko_boom` (legacy `ko` → `ko_01.mp3`) triggers the impact duck. Boss defeat uses `sfx_boss_defeat_explosion`, and VMU waits until 0.30 s. |
-| 0.30 s | `duckScene` releases to **−12 dB over 0.4 s**. The bed is audible under the outro; the layer stops at the next bar. |
-| 0.45 s | `vo_ko` / `vo_double_ko` (the −6 dB voice duck stacks, so the bed sits around −18 dB under the call). |
-| 1.3 s | `vo_perfect` if it applies. Best-of-3 round not complete: `mus_stinger_round_win`. |
-| result (outro end, about 1.6 s locally) | Track goes null and the bed fades over 0.6 s as today. `mus_stinger_victory` / `_defeat` plays at full level, followed by `vo_you_win` at +0.35 s. Under carry the bed comes back to −8 dB for the stinger, then 0 dB. Ambience fades over 1 s. |
+| 0 | `sfx_ko_impact` (the killing hit; the sfx bus is not ducked, §10 item 3). Music near-silence: `scene` −30 dB in 10 ms; ambience −30 dB the same way. The KO gate drops new sfx under priority 60 for 300 ms. Heartbeat, low-pass and last-hit tension end. Time-out instead: `sfx_time_buzzer` and `mus_stinger_time_up`. |
+| 0.10 s | Time-out: `vo_time`. |
+| 0.22 s | `sfx_ko_slowmo_boom` (impact duck), or `sfx_boss_defeat_explosion` on a boss defeat. The near-silence starts to release (VMU: both at 0.30 s). |
+| 0.45 s | `vo_ko` / `vo_double_ko`. Its −6 dB voice duck is shallower than the −12 dB outro, so the bed stays at −12 dB. |
+| 0.53 s | The near-silence has released to the outro level (−12 dB; ambience to 0). The crowd swell (+4 dB) starts on the ambience. |
+| 0.9 s | `sfx_crowd_roar_ko` (not on a time-out). |
+| 1.0 s | Time-out draw: `vo_draw`. |
+| 1.2 s | Boss defeat: `mus_stinger_boss_defeated`. |
+| 1.3 s | Perfect: `vo_perfect` and `mus_stinger_perfect`. Best-of-3 not complete: `round_end`, with `mus_stinger_round_win` for a won round (unless the perfect stinger played). |
+| result (≥ 0.5 s; about 1.6 s locally) | The track goes null and the bed fades over 0.6 s as before; the zone victory or the defeat stinger plays at full level (queued after any stinger still playing), `vo_you_win` … at +0.35 s. Under carry the bed comes back from −8 dB for the stinger, then 0 dB. Ambience fades over 1 s. |
 
-Local KO slow-motion (20 frames at 0.4×, `main.ts:1410`) lasts about 0.83 s of real time, so the boom and the call
-land inside it. Online has no slow-motion.
+The body of a K.O.'d fighter landing plays `ko` (ko_01) when it hits the floor. Local KO slow-motion (20 frames at
+0.4×) lasts about 0.83 s of real time, so the boom and the call land inside it. Online has no slow-motion.
 
 ---
 
 ## 7. Manifest and catalog
 
-`docs/audio/sound_manifest.json` is the canonical record and is **not shipped**: it lives outside `public/`.
-It holds one entry per id with the §7 fields of AUDIO_SPEC plus `offset`, `loop`, `legacy`, `duck` and
-`qa: {lufs, truePeakDb, leadingSilenceMs, seamClick}`. `status` is `existing`, `new`, `synth` or `planned`.
-The asset sessions write `source` and `qa`.
+`docs/audio/sound_manifest.json` is the canonical record and is **not shipped**: it lives outside `public/`. It holds one
+entry per id: `id`, `bus`, `group`, `files`, `variants`, `loop`, `priority`, `maxInstances`, `gainDb`, `pitchJitter`,
+`scope`, `triggers`, `status`, `fallback`, `notes`, `source`, and where needed `duck`, `offset`, `legacy`,
+`loopSeconds`, `qa`. `status` is `existing` (kept file, or a shared-pack file), `new` (made in the overhaul, delivered
+or not) or `synth` (a code-only placeholder). 231 entries: 54 existing, 169 new, 8 synth.
 
-`src/soundCatalog.ts` is the runtime table:
+`fallback` follows AUDIO_SPEC §9 (lead decision):
+- `legacy:<SoundName>`: the old named sound through `play()`, its recorded clip or synth voice;
+- `synth:<SoundName>`: that synthesised voice only, never its clip (the three swings);
+- `synth:SONGS.<track>`: the synthesised song (the menu theme and the zone themes; the music engine owns it);
+- a catalog id: play that id instead;
+- `null` or no field: silence.
+Seven entries still name a `synth_*` placeholder (`synth_win`, `synth_lose`, `synth_menu`, `synth_round_start`,
+`synth_song_story`); the builder maps them to their legacy names (§11).
 
-```ts
-export const SOUND_CATALOG = { /* id → CatalogEntry */ } as const satisfies Record<SoundId, CatalogEntry>;
-```
+`src/soundCatalog.ts` is **generated** from the manifest by `scripts/build-sound-catalog.mjs` (`npm run audio:catalog`;
+without `--write` it checks that the file is current, and `scripts/run-all.mjs` runs it that way):
+- every manifest id except the `synth_*` placeholders becomes an entry; `SOUND_IDS` in `src/audioTypes.ts` is the same
+  list, 223 ids;
+- an entry whose file is missing under `public/` gets `planned: true` and always falls back (105 today, §11);
+- `mus_menu` and `mus_zone_*` get `engine: 'bed'` (the bed engine plays them, never as clips); a file left out of the
+  build by `vite.config.ts` `DIST_EXCLUDE` (`ko_alt`) gets `engine: 'none'`;
+- loops get `loop.seconds` from the bed specs, 8 bars for layers, 28 bars at 125 BPM for the story map, 28.5 s for
+  ambience, crowd and weather, or `MEASURED_LOOPS` (`sfx_heartbeat_loop` 6.04 s); every file carries the 1105-sample priming;
+- `IMPACT_DUCKS` adds `duck: 'impact'` to the heavy one-shots; a manifest `duck` wins.
 
-Id list (`SOUND_IDS`, fixed in WP0):
+Id groups (`SOUND_IDS`; full table in SOUND_MAP.md):
 
 | Group | Ids |
 |---|---|
-| music | `mus_layer_{trenches,city,yacht,castle,bar,verse,hatchery,ranch,boss}`, `mus_stinger_{victory,defeat,round_win,versus,chapter_clear,boss_intro,boss_defeated}`, `mus_story_map` |
-| ambience | `amb_{trenches,city,yacht,castle,bar,verse,hatchery,ranch}`, `amb_weather_{rain,storm,snow_wind,night_insects}` |
-| voice | `vo_{round_1,round_2,round_3,final_round,fight,ko,double_ko,perfect,time,draw,you_win,you_lose,player_1_wins,player_2_wins,ready,boss_warning,continue}`; `vo_michael_retain` (existing `fighters/voices/retain.wav`) |
-| sfx/move | `sfx_whoosh_{light,medium,heavy}` (3 variants each), `sfx_footstep` (4), `sfx_jump` (2), `sfx_land` (2), `sfx_body_fall` (2), `sfx_wakeup`, `sfx_wakeup_quick`, `sfx_throw_catch`, `sfx_throw_slam` |
-| impacts | `sfx_impact_{light,medium,heavy}`: **existing** `combat/atk_{light,medium,heavy}_01.mp3` played from `offset` = the measured impact onset (WP1 measures it; the default starting points are 0.10, 0.12 and 0.16 s). No new file goes into `combat/`. |
-| sfx/fx | `fx_{counter_hit,chip,combo_tick,meter_full,relay_ready,ko_boom,timer_tick,heartbeat,crowd_cheer,crowd_gasp,proj_clash}`, `fx_proj_<energy\|electric\|sharp\|liquid\|coin\|heavy\|flare\|beam>_{fire,impact}`, `fx_special_<fire\|electric\|water_ice\|dark\|holy_gold\|cash\|toxic\|earth\|martial>_{start,impact}` |
-| sfx/boss | `sfx_boss_{intro_roar,telegraph,volley_missile,volley_laser,volley_cannon,volley_roller,volley_spit,phase_riser,transform_hit,blast,hit_metal,hit_flesh,defeat_explosion,mecha_stomp,mecha_servo,dragon_roar,giant_step,autoshot}` |
-| ui | `ui_move` (existing `audio/sfx/ui_select.mp3`), `ui_{confirm,back,lock_in,random_roll,cursor_tick,pause_open,pause_close,match_found,connection_lost,result_tally,map_node,chapter_unlock,panel_swoosh,text_blip,versus_slam}` |
+| existing | `atk_{light,medium,heavy,grab,ranged,block,justdefend,tech,dash,charge,special}`, `ko`, `ko_alt`, 27 bespoke `special_*`, `ui_select`, `vo_retain`, `mus_menu`, `mus_zone_{trenches,city,yacht,castle,bar,verse,hatchery,ranch}`; shared pack `sfx_heartbeat_loop`, `sfx_boss_phase_riser`, `sfx_boss_transform_hit` |
+| music | `mus_layer_{8 zones,boss}`, `mus_stinger_{victory,defeat,round_win,versus,chapter_clear,boss_intro,boss_defeated,perfect,time_up,final_round,story_encounter}`, `mus_stinger_victory_<zone>` (8), `mus_story_map` |
+| ambience | `amb_<zone>` (8), `amb_crowd_<zone>` (8), `amb_weather_{rain,storm,snow_wind,night_insects}` |
+| voice | `vo_{round_1,round_2,final_round,count_3,count_2,count_1,fight,ko,double_ko,perfect,time,draw,you_win,you_lose,player_1_wins,player_2_wins,boss_warning}` |
+| movement and combat | `sfx_{footstep,jump,land,bodyfall,quick_rise,wakeup,launch_whoosh,wall_thud}`, `sfx_whoosh_{light,medium,heavy}`, `sfx_throw_{catch,slam}`, `sfx_impact_{light,medium,heavy}` (own files in `audio/sfx/fx/`, not cut from `atk_*`), `sfx_{counter_hit,chip,combo_tick,ko_slowmo_boom,ko_impact,meter_pip,meter_full,relay_ready,assist_enter,assist_exit}` |
+| specials, projectiles | `sfx_special_<12 families>_{activate,impact}`, `sfx_proj_<6 families>_{fire,impact}`, `sfx_projectile_{clash,reflect}` |
+| boss | `sfx_boss_{intro_roar,telegraph,volley_missile,volley_energy,volley_roller,explosion_small,phase_riser,transform_hit,defeat_explosion,mecha_stomp,mecha_servo,dragon_roar,giant_step,hit,player_shot,player_beam,player_ball,shield,blackout}` |
+| crowd, hud | `sfx_crowd_{cheer,gasp,roar_ko}`, `sfx_{low_timer_tick,heartbeat_loop,time_buzzer}` |
+| ui | `ui_{confirm,back,cursor,lock_in,random_roll,pause_open,pause_close,match_found,connection_lost,result_tally,map_node_select,chapter_unlock,cutscene_swoosh,dialog_blip,versus_slam,countdown_tick,reward_chime}` |
 
-Paths follow the decisions: `audio/ambience/`, `audio/music/{layers,stingers,story}/`, `audio/voice/announcer/`,
-`audio/sfx/{move,fx,boss}/` and `audio/ui/`.
+Paths: `audio/ambience/`, `audio/music/{layers,stingers,story}/`, `audio/voice/announcer/`, `audio/sfx/{move,fx,boss}/`
+and `audio/ui/`.
 
-Tests to add (the existing `combat-sfx`, `audio-events` and `fight-song` tests are not edited):
-- **`tests/sound-catalog.test.ts`** (WP1):
-  - `SOUND_IDS` equals the catalog keys, which equal the manifest ids.
-  - The manifest fields equal the catalog fields (bus, group, files, variants = files.length, loop, priority, maxInstances, gainDb, pitchJitter, scope).
-  - Every file exists and starts with `ID3`/`RIFF`, unless the manifest says `planned`. A `planned` entry must have `legacy` or a `ui`/`music` bus, so it can fall back.
-  - Every `.mp3` under the new folders is referenced (no orphan ships). The `sfx/combat` folder is not listed by the catalog except through `offset` entries.
-  - Each layer's `loop.seconds` is 8 × 240/bpm, and every bed loop is a whole number of layers.
-  - Size ceilings: ui < 20 KB, sfx < 60 KB, stinger < 160 KB, layer < 300 KB, ambience < 320 KB, story < 1.2 MB, new total ≤ 9 MB.
-  - Asset QA hook: each `qa` block is within the targets (sfx peak ≤ −1 dBFS and lead silence < 5 ms; ambience −24 ± 2 LUFS; music −16 to −12 LUFS and TP ≤ −1 dBTP; loops have `seamClick === false`).
-    `npm run audio:qa` (a new script) runs `~/games/audio-overhaul/scripts/process-audio.mjs --check` and rewrites `qa`. It is not part of CI, because it needs ffmpeg.
-- **`tests/music-director.test.ts`** (WP2):
-  - `track` and `bed` equal `fightMusicCue` over every combination of the 6 inputs.
-  - `barPosition` and `nextLayerStart` with a fake clock: 125 and 128 BPM, mid-bar, a lookahead roll-over, past the loop wrap, offset `(n mod 8) × bar`.
-  - Every transition row in §3.2.
-  - The KO timeline offsets.
-  - Online without confirmation stays silent.
-  - The boss chain sequences: art, nick+juicy, morelight→giant→mecha→vmu, and a guardian's 40% switch.
-  - The low-health hysteresis.
-  - `weatherFor` keywords.
-- **`tests/combat-events.test.ts`** (WP3): the real sim, as in `audio-events.test.ts`.
-  - A whiff gives only `sfx_whoosh_*`. A landed heavy gives whoosh and `sfx_impact_heavy`. A blocked heavy gives whoosh and block, with no impact.
-  - A throw gives catch and slam, with no `sfx_body_fall` or `sfx_impact_*` within 40 frames.
-  - A knockdown gives `sfx_body_fall`. Jump and land fire. 120 px of walking gives 2 footsteps.
-  - Counter-hit and meter full fire.
-  - `collect()` output is identical before and after (a golden run of 600 CPU frames).
-  - Rollback: a move first seen at t = 5 is silent; a same-frame re-read gives `[]`; a load and re-simulate of the same inputs adds no duplicates.
-  - Coverage: every emitted id is in `SOUND_IDS`, and every effect kind is handled or in `IGNORED_TRIGGERS`.
-  - Plus `tests/special-family.test.ts`, `tests/announcer.test.ts`, and `tests/boss-sounds.test.ts` (two periods of `stepStoryBoss` with no input: a telegraph at beat 24, a volley per shot from beat 76, then defeat).
-- **`tests/ui-sounds.test.ts`** (WP4):
-  - Every `UI_SOUND_IDS` id is a catalog id on bus `ui`, or the music or voice exceptions listed in §4.6.
-  - Each trigger file in the §4.6 table contains `uiSound('<id>')`.
-  - The other way: every `uiSound('…')` literal in `src/` is a catalog id.
-- **Trigger lint** (WP1): every string literal matching `/^(sfx|fx|ui|vo|mus|amb)_[a-z0-9_]+$/` in `src/` is a `SoundId`, which catches typos.
+Tests (the existing `combat-sfx`, `audio-events` and `fight-song` tests are not edited):
+- `tests/sound-catalog.test.ts`: `SOUND_IDS` = catalog keys = manifest ids; the catalog is current and copies the
+  manifest fields; every delivered file is real audio and every missing one is planned; fallback chains are loop-free
+  and use catalog ids and SoundNames only; no missing swing, body fall or throw slam falls back to a whole `atk_*`
+  clip; no orphan file in the new folders; layers are 8 bars and beds whole numbers of layers; size ceilings (ui
+  < 20 KB, sfx < 60 KB, stinger < 160 KB, layer < 300 KB, ambience < 320 KB, story < 1.2 MB, new total ≤ 12 MB); `qa`
+  blocks within the asset targets; the **trigger lint** (every sound-id literal in `src/` is a catalog id); the bar
+  clock; and the engine with every new file planned (the game sounds as before) and with the delivered catalog.
+- `tests/audio-engine.test.ts` (fake Web Audio, `tests/audio-engine-fake.ts`): the graph reaches the destination only
+  through the ceiling; deepest-wins ducks; voice, bus and global limits, stealing with a 15 ms fade and the KO gate;
+  the repeat gap; variants and jitter; node pooling; unlock from `interrupted` and on context failure; the hidden-tab
+  fades; failed files; the API guard; mute; scopes and the directive (same object, equal object, the story loop);
+  the audio log; streamed beds.
+- `tests/music-director.test.ts`: track and bed equal `fightMusicCue` over every input; the bar clock at 125 and
+  128 BPM; weather keywords against the shipped locations; every state row of §3.2; the KO timeline; online
+  confirmation; the boss chains (art, nick + juicy, morelight → giant → mecha → vmu) and a guardian's 40 % switch;
+  low-health and last-hit hysteresis; pause; stinger and riser ducks; robustness; steady state.
+- `tests/combat-events.test.ts`, `tests/special-family.test.ts`, `tests/announcer.test.ts`, `tests/boss-sounds.test.ts`,
+  `tests/ui-sounds.test.ts`, `tests/audio-guard.test.ts` (the guard, the iOS notice, `updateAudio` behind the guard, the
+  reused snapshot).
+- `npm run audio:qa` (`scripts/audio-qa.mjs`) measures delivered files with `process-audio.mjs --check` and, with
+  `--write`, stores each result as the entry's `qa` block. It needs ffmpeg and is not part of CI.
 
 ---
 
-## 8. Budget
+## 8. Budget and runtime checks
 
-Estimate of new audio (MP3, 48 kHz):
+New audio delivered so far (MP3, 48 kHz), measured:
 
-| Kind | Files | Size |
+| Kind | Ids | Size |
 |---|---|---|
-| Ambience beds (done) | 8 × 285,644 B | 2.29 MB |
-| Weather overlays | 4 × 28.5 s @ 80 k | 1.14 MB |
-| Layers | 9 × 15.36 s @ 128 k | 2.21 MB |
-| Stingers | 7 × 2–5 s @ 128 k | 0.45 MB |
-| Story loop | 32 bars, 61.44 s @ 128 k | 0.98 MB |
-| Announcer | 17 × about 1.2 s @ 96 k mono | 0.25 MB |
-| Movement, fx, families, boss, ui | about 110 files @ 96 k mono, 0.2–1.5 s | about 1.1 MB |
-| **Total** | | **about 8.4 MB** (target 9 MB or less) |
+| Zone ambience beds | 8 | 2.29 MB |
+| Weather overlays | 4 | 1.14 MB |
+| Intensity layers (8 zones + boss) | 9 | 2.21 MB |
+| Stingers | 7 | 0.64 MB |
+| Story-map loop | 1 | 0.86 MB |
+| Announcer | 17 | 0.27 MB |
+| SFX and shared pack | 21 (24 files) | 0.38 MB |
+| **Total** | 67 + 3 shared-pack | **7.79 MB** |
 
-`DIST_BUDGET_MB` moves from 700 to **710** (`scripts/dist-content-check.mjs:122`):
-- main measures 694.6 MB, so the new audio makes it about 703.0 MB, which is over 700;
-- 710 leaves about 7 MB of headroom, about what the art had before;
-- record the old and new numbers in the PR and the CI log.
+Still to come (105 planned ids, 120 files in `docs/audio/resume_plan.json`): about 100 short SFX/UI files, 8 crowd loops
+and 12 stingers, roughly 5 MB more at the current sizes. That would take the new audio to about 12.8 MB, over the
+12 MB ceiling in `tests/sound-catalog.test.ts` (§11).
 
-Also in `dist-content-check`: bundle `src/soundCatalog.ts` and `need()` every non-`planned` catalog file. Catalog paths
-have no leading `/`, so the literal-path scan at `:113` does not see them.
+`DIST_BUDGET_MB` moved from 700 to **710** (`scripts/dist-content-check.mjs`):
+- main measured 694.6 MB; the release dist measures **702.3 MB** with `npm run build:release`, under the new limit;
+- the remaining planned files would bring it to roughly 707 MB;
+- `dist-content-check` bundles `src/soundCatalog.ts` and requires every non-planned catalog file (catalog paths have no
+  leading `/`, so the literal-path scan does not see them).
 
-`scripts/audio-smoke.mjs` (`clipMB` = decoded clip cache only, not beds or the menu):
+`scripts/audio-smoke.mjs` (headless Chromium). `clipMB` is the decoded catalog-clip cache only, not the
+beds, the menu theme or the combat clips.
 
-| Check | Today | New |
-|---|---|---|
-| Beds at boot | `bedsHeld === 0` | unchanged |
-| Beds in a fight | `bedsHeld <= 2` | unchanged (beds only) |
-| Clip PCM at boot | — | `clipMB <= 8` (ui about 0.5, announcer about 4, move and fx about 2.5) and no `fight:*` scope |
-| Clip PCM in a Trenches fight | — | `clipMB <= 40`: boot 8, ambience 10.9, a weather overlay 10.9, the layer 5.9, families about 2. `ambience === 'amb_trenches'`, and `scopes` includes `fight:trenches`. |
-| Clip PCM in a boss fight | — | `clipMB <= 52` (adds `mus_layer_boss` 5.9 and boss sfx about 3) |
-| Story map | — | `clipMB <= 34` (adds `mus_story_map` 23.6 decoded) |
-| After leaving the fight | `fightLoop === null` | as well, within 2 s: `clipMB <= 8` and `ambience === null` |
-| Hidden tab | — | a forced `document.hidden` plus a `visibilitychange` event gives `context === 'suspended'`; visible again gives `running` |
-| Director | — | in a classic fight, `layer === null` at FIGHT!; `status().fightMusic` still follows the slider × trim (the duck nodes are separate) |
+| Check | Limit |
+|---|---|
+| Before the first input | no context, nothing played; the first keydown alone unlocks |
+| Beds | none at boot; a fight holds at most its own theme and one other |
+| Clip PCM at boot | `clipMB ≤ 8` and no `zone:*` scope |
+| Clip PCM in a Trenches fight | `clipMB ≤ 52`, `ambience === 'amb_trenches'`, scopes include `zone:trenches` |
+| Clip PCM in a boss fight (a story guardian) | `clipMB ≤ 64`, scopes include `boss`, director in a `boss_*` state |
+| Story map | `clipMB ≤ 34` (the map loop decodes only while it plays), `story` scope |
+| After leaving a fight | within 2 s, `ambience === null` and `clipMB ≤ 8` |
+| Director | in a classic fight, no layer at FIGHT!; `fightMusic` still follows the slider × trim |
+| Pause | `ui_pause_open` once; the bed is low-passed and ducked; `ui_pause_close` once; both lifted on resume |
+| Hidden tab | suspended when hidden, running when shown |
+| Mute | a labelled checkbox; saved; survives a reload and a slider move; unmuting is saved |
+| Errors | no page errors, nothing caught by the audio guard |
 
-Peak decoded memory during a fight: a bed of 118–142 MB, plus the menu theme (22 MB, kept), plus clips up to 40 MB,
-gives about 205 MB. Today's worst case is two beds, about 284 MB, so the peak does not grow.
+Peak decoded memory in a fight: a bed of 118–142 MB, plus the menu theme (22 MB, kept), plus clips up to 52 MB. The
+guardian fight measured about 42 MB of clips once the story-map loop stopped decoding outside the map (62.78 MB before).
+On devices with 4 GB or less the beds stream (§2.5), so the bed term disappears.
 
 ---
 
-## 9. Implementation plan
+## 9. Implementation plan (done)
 
-### 9.1 WP0: interfaces (the lead, one small commit before the fan-out)
+All packages have landed on this branch (commits `577beddc` and `e35a5484`, then the architecture pass that added
+`src/audioEngine{Ducks,Pool,Guard,Unlock}.ts`, `src/audioGuard.ts` and their tests). The plan is kept as the record of
+who owns what.
 
-New files: `src/audioTypes.ts` (types and `SOUND_IDS` only) and `src/specialFamily.ts` (signatures with stubs that WP3 fills in).
+### 9.1 WP0: interfaces (done)
 
-```ts
-// src/audioTypes.ts
-import type { SoundName } from './audioEvents';
-import type { FightBed, MusicCueInput, MusicTrack, RecordedBed } from './audio';
-import type { BossForm } from './storyBoss';
+`src/audioTypes.ts` holds `SOUND_IDS`, `SoundId`, `Bus`, `Weather`, `ZoneId`, `SpecialFamily`, `ProjectileFamily`,
+`Scope`, `CatalogEntry`, `SoundEvent`, `DuckRequest`, `BedClock`, `AudioSnapshot`, `MusicState`, `MusicDirective` and
+`AudioEngineV2`. Changes from the first draft:
+- ids follow the manifest (`vo_retain`, `ui_cursor`, `sfx_bodyfall`, `sfx_special_<family>_activate`, …), not the
+  draft's `fx_*` names; families are 12 and 6 (§4.2);
+- scopes are `zone:<zone id>`, `weather`, `special:<family>`, `projectile:<family>` and `boss:<form>`;
+- `CatalogEntry` gained `fallback` (a catalog id), and the generated `SoundCatalogEntry` adds `engine` and `synth`;
+- `MusicDirective.ambience` gained `crowd`, and `ambienceDuckDb` was added; the director returns a
+  `DirectorDirective` with `tension`.
 
-export const SOUND_IDS = [ /* every id in §7, in table order */ ] as const;
-export type SoundId = typeof SOUND_IDS[number];
-export type Bus = 'music' | 'ambience' | 'sfx' | 'ui' | 'voice';
-export type Weather = 'rain' | 'storm' | 'snow_wind' | 'night_insects';
-export type Scope = 'boot' | 'fight' | 'story' | 'boss' | `fight:${RecordedBed}` | `weather:${Weather}` | `fighter:${string}`;
-export type LayerId = Extract<SoundId, `mus_layer_${string}`>;
-export type AmbienceId = Extract<SoundId, `amb_${RecordedBed}`>;
+### 9.2 Work packages
 
-export interface CatalogEntry {
-    files: readonly string[];            // public-relative; variants = files.length
-    bus: Bus;
-    group: 'player' | 'enemy' | 'boss' | 'world' | 'ui' | 'announcer' | 'character' | 'music' | 'ambience';
-    priority: number;                    // 0–100
-    maxInstances: number;                // default 4
-    gainDb: number;
-    pitchJitter: number;                 // 0 | .03 | .06
-    gainJitterDb?: number;               // default 1.5; 0 for music/voice/ui
-    scope: Scope;
-    offset?: number;                     // start offset (s), impacts cut from atk_* clips
-    loop?: { seconds: number; encoderDelaySamples: number; bpm?: number; bars?: number };
-    legacy?: SoundName;                  // fallback through the existing play()
-    duck?: 'impact' | { bedDb: number }; // voice-bus entries always duck −6 dB
-    planned?: boolean;                   // file not delivered yet: fall back
-}
+| WP | Files | Status |
+|---|---|---|
+| **WP1 Engine** | `src/audio.ts`, `src/audioEngine*.ts`, generated `src/soundCatalog.ts`, `scripts/build-sound-catalog.mjs`, `src/characterVoice.ts`, `scripts/dist-content-check.mjs`, `scripts/audio-qa.mjs`, `tests/sound-catalog.test.ts`, `tests/audio-engine.test.ts` | Done: §2. |
+| **WP2 Director + integration** | `src/musicDirector.ts`, `tests/music-director.test.ts`; `src/main.ts` (snapshot, `direct`, trackers, `confirmedKoInfo`, `setHidden`, UI cues, `setRetainPlayer`, unlock and notices, mute), `src/audioGuard.ts`, `index.html` (mute), `scripts/audio-smoke.mjs` | Done: §3, §2.5, §8. |
+| **WP3 Combat, announcer, bosses** | `src/audioEvents.ts` (`collectEvents`), `src/specialFamily.ts`, `src/announcer.ts`, `src/bossSounds.ts`, `src/fightCountdown.ts` (`word`), `src/net/onlineMatch.ts` (`ko` payload), their tests | Done: §4.1–§4.5. No `src/sim/**` diff; `storyBoss.ts` untouched. |
+| **WP4 UI** | `src/uiSounds.ts`, `selectionMenu.ts`, `partnerPicker.ts`, `versusScreen.ts`, `storyMode.ts` (arrival and results only; `musicCarry` untouched), `campaignMap.ts`, `storyCutscene.ts`, `tests/ui-sounds.test.ts` | Done: §4.6. |
 
-export interface SoundEvent {
-    id: SoundId;
-    pan?: number;                        // −1..1 before PAN_SCALE
-    volume?: number;                     // linear, ≤ 1.5
-    delay?: number;                      // seconds
-    rate?: number;                       // multiplies the jittered rate
-    fighterId?: string;
-    legacy?: SoundName;                  // overrides entry.legacy
-}
+The asset sessions fill `public/audio/**` and the manifest independently. Until a file lands, its entry stays
+`planned` and falls back, so CI stays green at every merge. After a file lands, run `npm run audio:catalog`.
 
-export interface DuckRequest { node: 'scene' | 'voice' | 'impact' | 'ambience'; db: number; attack: number; hold: number; release: number | 'bar' }
-export interface BedClock { startedAt: number; loopStart: number; loopEnd: number; bpm: number; beatsPerBar: 4 }
+### 9.3 Risks and how they ended
 
-export interface AudioSnapshot {
-    now: number;                                      // seconds; fake in tests
-    cue: MusicCueInput;                               // passed to fightMusicCue unchanged
-    started: boolean; paused: boolean; versusOpen: boolean;
-    countdown: '3' | '2' | '1' | 'FIGHT!' | null;
-    phase: 'intro' | 'fight' | 'outro' | 'result' | null;
-    mode: 'cpu' | 'versus' | 'dummy' | 'guard' | 'online' | 'story' | 'tutorial';
-    listener: 0 | 1 | null;
-    zone: RecordedBed | null;
-    weather: Weather | null;
-    match: { rounds: boolean; round: number; wins: [number, number]; draws: number; complete: boolean; remaining: number | null } | null;
-    hp: [number, number]; maxHp: [number, number];
-    ko: { winner: 0 | 1 | 2; byTime: boolean; confirmed: boolean } | null;
-    boss: { id: string; kind: 'guardian' | 'chain'; form: BossForm | null; formStartedAt: number | null; transforming: boolean } | null;
-}
+- **Pinned tests.** `collect()` output, `panFor` ±0.8, the `SoundName` set and the `combat/` folder are unchanged, through
+  the frozen legacy stream, `PAN_SCALE` and catalog ids.
+- **Impact cut from `atk_*` clips.** Not needed: `sfx_impact_*` are their own files in `audio/sfx/fx/`.
+- **Telegraph length.** The telegraph window is 52 frames; `sfx_boss_telegraph` (still planned) should be a 0.8 s
+  rising alarm, or a short sting plus silence.
+- **Bar sync.** Depends on each layer's priming (1105 samples, same as the beds). Tested on the catalog values.
+- **Online KO.** Confirmed-only, so the KO call lags by the input delay plus the ping, while the KO slow-motion is
+  local only. The `OnlineEvent` change is client-only; no hub refresh is needed.
+- **Budget.** 702.3 MB of 710 MB; the planned files fit under the dist budget but not under the 12 MB new-audio test
+  ceiling (§11).
 
-export type MusicState = 'silent' | 'menu' | 'story_map' | 'versus' | 'fight' | 'final_round' | 'boss_intro' | 'boss_p1' | 'boss_p2'
-    | 'ko' | 'round_end' | 'victory' | 'defeat' | 'draw_end' | 'boss_defeated' | 'carry';
+---
 
-export interface MusicDirective {
-    state: MusicState;
-    track: MusicTrack | null;            // === fightMusicCue(s.cue).track
-    bed: FightBed;                       // === fightMusicCue(s.cue).bed
-    layer: LayerId | null;
-    ambience: { bed: AmbienceId; weather: Weather | null } | null;
-    lowpassHz: number | null;
-    heartbeat: number;                   // 0 = off, else playbackRate 1–1.25
-    sceneDuckDb: number;                 // sustained bed duck (0, −6, −8, −12, −18)
-    cues: SoundEvent[];                  // one-shots fired this update (stingers, riser, boom)
-    ducks: DuckRequest[];                // one-shot ducks (KO near-silence, …)
-    scopes: Scope[];
-}
+## 10. Deviations from AUDIO_SPEC §9
 
-/** Engine surface added by WP1 (createAudio's return value gains these). */
-export interface AudioEngineV2 {
-    playId(id: SoundId, options?: Omit<SoundEvent, 'id'>): void;
-    playEvents(events: readonly SoundEvent[]): void;
-    direct(d: MusicDirective): void;
-    requireScopes(scopes: readonly Scope[]): void;
-    bedClock(): BedClock | null;
-    setHidden(hidden: boolean): void;
-}
-```
+Each is deliberate and verified against the code. Items 9–11 were found while checking the code against §9.
 
-```ts
-// src/specialFamily.ts (WP0 stub, WP3 implements)
-export type SpecialFamily = 'fire' | 'electric' | 'water_ice' | 'dark' | 'holy_gold' | 'cash' | 'toxic' | 'earth' | 'martial';
-export type ProjectileFamily = 'energy' | 'electric' | 'sharp' | 'liquid' | 'coin' | 'heavy' | 'flare' | 'beam';
-export function specialFamily(fighterId: string): SpecialFamily | null { return 'martial'; }
-export function projectileFamily(fighterId: string): ProjectileFamily { return 'energy'; }
-export function fighterSoundIds(fighterId: string): SoundId[] { return []; }
-```
+1. **Master limiter.** Kept the calibrated mix instead of one limiter at −6 dB, knee 0, 8:1, 3 ms / 250 ms:
+   `SFX_LIMIT` (−10 dB, 30 dB knee, 8:1, 3 ms / 150 ms) on sfx and UI, then `OUTPUT_LIMIT` (−1 dB, 2 dB knee, 20:1,
+   2 ms / 50 ms) as the ceiling. `tests/audio-events.test.ts` pins both; changing them changes the shipped mix of the
+   existing music and clips.
+2. **Volume sliders stay linear** (no v² curve). A v² curve would change how every saved and default value sounds.
+   Mute is separate from master, as §9 asks.
+3. **Non-player sfx are not dipped −12 dB at the final blow.** In a 1v1 fighter every effect belongs to a player, and
+   the KO impact and slow-motion boom must stay at full level. The KO gate instead drops new sfx under priority 60 for
+   300 ms. Music and ambience do follow §9 (−30 dB, 10 ms, 220 ms, 300 ms).
+4. **Final-blow hold is 300 ms for VMU** (220 ms otherwise), to cover its explosion at 0.30 s. The crowd swell starts
+   only after the ambience near-silence has released (about KO + 0.53 s), since a swell cannot apply under a cut.
+5. **HRTF: not applicable.** The game is 2D; pan is limited to ±0.6. The iOS silent switch is respected
+   (`navigator.audioSession` is never set).
+6. **Streamed beds** on low-memory devices loop by a frame-polled wrap at the musical length, not sample-exact.
+   Decoded beds (every other device) loop sample-exact.
+7. **Manifest field names.** The fallback names follow §9. `minGapMs` (the engine uses `REPEAT_GAP_SECONDS` = 25 ms for
+   every id), `music: { bpm, beatsPerBar, bars, loopSeconds }` (loop metadata stays in the beds' JSON, the bed specs
+   and the catalog builder), `spatial`, and `duck: { db, holdMs }` (the catalog's object form is `{ bedDb }`, and no
+   manifest entry uses it yet) are not adopted.
+8. **Boss p1 → p2** changes the percussion layer from the zone layer to the boss layer on the next bar, through the
+   engine's bar clock. There is no 0.4 s crossfade of a separate p2 track: the existing arena tracks are not replaced.
+9. **Bar lookahead.** Layers start on the first bar at least 0.05 s ahead (§9: 0.1 s), and `'bar'` releases use the
+   very next bar. The beat fallback never applies: a bar is 1.875–1.92 s, under §9's 2.5 s.
+10. **Track changes are fades, not bar-quantised crossfades.** Menu, fight and story keep the shipped linear fades
+    (menu out 0.45 s, fight and the story loop in and out 0.6 s) and story carry; only the layers, ducks and
+    stingers are bar-aware. Ambience crossfades linearly (1.5 s in, 1 s out), not equal-power.
+11. **Legacy fallbacks keep ±0.8 pan.** A sound that falls back to `play(SoundName)` uses `panFor` unscaled, as the
+    pinned legacy path always has; catalog clips are scaled to ±0.6.
 
-Module signatures the packages provide:
-- `musicDirector.ts`:
-  - `class MusicDirector { update(s: AudioSnapshot): MusicDirective; reset(): void }`
-  - `barPosition`, `nextLayerStart`, `BED_BPM`, `weatherFor(title: string, zone: RecordedBed | null): Weather | null`
-- `audioEvents.ts`: `SoundTracker.collectEvents(s, listener): SoundEvent[]`.
-- `announcer.ts`: `class AnnouncerTracker { collect(s: AudioSnapshot): SoundEvent[]; reset(): void }`.
-- `bossSounds.ts`: `class BossSoundTracker { collect(state: CombatState, boss: StoryBoss | null): SoundEvent[] }`.
-- `uiSounds.ts`:
-  - `UI_SOUND_EVENT`, `uiSound(id)`
-  - `installUiSounds(audio: Pick<AudioEngineV2, 'playId'>, gate: () => boolean): () => void`
-- `fightCountdown.ts`: a `get word(): '3' | '2' | '1' | 'FIGHT!' | null` getter.
+Matching §9: gameplay never reads the audio clock; context creation in a gesture inside `try/catch`; the four
+gesture listeners, never removed, resume from any non-running state, plus the pad poll and hint; everything through
+the master and the ceiling; `admit()` picks victims first, global cap 32, lowest-priority-oldest stealing; keyed
+deepest-wins ducks; stinger duck; pause; low health (25 % / 30 %, 1.2 kHz, heartbeat at −8 dB); 15 ms steal fade;
+25 ms repeat gap; hidden-tab 50 ms / 150 ms; `?audiolog=1`; the shared heartbeat, riser and phase hit.
 
-### 9.2 Work packages (parallel; no file is edited by two packages at once)
+---
 
-| WP | Files (exclusive) | Adds | Depends on | Acceptance |
-|---|---|---|---|---|
-| **WP1 Engine** | `src/audio.ts`, new `src/soundCatalog.ts`, `src/characterVoice.ts`, `scripts/dist-content-check.mjs` (budget 710 plus catalog `need()`), new `scripts/audio-qa.mjs` + `package.json` script, `docs/audio/sound_manifest.json` schema and cross-check, `tests/sound-catalog.test.ts`, trigger lint | the bus graph of §2.1 with the 3 duck nodes and the low-pass; `clipCache`, `requireScopes` and eviction; `playId`/`playEvents` with variants, jitter, limits, priority, steal, PAN_SCALE and the KO gate; `direct()`; `bedClock()` (records `startedAt` in `startFightSample`); the recorded story loop; `setHidden`; `setRetainPlayer` hook; `status()` fields | WP0 (types); `fighterSoundIds` stub | `npm run check`, `test:fast` and `build` pass; existing audio tests unchanged and green; `status().fightMusic` still equals slider × trim; with every new file missing, the game sounds exactly as today (fallback test with `planned`) |
-| **WP2 Director** | new `src/musicDirector.ts`, `tests/music-director.test.ts`; then the **integration step**: `src/main.ts` (`updateAudio` snapshot builder, `audio.direct`, `collectEvents` / announcer / boss trackers → `playEvents`, removing `play('roundStart')` at `:195`, `setHidden` at `:917`, `installUiSounds`, the §4.6 `main.ts` call sites, `confirmedKoInfo` from `onEvent`, `setRetainPlayer`), `scripts/audio-smoke.mjs` (§8 checks) | the §3 states and transitions, bar clock, `weatherFor`, KO timeline, guardian p2 | Module work: WP0 only. Integration: after WP1, WP3 and WP4 merge (it can be written against the interfaces earlier). | Director tests pass; `fight-song.test.ts` and `audio-events.test.ts` unchanged and green; browser playtest: menu → Trenches classic → best-of-3 to 1–1 (layer on the bar) → story map (recorded loop) → story 246 (boss chain); director state log clean; no console errors; `audio-smoke` passes with the new limits |
-| **WP3 Combat, announcer, bosses** | `src/audioEvents.ts` (adds `collectEvents`; `collect` frozen), `src/specialFamily.ts` (implementation), new `src/announcer.ts`, new `src/bossSounds.ts`, `src/fightCountdown.ts` (`word` getter), `src/net/onlineMatch.ts` (`ko` payload), `tests/combat-events.test.ts`, `tests/special-family.test.ts`, `tests/announcer.test.ts`, `tests/boss-sounds.test.ts` | §4.1–§4.5 | WP0 | the new tests pass; `audio-events.test.ts` and `combat-sfx.test.ts` untouched and green; online tests (`tests/*online*`, rollback) green; no `src/sim/**` diff; `storyBoss.ts` untouched |
-| **WP4 UI** | new `src/uiSounds.ts`, `src/selectionMenu.ts`, `src/partnerPicker.ts`, `src/versusScreen.ts`, `src/storyMode.ts` (only the chapter arrival and the loss result; `musicCarry` untouched), `src/campaignMap.ts`, `src/storyCutscene.ts`, `tests/ui-sounds.test.ts` | the §4.6 dispatches; `UI_SOUND_IDS` | WP0 | `tests/ui-sounds.test.ts`; `campaign-map-smoke` and story tests green; `audio-smoke` still sees `lastSound === 'menuMove'` (cursor tick carries `legacy: 'menuMove'`) |
+## 11. Spec items not built yet
 
-Merge order:
-1. WP0.
-2. WP1, the WP2 module, WP3 and WP4 in parallel.
-3. The WP2 integration in `main.ts` and `audio-smoke`.
+| Spec | Item | Reason or next step |
+|---|---|---|
+| §3 | No voice slider: voice follows Effects × 0.9. | No new slider was a ground rule (the saved format stays). Next: a Voice slider if players ask, with a new `Volume` field and `AUDIO_MIX_VERSION` bump. |
+| §3 | Impact duck attack is 10 ms, not 30 ms. | So the dip lands with the hit. Keep unless it pumps audibly. |
+| §5 | Boss intro "deep impact": the shared pack's `sfx_boss_intro_impact` is not adopted (`sfx_boss_intro_roar` is still planned). | Copy it in as `status: existing`, the same way as the riser and phase hit, as the roar's fallback or a hit under `mus_stinger_boss_intro`. |
+| §5, §9 | Bar-quantised track transitions and the p2 crossfade. | See §10 items 8 and 10. |
+| §6, §8 | Asset QA results: no manifest entry has a `qa` block (0 of 231), so the QA test in `sound-catalog.test.ts` checks nothing yet. Its leading-silence limit is 20 ms, not §6's 5 ms. | Run `npm run audio:qa -- --write` on a machine with ffmpeg after each delivery; tighten the limit to 5 ms or record why not. |
+| §9 loudness | Sproto-Fighter is not in `ledger/loudness-scan.tsv`; stingers are not checked against −16 LUFS ± 3 LU, and the existing beds are levelled by `FIGHT_BED_SPECS` trims, not manifest `gainDb`. | Run `scripts/loudness-scan.mjs` on this repo; set stinger `gainDb` from it. |
+| §7, §9 | Manifest field names (`music`, `minGapMs`, `spatial`, `duck: { db, holdMs }`). | §10 item 7. Next: rename in the manifest, `build-sound-catalog.mjs` and `CatalogEntry` together. |
+| §7, §9 | Seven fallbacks name `synth_*` placeholder ids instead of `legacy:<name>`; 92 entries have no `fallback` field (read as null). The manifest's top-level `notes` still describes `synth-only:`. | Rewrite them as `legacy:win`, `legacy:lose`, `legacy:menuConfirm`, `legacy:roundStart`, `synth:SONGS.story`, write explicit `null`s, update `notes`, and drop the builder's mapping. |
+| §7 | The three shared-pack entries use `source.tool` / `source.flow`; §7 names them `generator` / `flow_id`. | Rename the two keys. |
+| §8 | Browser playtest: `audio-smoke` reaches a story guardian's first phase only. It does not drive a chain boss, a phase change or a boss defeat, and does not read the `?audiolog=1` director log (the state sequences are covered by unit tests only). | Add a god-mode run of encounter 246 to the smoke and assert the logged state sequence (`boss_intro → boss_p1 → boss_p2 → boss_defeated`). |
+| §8 | Budget: the planned files (about 5 MB) would exceed the 12 MB new-audio ceiling in `sound-catalog.test.ts`; the dist stays under 710 MB. | When the crowd loops land, raise the ceiling with a measured number, or encode the crowd loops lower. |
+| §1 "every action has a sound" | 105 catalog ids are `planned` (no file yet) and fall back to the old sound, a synth voice, or silence. | Generation is paused at the ElevenLabs limit; `docs/audio/resume_plan.json` lists the 120 files in priority order, in batches of 5. Run `npm run audio:catalog` after each batch. |
 
-The asset sessions fill `public/audio/**` and the manifest independently. Until a file lands, its entry stays `planned`
-and falls back, so CI stays green at every merge.
+Planned ids awaiting generation, by manifest group (105):
 
-Priority inside each package:
-1. Fix-list items: swing/impact split, block only, throw sequence, body fall, FIGHT! timing, KO/time/draw, confirmed-state announcer, the age guard, tab suspend, retain on Web Audio, instance limits and jitter.
-2. Director layers, low health and the KO near-silence.
-3. Bosses.
-4. Ambience and weather.
-5. UI polish.
-
-### 9.3 Risks
-
-- **Pinned tests.**
-  - `collect()` output, `panFor` ±0.8, the `SoundName` set and the `combat/` folder contents are all pinned.
-  - The design keeps them through a frozen legacy stream, `PAN_SCALE`, catalog ids instead of new names, and offset-cut impacts.
-  - If the owner prefers to update `audio-events.test.ts` instead, `collect()` could simply return the new behaviour. Their call.
-- **Impact cut from `atk_*` clips.** If the swing and the impact overlap too much in a file, `sfx_impact_*` needs new
-  files in `audio/sfx/move/` (about 30 KB more). Decide after WP1 measures the onsets.
-- **Telegraph length.** The telegraph is 52 frames, not 24 (§1). `sfx_boss_telegraph` should be a 0.8 s rising alarm, or a 0.3 s sting plus silence.
-- **Bar sync.** It depends on each layer MP3's priming being known and trimmed (`loop.encoderDelaySamples` per file).
-  A wrong value shifts the layer by up to 23 ms. The asset QA should measure it with the same method as the beds' JSONs.
-- **Online KO.** It is now confirmed-only, so the KO call lags by the input delay plus the ping, while the KO slow-motion is local only.
-  The `OnlineEvent` shape change is client-only (`src/net/onlineMatch.ts`). The hub sim bundle is not affected, and no hub refresh is needed.
-- **Main.ts is the only shared file.** Serialising it through the WP2 integration step is the price of parallel work.
-  WP3 and WP4 should list their exact `main.ts` hunks in their PR descriptions.
-- **Budget.** 703 MB leaves about 7 MB under the new 710 MB budget. Any art growth needs its own raise.
+| Group | Ids | Count |
+|---|---|---|
+| ui | `ui_{confirm,back,cursor,lock_in,random_roll,pause_open,pause_close,match_found,connection_lost,result_tally,map_node_select,chapter_unlock,cutscene_swoosh,dialog_blip,versus_slam,reward_chime}` | 16 |
+| hud | `ui_countdown_tick`, `sfx_low_timer_tick`, `sfx_time_buzzer` | 3 |
+| movement | `sfx_{footstep,jump,land,bodyfall,quick_rise,wakeup,launch_whoosh,wall_thud}`, `sfx_whoosh_{light,medium,heavy}` | 11 |
+| combat | `sfx_throw_catch`, `sfx_throw_slam` | 2 |
+| projectiles | `sfx_proj_{energy,spark,shard,coin,splat,thrown}_{fire,impact}`, `sfx_projectile_{clash,reflect}` | 14 |
+| specials | `sfx_special_water_impact`, and `_activate` + `_impact` for ice, wind, shadow, holy, cash, toxic, cosmic, mech, martial | 19 |
+| boss | `sfx_boss_{intro_roar,telegraph,volley_missile,volley_energy,volley_roller,explosion_small,defeat_explosion,mecha_stomp,mecha_servo,dragon_roar,giant_step,hit,player_shot,player_beam,player_ball,shield,blackout}` | 17 |
+| crowd | `sfx_crowd_{cheer,gasp,roar_ko}` | 3 |
+| ambience | `amb_crowd_<zone>` (8 zone crowd loops) | 8 |
+| music | `mus_stinger_victory_<zone>` (8), `mus_stinger_{perfect,time_up,final_round,story_encounter}` | 12 |

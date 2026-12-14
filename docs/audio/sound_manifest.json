@@ -2,7 +2,7 @@
  "version": 1,
  "game": "sproto-fighter",
  "generated": "2026-12-14T06:04:18.796Z",
- "notes": "Canonical sound map (not shipped). Paths are relative to public/. status: existing = kept file, new = generated in the audio overhaul (source.generation_id null = not generated yet), synth = code only. Triggers are render-side event names; the simulation emits nothing. Fallback = id (or synth:<SoundName>: that name through the old play(), clip or synth; or synth-only:<SoundName>: the synthesised voice only, never the clip; null = silent) played when this file is missing or not decoded.",
+ "notes": "Canonical sound map (not shipped). Paths are relative to public/. status: existing = kept file, new = generated in the audio overhaul (source.generation_id null = not generated yet), synth = code only. Triggers are render-side event names; the simulation emits nothing. Fallback = id (AUDIO_SPEC §9 names: legacy:<SoundName> = that name through the old play(), clip or synth; synth:<SoundName> = the synthesised voice only, never the clip; synth:SONGS.* = a synthesised song; null = silent) played when this file is missing or not decoded.",
  "sounds": [
   {
    "id": "atk_light",
