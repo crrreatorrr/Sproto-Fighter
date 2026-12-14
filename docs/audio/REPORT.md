@@ -3,7 +3,7 @@
 Branch `claude/audio-immersive-sound-29130c` (worktree `.claude/worktrees/audio-immersive-sound-29130c`), not pushed or merged.
 
 ## Added (counts)
-- Manifest: 231 sounds; 223 playable ids in `src/soundCatalog.ts`, 105 still `planned` (no file yet; they fall back to today's sounds).
+- Manifest: 231 sounds; 223 playable ids in `src/soundCatalog.ts`, 78 still `planned` (no file yet; they fall back to today's sounds).
 - Delivered files (all 48 kHz MP3, new folders only):
   - 12 ambience loops: 8 zone beds + 4 weather beds (rain, storm, snow wind, night insects).
   - 9 intensity layers (8 zones + boss), percussion only, bar-locked to the existing beds.
@@ -23,7 +23,7 @@ Branch `claude/audio-immersive-sound-29130c` (worktree `.claude/worktrees/audio-
 
 ## Budget rules (old → new)
 - `scripts/dist-content-check.mjs` `DIST_BUDGET_MB`: 700 → 710 (main measured 694.6 MB; new audio 7.4 MB of files so far; release dist measured 702.3 MB with `npm run build:release`, under the new 710 MB limit).
-- New per-scene decoded-clip ceilings in audio-smoke: boot ≤ 8 MB, fight ≤ 52 MB, boss ≤ 64 MB, story map ≤ 34 MB.
+- New per-scene decoded-clip ceilings in audio-smoke: boot ≤ 16 MB, fight ≤ 52 MB, boss ≤ 64 MB, story map ≤ 40 MB (boot 8 → 16 and story 34 → 40 on 2026-12-14, when the boot-scope movement, crowd, timer and UI clips landed).
 - dist check now requires every non-planned catalog file.
 
 ## Tests
@@ -32,7 +32,7 @@ Run on the branch after the architecture pass (`a9ade553`, `27789aa8`):
 - `npx vitest run`: 54 files, 654 passed, 1 skipped. Includes the pinned audio-events, combat-sfx and fight-song tests unchanged, golden-state-hashes and sim-isolation, and the new sound-catalog, audio-engine, music-director, combat-events, announcer, boss-sounds, ui-sounds, special-family and audio-guard tests.
 - `npm run test:fast`: vitest as above plus `run-all --fast` 80/80 checks.
 - `npm run build`: passes. `npm run build:release`: passes, dist 702.5 MB under the 710 MB budget, every catalog file present.
-- `node scripts/audio-smoke.mjs` (headless Chromium, the playtest: menu → Trenches fight → leave → story map → story guardian boss fight): 79/79 checks, no page or audio errors. Decoded clips: boot 7.34 MB, Trenches fight 26.31 MB, after leaving 7.34 MB, story map 30.25 MB, guardian fight 48.41 MB (was 62.78 before the pass). Mute persists across a reload; keydown alone unlocks; pause plays one cue and applies the low-pass, resume removes it.
+- `node scripts/audio-smoke.mjs` (headless Chromium, the playtest: menu → Trenches fight → leave → story map → story guardian boss fight): 79/79 checks, no page or audio errors. Decoded clips: boot 7.34 MB, Trenches fight 26.31 MB, after leaving 7.34 MB, story map 30.25 MB, guardian fight 48.41 MB (was 62.78 before the pass). After the 2026-12-14 resume batch (40 boot-scope clips): boot 12.65 MB, Trenches fight 31.62 MB, after leaving 12.65 MB, story map 35.56 MB, guardian fight 53.72 MB, 79/79. Mute persists across a reload; keydown alone unlocks; pause plays one cue and applies the low-pass, resume removes it.
 - Asset QA: every new loop passes `seam-click.mjs`; loudness per file in the generation records.
 - Not run: `npm run test:all`'s three slow roster-wide audits (no audio impact; CI runs them).
 
@@ -41,7 +41,8 @@ Ledger `sproto-fighter`: 3,185 of 11,285 spent.
 
 ## Left undone
 - Generation paused at the ElevenLabs daily limit (account-wide 429). Waiting, uncharged: 71 SFX/UI/crowd nodes, 19 special nodes, 20 zone-pack nodes; 33 projectile/boss prompts have no nodes yet.
-- 120 items wait in `docs/audio/resume_plan.json` (priority order: movement, timer/crowd warnings, UI, specials, projectiles, boss, zone crowd loops, zone stingers); 105 catalog ids are `planned` and fall back to today's sounds (whooshes to synth, body falls silent, never to whole `atk_*` clips). Two resume attempts were refused by the account's daily generation limit; generation now runs one game at a time when the orchestrator says so.
+- 2026-12-14 resume turn: 40 files generated (movement, whooshes, throws, crowd, timer, first 9 UI sounds) for 57 credits before the next batch hit the daily limit (429).
+- 80 items wait in `docs/audio/resume_plan.json` (priority order: movement, timer/crowd warnings, UI, specials, projectiles, boss, zone crowd loops, zone stingers); 78 catalog ids are `planned` and fall back to today's sounds (whooshes to synth, body falls silent, never to whole `atk_*` clips). Two resume attempts were refused by the account's daily generation limit; generation now runs one game at a time when the orchestrator says so.
 - Spec items not built yet and the §9 deviations are listed in `docs/audio/SOUND_ARCHITECTURE.md`.
 - Online confirmed-KO path is type-checked and unit-tested but not exercised in a browser (online-browser-smoke skips without a server).
 
