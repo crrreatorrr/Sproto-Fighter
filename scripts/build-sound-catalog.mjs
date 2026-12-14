@@ -9,12 +9,13 @@
 // - Every manifest id except the synth_* placeholders becomes an entry. src/audioTypes.ts SOUND_IDS is the same list.
 // - An entry whose file is missing under public/ (or whose status is `planned`) gets `planned: true`
 //   and always falls back. Re-run this script after assets land.
-// - Manifest `fallback`: `synth:<SoundName>` gives `legacy`, a catalog id gives `fallback`, and the synth_*
-//   placeholders give the legacy SoundName of that synth (synth_win → win, synth_lose → lose,
-//   synth_round_start → roundStart, synth_menu → menuConfirm, or menuBack for a back/close sound).
-//   `synth-only:<SoundName>` gives `synth`: the synthesised voice of that name, never its recorded clip
-//   (a missing swing must not play the whole atk_* swing-and-impact clip). A null fallback is silence.
-//   `synth:SONGS.*` and synth_song_* are the synthesised songs: no legacy (the music engine owns them).
+// - Manifest `fallback` (AUDIO_SPEC §9 names): `legacy:<SoundName>` gives `legacy` (the old named sound,
+//   recorded clip or synth), `synth:<SoundName>` gives `synth`: the synthesised voice of that name, never
+//   its recorded clip (a missing swing must not play the whole atk_* swing-and-impact clip), a catalog id
+//   gives `fallback`, and the synth_* placeholders give the legacy SoundName of that synth (synth_win → win,
+//   synth_lose → lose, synth_round_start → roundStart, synth_menu → menuConfirm, or menuBack for a
+//   back/close sound). A null fallback is silence. `synth:SONGS.*` and synth_song_* are the synthesised
+//   songs: no legacy (the music engine owns them).
 // - The menu theme and the zone fight themes (mus_menu, mus_zone_*) are owned by the bed engine in
 //   src/audio.ts: they get `engine: 'bed'` and are never loaded as clips.
 // - A file the build leaves out (vite.config.ts DIST_EXCLUDE, e.g. the unused ko_02) gets `engine: 'none'`:
@@ -55,6 +56,12 @@ export const IMPACT_DUCKS = new Set(['sfx_ko_slowmo_boom', 'sfx_throw_slam', 'sf
 const SCOPE = /^(boot|story|boss|weather|zone:(trenches|circuit|yacht|throne|bar|verse|hatchery|ranch)|special:[a-z]+|projectile:[a-z]+|boss:[a-z]+|fighter:[a-z0-9_]+)$/;
 const round = (value, digits = 6) => Number(value.toFixed(digits));
 
+/**
+ * Loops whose manifest entry carries no length (no loopSeconds, no generation duration): the decoded length of the
+ * delivered file (ffmpeg, priming stripped). The shared-pack heartbeat is 289,920 samples at 48 kHz and loops whole.
+ */
+const MEASURED_LOOPS = { sfx_heartbeat_loop: 6.04 };
+
 function loopFor(sound) {
     if (!sound.loop) return undefined;
     const id = sound.id;
@@ -72,6 +79,7 @@ function loopFor(sound) {
     if (id.startsWith('amb_')) return { seconds: AMBIENCE_LOOP_SECONDS, encoderDelaySamples: ENCODER_DELAY_SAMPLES };
     const generated = sound.source?.settings?.duration_seconds;
     if (typeof generated === 'number' && generated > 0) return { seconds: generated, encoderDelaySamples: ENCODER_DELAY_SAMPLES };
+    if (MEASURED_LOOPS[id]) return { seconds: MEASURED_LOOPS[id], encoderDelaySamples: ENCODER_DELAY_SAMPLES };
     throw new Error(`${id}: loop with no known length (add loopSeconds to the manifest)`);
 }
 
@@ -109,14 +117,15 @@ export function buildCatalog(manifest, exists, excluded = new Set()) {
         const fallback = sound.fallback ?? null;
         if (typeof sound.legacy === 'string') entry.legacy = sound.legacy;
         if (fallback) {
-            if (fallback.startsWith('synth-only:')) {
-                const name = fallback.slice('synth-only:'.length);
-                if (!SOUND_NAMES.has(name)) throw new Error(`${id}: unknown synth voice ${fallback}`);
-                entry.synth = name;
+            if (fallback.startsWith('synth:SONGS.')) { /* the synthesised song is the music engine's own fallback */
             } else if (fallback.startsWith('synth:')) {
                 const name = fallback.slice('synth:'.length);
-                if (SOUND_NAMES.has(name)) entry.legacy ??= name;
-                else if (!name.startsWith('SONGS.')) throw new Error(`${id}: unknown synth fallback ${fallback}`);
+                if (!SOUND_NAMES.has(name)) throw new Error(`${id}: unknown synth voice ${fallback}`);
+                entry.synth = name;
+            } else if (fallback.startsWith('legacy:')) {
+                const name = fallback.slice('legacy:'.length);
+                if (!SOUND_NAMES.has(name)) throw new Error(`${id}: unknown legacy sound ${fallback}`);
+                entry.legacy ??= name;
             } else if (fallback === 'synth_menu') entry.legacy ??= /back|close|lost/.test(id) ? 'menuBack' : 'menuConfirm';
             else if (SYNTH_LEGACY[fallback]) entry.legacy ??= SYNTH_LEGACY[fallback];
             else if (fallback.startsWith('synth_song_')) { /* the synthesised song is the music engine's own fallback */ }

@@ -94,6 +94,19 @@ describe('event channel',()=>{
   uninstall();uiSound('ui_confirm');
   expect(played).toEqual([['ui_lock_in',{}],['ui_cursor',{legacy:'menuMove',volume:.8}]]);
  });
+ it('survives a throwing engine or gate, and drops malformed options',()=>{
+  withDocument();const played:[string,unknown][]=[];
+  const uninstallBad=installUiSounds({playId(){throw new Error('engine down');}},()=>true);
+  const uninstallGate=installUiSounds({playId(){}},()=>{throw new Error('gate');});
+  expect(()=>uiSound('ui_confirm')).not.toThrow();
+  uninstallBad();uninstallGate();
+  const uninstall=installUiSounds({playId:(id,options)=>{played.push([id,options]);}},()=>true);
+  uiSound('ui_cursor',{volume:NaN,rate:-1,delay:-2,pan:5,legacy:'nope' as never});
+  document.dispatchEvent(new CustomEvent(UI_SOUND_EVENT,{detail:'ui_cursor'}));
+  document.dispatchEvent(new CustomEvent(UI_SOUND_EVENT,{detail:{id:'ui_back',volume:9,delay:.1,rate:1.1}}));
+  uninstall();
+  expect(played).toEqual([['ui_cursor',{pan:1}],['ui_back',{volume:1.5,delay:.1,rate:1.1}]]);
+ });
  it('does nothing without a DOM',()=>{
   vi.stubGlobal('document',undefined);
   expect(()=>uiSound('ui_confirm')).not.toThrow();

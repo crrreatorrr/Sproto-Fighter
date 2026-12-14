@@ -9,6 +9,7 @@ import { SOUND_CATALOG, type SoundCatalogEntry } from '../src/soundCatalog';
 import { playRetainCallout, setRetainPlayer } from '../src/characterVoice';
 // @ts-expect-error plain ES module script, no type declarations
 import { generate } from '../scripts/build-sound-catalog.mjs';
+import { FakeContext, type FakeGain, type FakeNode, type FakeParam, fetched, flush, installFakes, publicPath, removeFakes, serve } from './audio-engine-fake';
 
 interface ManifestSound {
     id: string; bus: string; group: string; files: string[]; variants: number; loop: boolean; priority: number; maxInstances: number;
@@ -19,7 +20,6 @@ const manifest = JSON.parse(readFileSync('docs/audio/sound_manifest.json', 'utf8
 const sounds = manifest.sounds.filter(sound => !sound.id.startsWith('synth_'));
 const byId = new Map(sounds.map(sound => [sound.id, sound]));
 const entries = Object.entries(SOUND_CATALOG) as [SoundId, SoundCatalogEntry][];
-const publicPath = (file: string) => join('public', file);
 const NEW_FOLDERS = ['audio/ambience', 'audio/music/layers', 'audio/music/stingers', 'audio/music/story', 'audio/voice', 'audio/sfx/fx', 'audio/sfx/move', 'audio/sfx/boss', 'audio/ui'];
 const kb = (bytes: number) => bytes / 1000;
 
@@ -68,7 +68,7 @@ describe('sound catalog', () => {
                 seen.add(next);
             }
             const fallback = byId.get(id)!.fallback;
-            if (fallback && !fallback.startsWith('synth')) expect(entry.fallback, id).toBe(fallback);
+            if (fallback && !fallback.startsWith('synth') && !fallback.startsWith('legacy:')) expect(entry.fallback, id).toBe(fallback);
         }
         // The music beds belong to the bed engine and are never loaded as clips.
         expect(entries.filter(([, entry]) => entry.engine === 'bed').map(([id]) => id).sort())
@@ -215,117 +215,7 @@ describe('bar clock', () => {
     });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A small fake of Web Audio: enough of the graph, automation and decoding to drive createAudio.
-// ---------------------------------------------------------------------------------------------
-type Event = [kind: 'set' | 'ramp' | 'target', value: number, time: number, constant?: number];
-class FakeParam {
-    events: Event[] = [];
-    base: number;
-    constructor(private ctx: FakeContext, value: number) { this.base = value; }
-    get value() {
-        const t = this.ctx.currentTime;
-        let value = this.base, prevT = -Infinity, prevV = this.base;
-        for (const [kind, v, time, constant] of this.events) {
-            if (kind === 'set') { if (time <= t) { value = v; prevT = time; prevV = v; } else break; }
-            else if (kind === 'ramp') {
-                if (time <= t) { value = v; prevT = time; prevV = v; }
-                else { value = prevT === -Infinity ? v : prevV + (v - prevV) * (t - prevT) / (time - prevT); break; }
-            } else if (time <= t) { value = v + (prevV - v) * Math.exp(-(t - time) / (constant || 1e-3)); prevV = value; prevT = t; }
-        }
-        return value;
-    }
-    set value(v: number) { this.base = v; this.events = []; }
-    setValueAtTime(v: number, t: number) { this.events.push(['set', v, t]); return this; }
-    linearRampToValueAtTime(v: number, t: number) { this.events.push(['ramp', v, t]); return this; }
-    exponentialRampToValueAtTime(v: number, t: number) { this.events.push(['ramp', v, t]); return this; }
-    setTargetAtTime(v: number, t: number, c: number) { this.events.push(['target', v, t, c]); return this; }
-    cancelScheduledValues(t: number) { this.events = this.events.filter(event => event[2] < t); return this; }
-}
-class FakeNode {
-    outputs: FakeNode[] = [];
-    constructor(public ctx: FakeContext, public kind: string) {}
-    connect<T extends FakeNode>(node: T): T { this.outputs.push(node); return node; }
-    disconnect() { this.outputs = []; }
-}
-class FakeBuffer {
-    sampleRate = 48000;
-    private data = new Map<number, Float32Array>();
-    constructor(public tag: string, public length: number, public numberOfChannels: number) {}
-    get duration() { return this.length / this.sampleRate; }
-    getChannelData(channel: number) {
-        let data = this.data.get(channel);
-        if (!data) { data = new Float32Array(this.length); this.data.set(channel, data); }
-        return data;
-    }
-}
-class FakeSource extends FakeNode {
-    buffer: FakeBuffer | null = null; loop = false; loopStart = 0; loopEnd = 0;
-    playbackRate: FakeParam; started: [number, number] | null = null; stopped: number | null = null;
-    onended: (() => void) | null = null;
-    constructor(ctx: FakeContext) { super(ctx, 'source'); this.playbackRate = new FakeParam(ctx, 1); ctx.sources.push(this); }
-    start(when = 0, offset = 0) { this.started = [when, offset]; }
-    stop(when = 0) { this.stopped = when; queueMicrotask(() => this.onended?.()); }
-}
-class FakeGain extends FakeNode { gain: FakeParam; constructor(ctx: FakeContext) { super(ctx, 'gain'); this.gain = new FakeParam(ctx, 1); } }
-/** Length in seconds and channels of every file the fake decoder knows; beds are kept short. */
-const fakeLength = (tag: string): [number, number] => {
-    if (tag.startsWith('audio/music/') && tag.includes('_loop_')) return [2, 2];
-    if (tag === 'audio/music/menu_theme_loop.mp3') return [57.6, 2];
-    if (tag.startsWith('audio/ambience/')) return [28.5, 2];
-    if (tag.includes('/layers/')) return [tag.includes('trenches') ? 15 : 15.36, 2];
-    if (tag.includes('/story/')) return [53.76, 2];
-    if (tag.includes('/stingers/')) return [3, 2];
-    return [.5, 1];
-};
-class FakeContext {
-    static last: FakeContext | null = null;
-    state: 'suspended' | 'running' | 'closed' = 'suspended';
-    currentTime = 0; sampleRate = 48000;
-    sources: FakeSource[] = []; gains: FakeGain[] = []; oscillators = 0;
-    destination = new FakeNode(this, 'destination');
-    constructor() { FakeContext.last = this; }
-    resume() { this.state = 'running'; return Promise.resolve(); }
-    suspend() { this.state = 'suspended'; return Promise.resolve(); }
-    createGain() { const node = new FakeGain(this); this.gains.push(node); return node; }
-    createBufferSource() { return new FakeSource(this); }
-    createStereoPanner() { const node = new FakeNode(this, 'panner') as FakeNode & { pan: FakeParam }; node.pan = new FakeParam(this, 0); return node; }
-    createDynamicsCompressor() {
-        const node = new FakeNode(this, 'compressor') as FakeNode & Record<string, FakeParam>;
-        for (const key of ['threshold', 'knee', 'ratio', 'attack', 'release']) node[key] = new FakeParam(this, 0);
-        return node;
-    }
-    createBiquadFilter() { const node = new FakeNode(this, 'filter') as FakeNode & { type: string; Q: FakeParam; frequency: FakeParam }; node.type = 'lowpass'; node.Q = new FakeParam(this, 1); node.frequency = new FakeParam(this, 350); return node; }
-    createOscillator() { this.oscillators++; const node = new FakeNode(this, 'osc') as FakeNode & Record<string, unknown>; node.frequency = new FakeParam(this, 440); node.start = () => {}; node.stop = () => {}; return node; }
-    createBuffer(channels: number, length: number) { return new FakeBuffer('noise', length, channels); }
-    decodeAudioData(bytes: ArrayBuffer) {
-        const tag = new TextDecoder().decode(bytes);
-        const [seconds, channels] = fakeLength(tag);
-        return Promise.resolve(new FakeBuffer(tag, Math.round(seconds * 48000), channels));
-    }
-}
-
-const fetched: string[] = [];
-let served: (path: string) => boolean = path => existsSync(publicPath(path));
-function installFakes(): void {
-    fetched.length = 0;
-    (globalThis as Record<string, unknown>).window = { AudioContext: FakeContext };
-    (globalThis as Record<string, unknown>).fetch = async (url: string) => {
-        const path = url.replace(/^\/+/, '');
-        fetched.push(path);
-        if (!served(path)) return { ok: false, arrayBuffer: async () => new ArrayBuffer(0) };
-        return { ok: true, arrayBuffer: async () => new TextEncoder().encode(path).buffer };
-    };
-}
-const realFetch = globalThis.fetch;
-afterEach(() => {
-    delete (globalThis as Record<string, unknown>).window;
-    (globalThis as Record<string, unknown>).fetch = realFetch;
-    served = path => existsSync(publicPath(path));
-    setRetainPlayer(null);
-    delete (globalThis as Record<string, unknown>).Audio;
-});
-const flush = async () => { for (let i = 0; i < 30; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
+afterEach(() => { removeFakes(); setRetainPlayer(null); });
 async function engine(catalog?: Readonly<Record<SoundId, SoundCatalogEntry>>, saved: Record<string, string> = {}) {
     installFakes();
     const audio = createAudio({ getItem: key => saved[key] ?? null, setItem: (key, value) => { saved[key] = value; } }, { catalog, random: () => .5 });
@@ -361,8 +251,13 @@ describe('engine with every new file planned', () => {
         await flush();
         const newFiles = new Set(sounds.filter(sound => sound.status === 'new').flatMap(sound => sound.files));
         expect(fetched.filter(path => newFiles.has(path))).toEqual([]);
-        // Only the kept retain line (fighter:michael) decodes as a catalog clip.
-        expect(audio.status().clipsDecoded).toBe(1);
+        // Only kept files decode as catalog clips: the retain line, and any shared-pack file kept as existing (the heartbeat).
+        // Combat clips and the click have their own loaders; stingers stay compressed; weather and the story loop wait to be played.
+        const resident = new Set(entries.filter(([id, entry]) => !PLANNED[id].planned && !entry.engine && !(entry.bus === 'music' && !entry.loop)
+            && entry.scope !== 'weather' && id !== 'mus_story_map').flatMap(([, entry]) => entry.files)
+            .filter(path => !path.startsWith(COMBAT_SFX_DIR) && path !== UI_SELECT_PATH));
+        expect(resident.has('fighters/voices/retain.wav')).toBe(true);
+        expect(audio.status().clipsDecoded).toBe(resident.size);
     });
 
     it('plays every SoundName exactly as before', async () => {
@@ -382,6 +277,8 @@ describe('engine with every new file planned', () => {
         const { audio, ctx } = await engine(PLANNED);
         // The bespoke Team Special recordings load with their fighters.
         audio.prepareFighters(entries.flatMap(([, entry]) => entry.scope.startsWith('fighter:') ? [entry.scope.slice('fighter:'.length)] : []));
+        // Kept shared-pack files (boss, heartbeat) load with their scopes.
+        audio.requireScopes(ALL_SCOPES);
         await flush();
         for (const [id] of entries) {
             if (PLANNED[id].engine || PLANNED[id].bus === 'ambience' || id === 'vo_retain') continue;
@@ -569,7 +466,8 @@ describe('engine with the delivered catalog', () => {
     it('suspends a hidden tab and resumes only a context that was running', async () => {
         const { audio, ctx } = await engine();
         audio.setHidden(true);
-        await flush();
+        // The output fades for 50 ms, then the context suspends.
+        await new Promise(resolve => setTimeout(resolve, 100));
         expect(audio.status().context).toBe('suspended');
         audio.unlock();
         await flush();
@@ -580,18 +478,26 @@ describe('engine with the delivered catalog', () => {
         expect(ctx.state).toBe('running');
     });
 
-    it('plays the retain callout on the voice bus when the engine can, else on an audio element', async () => {
+    it('plays the retain callout through the engine only, loading the line on demand', async () => {
         let elements = 0;
         (globalThis as Record<string, unknown>).Audio = class { volume = 1; currentTime = 0; constructor() { elements++; } play() { return Promise.resolve(); } };
-        const { audio } = await engine();
-        audio.prepareFighters(['michael']);
-        await flush();
+        const { audio, ctx } = await engine();
+        // No prepareFighters(['michael']): the fighter scope is not loaded, so the engine fetches the line when it is asked for.
+        expect(fetched).not.toContain('fighters/voices/retain.wav');
         setRetainPlayer(() => audio.playId('vo_retain'));
+        ctx.currentTime = 3;
         playRetainCallout();
-        expect(elements).toBe(0);
+        await flush();
+        const line = ctx.sources.find(source => source.buffer?.tag === 'fighters/voices/retain.wav');
+        expect(line?.started?.[0]).toBeGreaterThanOrEqual(3);
         expect(audio.status().lastId).toBe('vo_retain');
-        setRetainPlayer(() => false);
-        playRetainCallout();
-        expect(elements).toBe(1);
+        // It ducks the music like any voice line, and no HTMLAudioElement is ever made.
+        ctx.currentTime += .1;
+        expect(audio.status().duckDb.voice).toBeLessThan(-1);
+        expect(elements).toBe(0);
+        // A player that fails or throws is harmless.
+        setRetainPlayer(() => { throw new Error('boom'); });
+        expect(() => playRetainCallout()).not.toThrow();
+        expect(elements).toBe(0);
     });
 });

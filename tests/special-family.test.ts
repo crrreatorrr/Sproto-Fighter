@@ -62,4 +62,12 @@ describe('special and projectile families', () => {
         expect(projectileFamily('nobody')).toBe('energy');
         expect(bespokeSpecialId('nobody')).toBeNull();
     });
+    it('reads unknown and prototype-named fighter ids as plain unknowns', () => {
+        for (const id of ['constructor', '__proto__', 'toString', 'hasOwnProperty', '', 'nobody']) {
+            expect(bespokeSpecialId(id), id).toBeNull();
+            expect(specialFamily(id), id).toBe('martial');
+            expect(projectileFamily(id), id).toBe('energy');
+            for (const sound of fighterSoundIds(id)) expect(ids.has(sound), sound).toBe(true);
+        }
+    });
 });

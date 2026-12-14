@@ -20,7 +20,7 @@
    "scope": "boot",
    "triggers": [],
    "status": "existing",
-   "fallback": "synth:hitLight",
+   "fallback": "legacy:hitLight",
    "notes": "Whole-attack clip (swing + impact). Played today for whooshLight and hitLight. After the split it is the load-failure fallback of sfx_impact_light / sfx_whoosh_light.",
    "source": {
     "generator": "elevenlabs",
@@ -49,7 +49,7 @@
    "scope": "boot",
    "triggers": [],
    "status": "existing",
-   "fallback": "synth:hitMedium",
+   "fallback": "legacy:hitMedium",
    "notes": "Whole-attack clip. Fallback of sfx_impact_medium / sfx_whoosh_medium. No longer used for knockdown body-falls.",
    "source": {
     "generator": "elevenlabs",
@@ -78,7 +78,7 @@
    "scope": "boot",
    "triggers": [],
    "status": "existing",
-   "fallback": "synth:hitHeavy",
+   "fallback": "legacy:hitHeavy",
    "notes": "Whole-attack clip. Fallback of sfx_impact_heavy / sfx_whoosh_heavy.",
    "source": {
     "generator": "elevenlabs",
@@ -107,7 +107,7 @@
    "scope": "boot",
    "triggers": [],
    "status": "existing",
-   "fallback": "synth:throw",
+   "fallback": "legacy:throw",
    "notes": "Catch + slam in one clip. Fallback of sfx_throw_catch / sfx_throw_slam (a throw now plays catch then slam only).",
    "source": {
     "generator": "elevenlabs",
@@ -136,7 +136,7 @@
    "scope": "boot",
    "triggers": [],
    "status": "existing",
-   "fallback": "synth:shot",
+   "fallback": "legacy:shot",
    "notes": "Fire + impact in one clip. Fallback of the six sfx_proj_* families.",
    "source": {
     "generator": "elevenlabs",
@@ -167,7 +167,7 @@
     "fight.block"
    ],
    "status": "existing",
-   "fallback": "synth:block",
+   "fallback": "legacy:block",
    "notes": "A blocked hit plays only this (no attack clip).",
    "source": {
     "generator": "elevenlabs",
@@ -198,7 +198,7 @@
     "fight.block.just"
    ],
    "status": "existing",
-   "fallback": "synth:justDefend",
+   "fallback": "legacy:justDefend",
    "source": {
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound (earlier pass)",
@@ -228,7 +228,7 @@
     "fight.throw.break"
    ],
    "status": "existing",
-   "fallback": "synth:tech",
+   "fallback": "legacy:tech",
    "source": {
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound (earlier pass)",
@@ -258,7 +258,7 @@
     "move.dash"
    ],
    "status": "existing",
-   "fallback": "synth:dash",
+   "fallback": "legacy:dash",
    "source": {
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound (earlier pass)",
@@ -289,7 +289,7 @@
     "tutorial.lessonCleared"
    ],
    "status": "existing",
-   "fallback": "synth:charge",
+   "fallback": "legacy:charge",
    "source": {
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound (earlier pass)",
@@ -317,7 +317,7 @@
    "scope": "boot",
    "triggers": [],
    "status": "existing",
-   "fallback": "synth:teamSpecial",
+   "fallback": "legacy:teamSpecial",
    "notes": "Generic Team Special. Played today for 228 fighters; becomes the fallback of the sfx_special_* families and plays while a bespoke clip loads.",
    "source": {
     "generator": "elevenlabs",
@@ -348,7 +348,7 @@
     "fight.ko.land"
    ],
    "status": "existing",
-   "fallback": "synth:ko",
+   "fallback": "legacy:ko",
    "notes": "K.O. body crash + bass drop. Moves from the KO frame to the moment the K.O.'d body lands (after sfx_ko_impact and sfx_ko_slowmo_boom).",
    "source": {
     "generator": "elevenlabs",
@@ -377,7 +377,7 @@
    "scope": "boot",
    "triggers": [],
    "status": "existing",
-   "fallback": "synth:ko",
+   "fallback": "legacy:ko",
    "notes": "Shipped in the repo, never played, excluded from dist (KO_ALTERNATE_FILE).",
    "source": {
     "generator": "elevenlabs",
@@ -1245,7 +1245,7 @@
     "ui.move"
    ],
    "status": "existing",
-   "fallback": "synth:menuMove",
+   "fallback": "legacy:menuMove",
    "notes": "Soft bassy click; stays for focus moves and slider drags. Today it also plays for confirm/back; those move to ui_confirm / ui_back. Pinned < 20 KB by tests/combat-sfx.test.ts.",
    "source": {
     "generator": "elevenlabs",
@@ -3248,7 +3248,7 @@
     "fight.swing.light"
    ],
    "status": "new",
-   "fallback": "synth-only:whooshLight",
+   "fallback": "synth:whooshLight",
    "notes": "Move start of light, low, airLight. Swing only: identical for whiff, block and hit.",
    "source": {
     "generator": "elevenlabs",
@@ -3286,7 +3286,7 @@
     "fight.swing.medium"
    ],
    "status": "new",
-   "fallback": "synth-only:whooshMedium",
+   "fallback": "synth:whooshMedium",
    "notes": "Move start of medium, airMedium, launcher.",
    "source": {
     "generator": "elevenlabs",
@@ -3324,7 +3324,7 @@
     "fight.swing.heavy"
    ],
    "status": "new",
-   "fallback": "synth-only:whooshHeavy",
+   "fallback": "synth:whooshHeavy",
    "notes": "Move start of heavy, sweep, airHeavy.",
    "source": {
     "generator": "elevenlabs",
@@ -5581,23 +5581,17 @@
    "triggers": [
     "boss.phase.change"
    ],
-   "status": "new",
+   "status": "existing",
    "notes": "nextPhase (giant -> mecha, fighter -> form); then sfx_boss_transform_hit and the boss_p2 layer.",
    "source": {
-    "generator": "elevenlabs",
+    "tool": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
-    "prompt": "Phase change riser: a tense rising synthetic swell with a spiraling whoosh and a building rumble, accelerating into a sharp cutoff. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
-    "settings": {
-     "duration_seconds": 2.5,
-     "prompt_influence": 0.45,
-     "loop": false
-    },
-    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
-    "estimated_credits": 5,
-    "prompt_ref": "docs/audio/prompts.json"
-   }
+    "flow": "3jOmPvrjWMphsQEldbTm",
+    "generation_id": "4betUHILLC8DgiRMWpXf",
+    "pack": "audio-overhaul/shared-pack",
+    "note": "shared generic pack sfx_boss_riser (AUDIO_SPEC §9), opus → MP3 128k stereo; −18.6 LUFS, 4.0 s"
+   },
+   "duck": "impact"
   },
   {
    "id": "sfx_boss_transform_hit",
@@ -5616,23 +5610,17 @@
    "triggers": [
     "boss.transform"
    ],
-   "status": "new",
+   "status": "existing",
    "notes": "The cut into the new form (storyAnimation clip end). Ducks music -4 dB.",
    "source": {
-    "generator": "elevenlabs",
+    "tool": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
-    "prompt": "Transformation hit: a massive metallic boom with a shockwave whoosh and a deep sub-bass drop, powerful and short. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
-    "settings": {
-     "duration_seconds": 1.5,
-     "prompt_influence": 0.55,
-     "loop": false
-    },
-    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
-    "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
-   }
+    "flow": "3jOmPvrjWMphsQEldbTm",
+    "generation_id": "wdid3WFbPuNXBfmTPDlp",
+    "pack": "audio-overhaul/shared-pack",
+    "note": "shared generic pack sfx_boss_phase_hit (AUDIO_SPEC §9), opus → MP3 128k stereo; −16.3 LUFS, 2.5 s"
+   },
+   "duck": "impact"
   },
   {
    "id": "sfx_boss_defeat_explosion",
@@ -6172,28 +6160,21 @@
    "loop": true,
    "priority": 60,
    "maxInstances": 1,
-   "gainDb": -3,
+   "gainDb": -8,
    "pitchJitter": 0,
    "scope": "boot",
    "triggers": [
     "hud.health.low"
    ],
-   "status": "new",
+   "status": "existing",
    "notes": "Loop while the local player is below 25% health (low_health modifier, with the music low-pass).",
    "source": {
-    "generator": "elevenlabs",
+    "tool": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
-    "prompt": "Tense heartbeat: a deep thumping lub-dub heartbeat, steady at 90 beats per minute, muffled low end, three even beats, seamless loop. Punchy colorful 2D arcade fighting-game sound effect, short and tight, clean transients, satisfying low-end weight, no vocals, no music, no long reverb tail, no noise wash.",
-    "settings": {
-     "duration_seconds": 2,
-     "prompt_influence": 0.5,
-     "loop": true
-    },
-    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
-    "estimated_credits": 4,
-    "prompt_ref": "docs/audio/prompts.json"
+    "flow": "3jOmPvrjWMphsQEldbTm",
+    "generation_id": "VfVqy8tEsrfw2vbMkFPX",
+    "pack": "audio-overhaul/shared-pack",
+    "note": "shared generic pack (AUDIO_SPEC §9); opus → MP3 96k mono with 4 ms edge fades; seam-click clean; −25.3 LUFS"
    }
   },
   {

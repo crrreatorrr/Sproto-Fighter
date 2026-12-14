@@ -260,5 +260,65 @@ describe('combat events: legacy stream, rollback and coverage', () => {
             }
         }
         for (const id of ['sfx_impact_light', 'sfx_impact_heavy', 'atk_block', 'sfx_footstep', 'sfx_bodyfall', 'sfx_throw_catch', 'sfx_ko_impact', 'sfx_assist_enter']) expect(heard, id).toContain(id);
+    }, 60_000);
+});
+
+describe('combat events: allocation-free refactor and odd input', () => {
+    // collectEvents() at HEAD e35a5484 over these seven CPU matches (both K.O. options, three listeners) gave 2224
+    // events with this hash. The allocation work in CombatEventTracker must not change a single event.
+    it('leaves collectEvents() output identical', () => {
+        const lines: string[] = [];
+        const scenarios: [PlayableFighterId, PlayableFighterId, boolean][] = [['rivet', 'vela', false], ['mox', 'guest10', true], ['captain', 'sproto1414', true], ['nick', 'crapto', false], ['sprotopia', 'lestrange', true], ['vamp', 'crapto', true], ['d86', 'razz', false]];
+        for (const [a, b, depth] of scenarios) for (const ko of [true, false]) {
+            const s = createState(a, 'cpu', b);
+            if (depth) enableMatchDepth(s, { rounds: true });
+            s.fighters[0].pips = 3; s.fighters[1].pips = 3;
+            const tracker = new SoundTracker(); tracker.reset(s);
+            for (let n = 0; n < 1500 && !(s.matchDepth?.complete ?? s.winner !== null); n++) {
+                if (n % 300 === 0) { s.fighters[0].pips = 3; s.fighters[1].pips = 3; }
+                step(s, [cpuInput(s, 0, 7), cpuInput(s, 1, 7)]);
+                for (const e of tracker.collectEvents(s, n % 3 === 2 ? null : n % 2, { ko })) lines.push(n + ' ' + JSON.stringify(e));
+            }
+        }
+        expect({ count: lines.length, hash: hashText(lines.join('\n')) }).toEqual({ count: 2224, hash: 3546017263 });
+    }, 60_000);
+    it('returns one shared frozen empty array on quiet frames', () => {
+        const s = createState('rivet', 'versus', 'vela'), tracker = new SoundTracker();
+        tracker.reset(s);
+        step(s, [0, 0]);
+        const a = tracker.collectEvents(s);
+        step(s, [0, 0]);
+        const b = tracker.collectEvents(s);
+        expect(a).toEqual([]);
+        expect(b).toBe(a);
+        expect(Object.isFrozen(a)).toBe(true);
+        expect(tracker.collectEvents(s, 0, { ko: false })).toBe(a);
+    });
+    it('tolerates missing fighters, NaN health and position, a NaN or backwards frame, and missing arrays', () => {
+        const tracker = new SoundTracker();
+        const s = createState('rivet', 'versus', 'vela');
+        tracker.reset(s);
+        for (let n = 0; n < 5; n++) step(s, [n === 1 ? A.heavy : 0, 0]);
+        const broken: CombatState[] = [
+            { ...s, fighters: [] as never },
+            { ...s, fighters: [s.fighters[0]] as never },
+            { ...s, fighters: undefined as never },
+            { ...s, frame: NaN },
+            { ...s, frame: s.frame + 1, effects: undefined as never },
+            { ...s, frame: s.frame + 2, projectiles: null as never },
+            { ...s, frame: s.frame + 3, fighters: s.fighters.map(f => ({ ...f, hp: NaN, x: NaN, move: null })) as never },
+            { ...s, frame: 2 },
+            null as never,
+        ];
+        for (const b of broken) {
+            expect(() => tracker.collectEvents(b)).not.toThrow();
+            expect(() => tracker.collect(b)).not.toThrow();
+            for (const e of tracker.collectEvents(b)) expect(ids.has(e.id), e.id).toBe(true);
+        }
+        // It still works on the next real frames.
+        const fresh = close(), t2 = tracker;
+        t2.reset(fresh);
+        for (let n = 0; n < 3; n++) step(fresh, [n === 0 ? A.heavy : 0, 0]);
+        expect(t2.collectEvents(fresh).map(e => e.id)).toEqual(['sfx_whoosh_heavy']);
     });
 });

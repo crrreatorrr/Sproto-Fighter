@@ -1,24 +1,26 @@
-/** Resolve public art under the build's HTML base; Node/diagnostic fixtures use root paths. */
+/**
+ * Resolve public files under the build's HTML base; Node/diagnostic fixtures use root paths.
+ * tests/mounted-assets.test.ts audits this helper in every module that names public files. The callout's own file
+ * (`fighters/voices/retain.wav`, catalog id `vo_retain`) is resolved the same way by the audio engine.
+ */
 const asset=(path:string)=>{
  const base=typeof document==='undefined'?'/':(document.querySelector?.('meta[name="sproto-asset-base"]') as HTMLMetaElement|null)?.content||'/';
  return base+path.replace(/^\/+/, '');
 };
+/** The callout's public file through the mount (for diagnostics; the engine loads it by catalog id). */
+export const retainVoiceUrl=()=>asset('/fighters/voices/retain.wav');
 /**
  * Move callout only. Story lines are captions in storyDialogue.ts / storyDialogueView.ts.
  * Do not route quest dialogue through this clip.
+ *
+ * The game's audio engine plays the callout on its voice bus, so it follows the volume sliders and mute, ducks
+ * the music, and obeys the voice limits: main wires `setRetainPlayer(() => audio.playId('vo_retain'))`. The engine
+ * loads the line on demand when the fighter's scope did not, so there is no second (HTMLAudioElement) path: one
+ * would play outside the mixer, ignore mute, and be blocked by the same autoplay policy the engine is.
  */
-/** A short local callout triggered once when the move starts, never by rendering. */
-let retainVoice: HTMLAudioElement | undefined;
-/**
- * The game's audio engine plays the callout on its voice bus (so it follows the volume sliders and ducks
- * the music): main wires `setRetainPlayer(() => audio.playId('vo_retain'))`. The player returns false
- * when it could not play (no unlocked context, clip not decoded), and the plain audio element stands in.
- */
-let retainPlayer: (() => boolean) | null = null;
-export function setRetainPlayer(player: (() => boolean) | null) { retainPlayer = player; }
+let retainPlayer: (() => unknown) | null = null;
+export function setRetainPlayer(player: (() => unknown) | null) { retainPlayer = player; }
+/** A short local callout triggered once when the move starts, never by rendering. Never throws. */
 export function playRetainCallout() {
- try { if (retainPlayer?.()) return; } catch { /* fall back to the audio element */ }
- retainVoice ??= new Audio(asset('/fighters/voices/retain.wav'));
- retainVoice.volume=.9;retainVoice.currentTime=0;
- void retainVoice.play().catch(()=>{ /* Audio may be disabled by browser preferences. */ });
+ try { retainPlayer?.(); } catch { /* presentation only */ }
 }

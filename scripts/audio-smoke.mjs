@@ -7,10 +7,14 @@
 // story map and in a story boss fight; the zone ambience in a fight and gone after it; a hidden tab suspends the
 // context; the music director keeps the intensity layer off at FIGHT! in a classic fight; and the fight bed still
 // follows the music slider times its trim (the director's ducks are separate nodes).
+// Integration (src/main.ts, src/audioGuard.ts): a keydown alone unlocks sound; Mute in settings persists across a
+// reload and survives a slider move; pausing a fight plays ui_pause_open once and low-passes and ducks the bed,
+// resuming plays ui_pause_close once and lifts both; no audio error was caught by the guard.
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import assert from 'node:assert/strict';
-const server=process.env.BASE_URL?null:await createServer({server:{host:'127.0.0.1',port:Number(process.env.QA_PORT)||0,strictPort:!!process.env.QA_PORT},logLevel:'error'});
+// No HMR: a source edit during the run must not reload the page under the checks.
+const server=process.env.BASE_URL?null:await createServer({server:{host:'127.0.0.1',port:Number(process.env.QA_PORT)||0,strictPort:!!process.env.QA_PORT,hmr:false},logLevel:'error'});
 if(server)await server.listen();
 const base=process.env.BASE_URL||'http://127.0.0.1:'+server.httpServer.address().port+'/';
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined}).catch(async error=>{await server?.close();throw error;});
@@ -21,6 +25,14 @@ let checks=0;const check=(name,ok)=>{assert.ok(ok,name);checks++;console.log('PA
 const CLIP_MB={boot:8,fight:52,boss:64,story:34};
 const ready=()=>page.waitForFunction(()=>window.neonRelay&&document.querySelector('#start-fight')?.disabled===false,null,{timeout:60000});
 /** Pretend the tab was hidden or shown: the page reads document.hidden in its visibilitychange listener. */
+/** Press Escape inside one task, so the played count before and after covers only what the pause handler itself played. */
+const escapeOnce=()=>page.evaluate(()=>{
+ const before=window.neonRelay.audioStatus().played;
+ (document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+ (document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keyup',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+ const after=window.neonRelay.audioStatus();
+ return {played:after.played-before,lastId:after.lastId};
+});
 const setHidden=hidden=>page.evaluate(hidden=>{
  Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
  Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>hidden?'hidden':'visible'});
@@ -35,7 +47,7 @@ try{
  check('the menu loop is already selected, waiting for the unlock',before.track==='menu');
  await page.keyboard.press('ArrowRight');
  await page.waitForFunction(()=>window.neonRelay.audioStatus().unlocked,null,{timeout:5000});
- check('the first key press unlocks the context',(await status()).context==='running');
+ check('the first keydown alone (no click or tap) unlocks the context',(await status()).context==='running');
  await page.waitForFunction(()=>{const s=window.neonRelay.audioStatus();return s.combatSharedClips>=10&&s.combatShared===s.combatSharedClips;},null,{timeout:15000});
  check('shared combat clips are decoded before a fight so hits are not late',(await status()).combatShared===(await status()).combatSharedClips);
  check('fight themes are not downloaded at boot',(await status()).bedsHeld===0);
@@ -59,10 +71,14 @@ try{
  await page.waitForSelector('#controls-dialog[open]');
  const duringOptions=await status();
  check('opening options does not restart the menu theme',duringOptions.track==='menu'&&duringOptions.menuStarts===looped.menuStarts);
+ check('settings has a labelled Mute checkbox next to the sliders, off by default',await page.$eval('#volume-muted',box=>box.type==='checkbox'&&!box.checked&&!!box.closest('label')?.textContent?.includes('Mute')&&!!box.closest('.sound-settings')));
+ await page.click('#volume-muted');
+ check('Mute is saved on this browser',(await page.evaluate(()=>JSON.parse(localStorage.getItem('sproto-arena-audio')))).muted===true);
  await page.$eval('#volume-music',slider=>{slider.value='20';slider.dispatchEvent(new Event('input',{bubbles:true}));});
  await page.$eval('#volume-sfx',slider=>{slider.value='0';slider.dispatchEvent(new Event('input',{bubbles:true}));});
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('sproto-arena-audio')));
  check('volume sliders save on this browser',saved.music===.2&&saved.sfx===0&&saved.master===.8);
+ check('moving a slider while muted keeps mute on',saved.muted===true&&await page.$eval('#volume-muted',box=>box.checked));
  const muted=(await status()).played;
  await page.click('#close-settings');await page.focus('#start-fight');await page.keyboard.press('ArrowUp');await page.waitForTimeout(120);
  check('effects at zero volume play nothing',(await status()).played===muted);
@@ -76,6 +92,13 @@ try{
  await page.reload();
  await page.waitForFunction(()=>window.neonRelay&&document.querySelector('#start-fight')?.disabled===false,null,{timeout:60000});
  check('saved volumes are restored after a reload',await page.$eval('#volume-music',slider=>slider.value)==='20');
+ check('Mute is still on after a reload',await page.$eval('#volume-muted',box=>box.checked)&&(await page.evaluate(()=>JSON.parse(localStorage.getItem('sproto-arena-audio')))).muted===true);
+ // Unmute, and bring effects back so the pause cues below are heard (and counted).
+ await page.click('#settings');await page.waitForSelector('#controls-dialog[open]');
+ await page.click('#volume-muted');
+ await page.$eval('#volume-sfx',slider=>{slider.value='70';slider.dispatchEvent(new Event('input',{bubbles:true}));});
+ check('unmuting is saved',await page.evaluate(()=>JSON.parse(localStorage.getItem('sproto-arena-audio')).muted!==true));
+ await page.click('#close-settings');
  await page.keyboard.press('ArrowRight');
  await page.waitForFunction(()=>window.neonRelay.audioStatus().unlocked,null,{timeout:5000});
  await page.click('#zone-rail button[data-zone="trenches"]');
@@ -128,6 +151,17 @@ try{
  const inFight=await status();
  check('a Trenches fight plays the Trenches ambience under the bed',inFight.ambience==='amb_trenches');
  check(`a Trenches fight requires its zone scope and holds at most ${CLIP_MB.fight} MB of decoded clips (${inFight.clipMB} MB)`,inFight.scopes.includes('zone:trenches')&&inFight.clipMB<=CLIP_MB.fight);
+ await page.waitForFunction(()=>window.neonRelay.audioStatus().lowpassHz>15000,null,{timeout:3000}).catch(()=>undefined);
+ const paused=await escapeOnce();
+ check(`pausing plays ui_pause_open once and nothing else (${paused.played} played, last ${paused.lastId})`,paused.played===1&&paused.lastId==='ui_pause_open');
+ await page.waitForFunction(()=>{const s=window.neonRelay.audioStatus();return s.lowpassHz<2500&&s.duckDb.scene<=-4;},null,{timeout:3000}).catch(()=>undefined);
+ const whilePaused=await status();
+ check(`a paused fight low-passes and ducks the bed (${whilePaused.lowpassHz} Hz, ${whilePaused.duckDb.scene.toFixed(1)} dB)`,whilePaused.lowpassHz<2500&&whilePaused.duckDb.scene<=-4);
+ const resumed=await escapeOnce();
+ check(`resuming plays ui_pause_close once (${resumed.played} played, last ${resumed.lastId})`,resumed.played===1&&resumed.lastId==='ui_pause_close');
+ await page.waitForFunction(()=>{const s=window.neonRelay.audioStatus();return s.lowpassHz>15000&&s.duckDb.scene>-1;},null,{timeout:3000}).catch(()=>undefined);
+ const afterResume=await status();
+ check(`resuming lifts the low-pass and the duck (${afterResume.lowpassHz} Hz, ${afterResume.duckDb.scene.toFixed(1)} dB)`,afterResume.lowpassHz>15000&&afterResume.duckDb.scene>-1);
  await page.click('#back-select');
  await page.waitForFunction(()=>window.neonRelay.audioStatus().track==='menu'&&window.neonRelay.audioStatus().fightLoop===null,null,{timeout:5000});
  const left=await status();
@@ -231,5 +265,7 @@ try{
  const guardian=await status();
  check(`a story guardian is a boss fight (director ${guardian.director}) that holds at most ${CLIP_MB.boss} MB of decoded clips (${guardian.clipMB} MB)`,guardian.scopes.includes('boss')&&/^boss_/.test(guardian.director??'')&&guardian.clipMB<=CLIP_MB.boss);
  assert.deepEqual(errors,[],'no page errors');
+ const guarded=await page.evaluate(()=>window.neonRelay.audioErrors());
+ check(`no audio error was caught by the guard (${guarded.errors.join(' | ')||'none'})`,guarded.errors.length===0&&guarded.suppressed===0);
  console.log(`${checks} audio checks passed in headless Chromium. Output quality is for human ears.`);
 }finally{await browser.close();await server?.close();}

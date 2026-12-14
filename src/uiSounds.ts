@@ -31,9 +31,23 @@ export const isUiSoundId = (value: unknown): value is UiSoundId =>
  * main.ts's generic click / focusin listeners, so those see a chained press and stay quiet. Without a DOM (node
  * harnesses) or before `installUiSounds`, it does nothing.
  */
-export function uiSound(id: UiSoundId, options: UiSoundOptions = {}): void {
+export function uiSound(id: UiSoundId, options?: UiSoundOptions): void {
     if (typeof document === 'undefined' || typeof document.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
-    document.dispatchEvent(new CustomEvent<UiSoundDetail>(UI_SOUND_EVENT, { detail: { ...options, id } }));
+    try {
+        document.dispatchEvent(new CustomEvent<UiSoundDetail>(UI_SOUND_EVENT, { detail: { ...options, id } }));
+    } catch { /* a UI cue never breaks the menu that asked for it */ }
+}
+
+/** Keep only well-formed numeric options (finite; volume ≥ 0, rate > 0, delay ≥ 0) and a known legacy name. */
+function cleanOptions(detail: Partial<UiSoundDetail>): UiSoundOptions {
+    const out: UiSoundOptions = {};
+    const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+    if (num(detail.pan)) out.pan = Math.max(-1, Math.min(1, detail.pan));
+    if (num(detail.volume) && detail.volume >= 0) out.volume = Math.min(1.5, detail.volume);
+    if (num(detail.delay) && detail.delay >= 0) out.delay = detail.delay;
+    if (num(detail.rate) && detail.rate > 0) out.rate = detail.rate;
+    if (detail.legacy === 'menuMove' || detail.legacy === 'menuConfirm' || detail.legacy === 'menuBack') out.legacy = detail.legacy;
+    return out;
 }
 
 /** Structural subset of `Pick<AudioEngineV2, 'playId'>`, so this file needs no import from the audio modules. */
@@ -47,10 +61,11 @@ export interface UiSoundSink { playId(id: UiSoundId, options?: UiSoundOptions): 
 export function installUiSounds(audio: UiSoundSink, gate: () => boolean): () => void {
     if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return () => {};
     const listener = (event: Event) => {
-        const detail = (event as CustomEvent<Partial<UiSoundDetail>>).detail;
-        if (!detail || !isUiSoundId(detail.id) || !gate()) return;
-        const { id, ...options } = detail as UiSoundDetail;
-        audio.playId(id, options);
+        try {
+            const detail = (event as CustomEvent<Partial<UiSoundDetail>>).detail;
+            if (!detail || typeof detail !== 'object' || !isUiSoundId(detail.id) || !gate()) return;
+            audio.playId(detail.id, cleanOptions(detail));
+        } catch { /* audio never throws into the menu */ }
     };
     document.addEventListener(UI_SOUND_EVENT, listener);
     return () => document.removeEventListener(UI_SOUND_EVENT, listener);

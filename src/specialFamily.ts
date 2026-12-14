@@ -49,8 +49,9 @@ export const PROJECTILE_FAMILIES: readonly ProjectileFamily[] = Object.keys(PROJ
 
 /** The fighter's recorded Team Special clip id (`special_*`), or null when it uses a family sound. */
 export function bespokeSpecialId(fighterId: string): SoundId | null {
-    const file = FIGHTER_SPECIAL_FILES[fighterId];
-    if (!file) return null;
+    // Own keys only: an id such as 'constructor' must not reach Object.prototype.
+    const file = typeof fighterId === 'string' && Object.prototype.hasOwnProperty.call(FIGHTER_SPECIAL_FILES, fighterId) ? FIGHTER_SPECIAL_FILES[fighterId] : undefined;
+    if (typeof file !== 'string') return null;
     const id = file.replace(/_\d+\.mp3$/, '');
     return isSoundId(id) ? id : null;
 }

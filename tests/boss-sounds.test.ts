@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { A, createState } from '../src/core';
 import { BOSS_BALL, BOSS_BEAM, BOSS_SHIELD, startStoryBoss, stepStoryBoss, type BossForm } from '../src/storyBoss';
-import { BossSoundTracker, FORM_ENTRY_SOUND, TELEGRAPH_RATE, volleyId } from '../src/bossSounds';
+import { BossSoundTracker, FORM_ENTRY_SOUND, TELEGRAPH_FLAVOUR, TELEGRAPH_RATE, volleyId } from '../src/bossSounds';
+import { bossFormScopes } from '../src/musicDirector';
+import { SOUND_CATALOG } from '../src/soundCatalog';
 import { SOUND_IDS, type SoundEvent } from '../src/audioTypes';
 
 const ids = new Set<string>(SOUND_IDS);
@@ -86,5 +88,69 @@ describe('story boss sounds', () => {
         expect(entry).toEqual([FORM_ENTRY_SOUND.mecha]);
         for (const e of heard) expect(NOT_OURS).not.toContain(e.id);
         expect(tracker.collect(state, null)).toEqual([]);
+    });
+});
+
+describe('story boss sounds: §5 flavours, steady state and odd input', () => {
+    it.each(['giant', 'mecha', 'dragon', 'juicy', 'art', 'vmu'] as const)('%s: each telegraph carries the form\'s flavour for its attack', form => {
+        const { state, boss, tracker } = fight(form);
+        const seen = new Set<string>();
+        for (let n = 0; n < PERIOD[form] * 4; n++) {
+            stepStoryBoss(state, boss, 0);
+            const events = tracker.collect(state, boss);
+            if (!events.some(e => e.id === 'sfx_boss_telegraph')) continue;
+            const attack = boss.warning!.attack.name;
+            seen.add(attack);
+            const expected = TELEGRAPH_FLAVOUR[form].filter(f => !f.attacks || f.attacks.includes(attack)).map(f => f.id);
+            const flavourIds = new Set<string>(Object.values(TELEGRAPH_FLAVOUR).flat().map(f => f.id));
+            expect(events.map(e => e.id).filter(id => flavourIds.has(id)), `${form} ${attack}`).toEqual(expected);
+        }
+        expect(seen.size).toBeGreaterThanOrEqual(3);
+    });
+    it('flavours match §5 and are loaded with the form', () => {
+        const ids = (form: BossForm) => TELEGRAPH_FLAVOUR[form].map(f => f.id);
+        expect(TELEGRAPH_FLAVOUR.dragon[0].attacks).toEqual(['Dragonfire', 'Wing volley']);
+        expect(TELEGRAPH_FLAVOUR.giant[0].attacks).toEqual(['Ground roll', 'Spit missile screen']);
+        expect(ids('mecha')).toEqual(['sfx_boss_mecha_servo', 'sfx_boss_mecha_stomp']);
+        expect(ids('juicy')).toEqual(['sfx_boss_mecha_servo']);
+        expect(ids('art')).toEqual(['sfx_proj_splat_impact']);
+        expect(ids('vmu')).toEqual(['sfx_boss_mecha_servo', 'atk_charge']);
+        // Every flavour and entry sound is in a scope the director loads for that form (or boot / boss).
+        for (const form of ['giant', 'mecha', 'dragon', 'juicy', 'art', 'vmu'] as const) {
+            const scopes = new Set<string>(['boot', 'boss', ...bossFormScopes(form)]);
+            for (const id of [...ids(form), FORM_ENTRY_SOUND[form]]) expect(scopes.has(SOUND_CATALOG[id].scope), `${form}: ${id} (${SOUND_CATALOG[id].scope})`).toBe(true);
+        }
+    });
+    it('returns one shared frozen empty array on quiet frames', () => {
+        const { state, boss, tracker } = fight('giant');
+        stepStoryBoss(state, boss, 0);
+        const a = tracker.collect(state, boss);
+        stepStoryBoss(state, boss, 0);
+        const b = tracker.collect(state, boss);
+        expect(a).toEqual([]);
+        expect(b).toBe(a);
+        expect(Object.isFrozen(a)).toBe(true);
+        expect(tracker.collect(state, null)).toBe(a);
+    });
+    it('never throws on a malformed state or boss record, and a frame that goes backwards resynchronises silently', () => {
+        const { state, boss, tracker } = fight('mecha');
+        for (let n = 0; n < 30; n++) stepStoryBoss(state, boss, 0);
+        tracker.collect(state, boss);
+        const odd: [unknown, unknown][] = [
+            [{ ...state, fighters: [] }, boss], [{ ...state, fighters: undefined }, boss], [null, boss], [state, { ...boss, form: 'moon' }],
+            [{ ...state, frame: NaN }, boss], [{ ...state, frame: state.frame + 1, projectiles: undefined }, boss],
+            [state, { ...boss, blasts: undefined, impacts: null, warning: { attack: undefined, shots: [] } }],
+            [{ ...state, frame: state.frame + 2, fighters: state.fighters.map(f => ({ ...f, hp: NaN, x: NaN })) }, boss],
+        ];
+        for (const [s, b] of odd) {
+            expect(() => tracker.collect(s as never, b as never)).not.toThrow();
+            for (const e of tracker.collect(s as never, b as never)) expect(ids.has(e.id), e.id).toBe(true);
+        }
+        const fresh = fight('dragon');
+        for (let n = 0; n < 10; n++) fresh.tick();
+        fresh.state.frame -= 5;
+        expect(fresh.tracker.collect(fresh.state, fresh.boss)).toEqual([]);
+        fresh.state.frame += 5;
+        expect(() => fresh.tick()).not.toThrow();
     });
 });

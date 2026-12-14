@@ -146,3 +146,31 @@ describe('announcer: online and bosses', () => {
         expect(names(tracker.collect(base({ countdown: '1' })))).toEqual(['ui_countdown_tick', 'vo_count_1']);
     });
 });
+
+describe('announcer: steady state and odd input', () => {
+    it('returns one shared frozen empty array on quiet frames', () => {
+        const tracker = new AnnouncerTracker();
+        const a = tracker.collect(base()), b = tracker.collect(base());
+        expect(a).toEqual([]);
+        expect(b).toBe(a);
+        expect(Object.isFrozen(a)).toBe(true);
+        expect(tracker.collect(base({ started: false }))).toBe(a);
+    });
+    it('never throws on malformed snapshots, and still calls the next real K.O.', () => {
+        const tracker = new AnnouncerTracker();
+        const odd: Partial<AudioSnapshot>[] = [
+            { hp: [NaN, NaN] }, { hp: undefined as never, maxHp: undefined as never, ko: { winner: 0, byTime: false, confirmed: true } },
+            { ko: { winner: 9 as 0, byTime: false, confirmed: true } }, { match: { rounds: true } as never, countdown: '3' },
+            { match: { rounds: true, wins: null } as never, phase: 'result' }, { boss: { id: undefined as never, kind: 'chain', form: null, formStartedAt: null, transforming: false } },
+            { boss: null }, { countdown: 'GO' as never, phase: 'warp' as never }, { listener: 7 as 0, mode: 'online', ko: { winner: 1, byTime: true, confirmed: true }, phase: 'result' },
+        ];
+        for (const step of odd) {
+            expect(() => tracker.collect(base(step))).not.toThrow();
+            for (const e of tracker.collect(base(step))) expect(ids.has(e.id), e.id).toBe(true);
+        }
+        expect(() => tracker.collect(null as never)).not.toThrow();
+        expect(roundCall({ rounds: true } as never)).toBe('vo_round_1');
+        tracker.reset();
+        expect(names(tracker.collect(base({ ko: { winner: 0, byTime: false, confirmed: true }, hp: [500, 0] })))).toEqual(['vo_ko']);
+    });
+});
