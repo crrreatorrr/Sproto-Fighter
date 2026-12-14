@@ -509,6 +509,16 @@ describe('story bosses', () => {
         ({ id, kind: 'chain' as const, form, formStartedAt: form ? 0 : null, transforming });
     const KO = (winner: 0 | 1 | 2) => ({ winner, byTime: false, confirmed: true });
 
+    it('announces a boss card opened from the story map while an earlier card was still open', () => {
+        const run = new Run({ mode: 'story', zone: 'yacht', cue: { bed: 'yacht' } });
+        expect(run.step({ versusOpen: true }).state).toBe('versus');
+        run.step({ paused: true, cue: { storyOpen: true } });          // the map opens over the paused card
+        expect(run.last.state).toBe('story_map');
+        const intro = run.step({ paused: false, cue: { storyOpen: false }, boss: guardian, versusOpen: true });
+        expect(intro.state).toBe('boss_intro');
+        expect(ids(intro.cues)).toContain('mus_stinger_boss_intro');
+    });
+
     it("guardian: boss intro at the versus card, zone layer from FIGHT!, boss layer below 40% rival health", () => {
         const run = new Run({ mode: 'story', zone: 'yacht', cue: { bed: 'yacht' }, boss: guardian });
         const intro = run.step({ versusOpen: true });

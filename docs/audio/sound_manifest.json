@@ -2957,8 +2957,8 @@
     "fight.countdown.tick"
    ],
    "status": "new",
-   "fallback": "synth_round_start",
-   "notes": "3 / 2 / 1 of createFightCountdown (60 f apart). FIGHT! is vo_fight.",
+   "fallback": null,
+   "notes": "3 / 2 / 1 of createFightCountdown (60 f apart). FIGHT! is vo_fight. Fallback silent: the synth round-start chirp on 3/2/1 would stack with vo_fight's chirp.",
    "source": {
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound_v3",

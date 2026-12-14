@@ -3,6 +3,10 @@
 // for 57.6s without restarting when options opens, and the volume sliders save.
 // The Trenches fight theme is a recorded loop. This checks that it starts, wraps on the
 // musical length, and stops when the player leaves. It cannot tell how anything sounds.
+// Engine v2 (docs/audio/SOUND_ARCHITECTURE.md §8): decoded catalog-clip memory (clipMB) at boot, in a fight, on the
+// story map and in a story boss fight; the zone ambience in a fight and gone after it; a hidden tab suspends the
+// context; the music director keeps the intensity layer off at FIGHT! in a classic fight; and the fight bed still
+// follows the music slider times its trim (the director's ducks are separate nodes).
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import assert from 'node:assert/strict';
@@ -13,6 +17,15 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.CH
 const page=await browser.newPage({viewport:{width:1400,height:1000}});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 let checks=0;const check=(name,ok)=>{assert.ok(ok,name);checks++;console.log('PASS:',name);};
+// Decoded catalog-clip ceilings in MB (lead overrides of §8).
+const CLIP_MB={boot:8,fight:52,boss:64,story:34};
+const ready=()=>page.waitForFunction(()=>window.neonRelay&&document.querySelector('#start-fight')?.disabled===false,null,{timeout:60000});
+/** Pretend the tab was hidden or shown: the page reads document.hidden in its visibilitychange listener. */
+const setHidden=hidden=>page.evaluate(hidden=>{
+ Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
+ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>hidden?'hidden':'visible'});
+ document.dispatchEvent(new Event('visibilitychange'));
+},hidden);
 try{
  await page.goto(base);
  await page.waitForFunction(()=>window.neonRelay&&document.querySelector('#start-fight')?.disabled===false,null,{timeout:60000});
@@ -26,6 +39,8 @@ try{
  await page.waitForFunction(()=>{const s=window.neonRelay.audioStatus();return s.combatSharedClips>=10&&s.combatShared===s.combatSharedClips;},null,{timeout:15000});
  check('shared combat clips are decoded before a fight so hits are not late',(await status()).combatShared===(await status()).combatSharedClips);
  check('fight themes are not downloaded at boot',(await status()).bedsHeld===0);
+ const boot=await status();
+ check(`boot holds at most ${CLIP_MB.boot} MB of decoded clips (${boot.clipMB} MB) and no zone scope`,boot.clipMB<=CLIP_MB.boot&&!boot.scopes.some(scope=>scope.startsWith('zone:')));
  const unlocked=(await status()).played;
  await page.focus('#start-fight');await page.waitForTimeout(120);
  await page.keyboard.press('ArrowUp');await page.waitForTimeout(120);
@@ -100,14 +115,32 @@ try{
  await page.waitForFunction(()=>{const level=window.neonRelay.audioStatus().fightMusic;return level!==null&&level<0.02;},null,{timeout:2000});
  check('the music slider mutes the Trenches theme',(await status()).fightMusic<0.02);
  await page.$eval('#volume-music',slider=>{slider.value='20';slider.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.waitForFunction(()=>Math.abs(window.neonRelay.audioStatus().fightMusic-.2)<.02,null,{timeout:2000}).catch(()=>undefined);
+ check('the director leaves the fight level to the slider and trim (Trenches trim 1)',Math.abs((await status()).fightMusic-.2)<.02);
  await page.keyboard.press('Enter');
  await page.waitForFunction(()=>document.querySelector('.versus-screen')?.hidden!==false,null,{timeout:5000});
  const afterIntro=await status();
  check('the matchup screen does not restart the Trenches loop',afterIntro.track==='fight'&&afterIntro.fightStarts===1&&afterIntro.fightLoop);
+ await page.waitForFunction(()=>document.querySelector('.fight-countdown:not([hidden]) strong')?.textContent==='FIGHT!',null,{timeout:10000});
+ const atFight=await status();
+ check(`a classic fight has no intensity layer at FIGHT! (director ${atFight.director})`,atFight.layer===null&&atFight.director==='fight');
+ await page.waitForFunction(()=>window.neonRelay.audioStatus().ambience==='amb_trenches',null,{timeout:15000}).catch(()=>undefined);
+ const inFight=await status();
+ check('a Trenches fight plays the Trenches ambience under the bed',inFight.ambience==='amb_trenches');
+ check(`a Trenches fight requires its zone scope and holds at most ${CLIP_MB.fight} MB of decoded clips (${inFight.clipMB} MB)`,inFight.scopes.includes('zone:trenches')&&inFight.clipMB<=CLIP_MB.fight);
  await page.click('#back-select');
  await page.waitForFunction(()=>window.neonRelay.audioStatus().track==='menu'&&window.neonRelay.audioStatus().fightLoop===null,null,{timeout:5000});
  const left=await status();
  check('leaving the fight stops the Trenches theme',left.track==='menu'&&left.fightLoop===null&&left.fightStarts===1);
+ await page.waitForFunction(max=>{const s=window.neonRelay.audioStatus();return s.ambience===null&&s.clipMB<=max;},CLIP_MB.boot,{timeout:2000}).catch(()=>undefined);
+ const afterLeaving=await status();
+ check(`within 2 s of leaving, the ambience stops and decoded clips drop back to ${CLIP_MB.boot} MB or less (${afterLeaving.clipMB} MB, ambience ${afterLeaving.ambience}, scopes ${afterLeaving.scopes.join(' ')})`,afterLeaving.ambience===null&&afterLeaving.clipMB<=CLIP_MB.boot);
+ await setHidden(true);
+ await page.waitForFunction(()=>window.neonRelay.audioStatus().context==='suspended',null,{timeout:3000}).catch(()=>undefined);
+ check('a hidden tab suspends the audio context',(await status()).context==='suspended');
+ await setHidden(false);
+ await page.waitForFunction(()=>window.neonRelay.audioStatus().context==='running',null,{timeout:3000}).catch(()=>undefined);
+ check('showing the tab again resumes it',(await status()).context==='running');
  const grooves=[
   {zone:'yacht',bed:'yacht',seconds:368.64,gain:10**(0.4/20),seam:true,file:'audio/music/yacht_groove_loop_6min.mp3'},
   {zone:'circuit',bed:'city',seconds:368.64,gain:1,seam:true,file:'audio/music/city_house_loop_6min.mp3'},
@@ -156,6 +189,47 @@ try{
   await page.waitForFunction(()=>window.neonRelay.audioStatus().track==='menu'&&window.neonRelay.audioStatus().fightLoop===null,null,{timeout:5000});
   check(`leaving a ${spec.bed} fight stops the theme`,(await status()).track==='menu'&&(await status()).fightLoop===null);
  }
+ // Story: the map's recorded loop, then a story guardian (a boss fight). The save clears every encounter before the
+ // first Relic guardian, as scripts/story-boss-report-browser.mjs does.
+ await page.evaluate(async()=>{
+  const {STORY_ENCOUNTERS,STORY_SAVE_KEY}=await import('/src/storyProgress.ts');
+  const index=STORY_ENCOUNTERS.findIndex(e=>e.opponent==='sproto3215');
+  localStorage.setItem(STORY_SAVE_KEY,JSON.stringify({version:3,cleared:STORY_ENCOUNTERS.slice(0,index).map(e=>e.id),unlocked:['highsproto','bront'],godModeUnlocked:false}));
+ });
+ await page.reload();
+ await ready();
+ await page.keyboard.press('ArrowRight');
+ await page.waitForFunction(()=>window.neonRelay.audioStatus().unlocked,null,{timeout:5000});
+ // The story map: opened from a paused free-play fight (over the fighter select the menu theme wins, by design).
+ await page.click('#start-fight');
+ await page.waitForSelector('#partner-picker:not([hidden]) #partner-confirm',{timeout:15000});
+ await page.click('#partner-confirm');
+ await page.waitForFunction(()=>window.neonRelay.audioStatus().track==='fight',null,{timeout:60000});
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>document.querySelector('.versus-screen')?.hidden!==false,null,{timeout:5000});
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('#overlay-story:visible',{timeout:5000});
+ await page.click('#overlay-story');
+ await page.waitForSelector('#partner-picker:not([hidden]) #partner-confirm',{timeout:15000});
+ await page.click('#partner-confirm');
+ await page.waitForFunction(()=>window.neonRelay.audioStatus().track==='story',null,{timeout:15000});
+ await page.waitForFunction(()=>window.neonRelay.audioStatus().storyLoop,null,{timeout:15000}).catch(()=>undefined);
+ // The paused fight's zone loops fade for a second before their PCM can go.
+ await page.waitForFunction(max=>window.neonRelay.audioStatus().clipMB<=max,CLIP_MB.story,{timeout:4000}).catch(()=>undefined);
+ const map=await status();
+ check(`the story map requires the story scope and holds at most ${CLIP_MB.story} MB of decoded clips (${map.clipMB} MB, recorded loop ${map.storyLoop?'on':'not decoded'}, scopes ${map.scopes.join(' ')})`,map.scopes.includes('story')&&map.clipMB<=CLIP_MB.story);
+ // A story guardian is a boss fight: continue from the map to the next encounter, skipping any cutscene.
+ const launched=()=>page.evaluate(()=>{const s=window.neonRelay.storySnapshot();return !!(s.active||s.launching);});
+ for(let i=0;i<12&&!(await launched());i++){
+  const skip=page.getByRole('button',{name:'Skip cutscene'}),next=page.locator('#journey-actions button:visible').first();
+  if(await skip.isVisible().catch(()=>false))await skip.click();
+  else if(await next.isVisible().catch(()=>false))await next.click();
+  await page.waitForTimeout(400);
+ }
+ await page.waitForFunction(()=>{const s=window.neonRelay.storySnapshot();return s.opponent==='sproto3215'&&!s.launching&&window.neonRelay.audioStatus().track==='fight';},null,{timeout:120000});
+ await page.waitForFunction(()=>window.neonRelay.audioStatus().scopes.includes('boss'),null,{timeout:5000}).catch(()=>undefined);
+ const guardian=await status();
+ check(`a story guardian is a boss fight (director ${guardian.director}) that holds at most ${CLIP_MB.boss} MB of decoded clips (${guardian.clipMB} MB)`,guardian.scopes.includes('boss')&&/^boss_/.test(guardian.director??'')&&guardian.clipMB<=CLIP_MB.boss);
  assert.deepEqual(errors,[],'no page errors');
  console.log(`${checks} audio checks passed in headless Chromium. Output quality is for human ears.`);
 }finally{await browser.close();await server?.close();}

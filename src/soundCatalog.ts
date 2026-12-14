@@ -100,7 +100,7 @@ export const SOUND_CATALOG: Readonly<Record<SoundId, SoundCatalogEntry>> = {
     ui_cutscene_swoosh: { files: ['audio/ui/ui_cutscene_swoosh.mp3'], bus: 'ui', priority: 45, maxInstances: 2, gainDb: -2, pitchJitter: 0.04, scope: 'story', planned: true },
     ui_dialog_blip: { files: ['audio/ui/ui_dialog_blip_01.mp3', 'audio/ui/ui_dialog_blip_02.mp3', 'audio/ui/ui_dialog_blip_03.mp3'], bus: 'ui', priority: 30, maxInstances: 1, gainDb: -6, pitchJitter: 0.04, scope: 'story', planned: true },
     ui_versus_slam: { files: ['audio/ui/ui_versus_slam.mp3'], bus: 'ui', priority: 70, maxInstances: 1, gainDb: 0, pitchJitter: 0, scope: 'boot', planned: true },
-    ui_countdown_tick: { files: ['audio/ui/ui_countdown_tick.mp3'], bus: 'ui', priority: 70, maxInstances: 1, gainDb: 0, pitchJitter: 0, scope: 'boot', legacy: 'roundStart', planned: true },
+    ui_countdown_tick: { files: ['audio/ui/ui_countdown_tick.mp3'], bus: 'ui', priority: 70, maxInstances: 1, gainDb: 0, pitchJitter: 0, scope: 'boot', planned: true },
     ui_reward_chime: { files: ['audio/ui/ui_reward_chime.mp3'], bus: 'ui', priority: 55, maxInstances: 1, gainDb: 0, pitchJitter: 0, scope: 'boot', fallback: 'atk_charge', planned: true },
     sfx_footstep: { files: ['audio/sfx/move/sfx_footstep_01.mp3', 'audio/sfx/move/sfx_footstep_02.mp3', 'audio/sfx/move/sfx_footstep_03.mp3', 'audio/sfx/move/sfx_footstep_04.mp3'], bus: 'sfx', priority: 25, maxInstances: 2, gainDb: -6, pitchJitter: 0.06, scope: 'boot', planned: true },
     sfx_jump: { files: ['audio/sfx/move/sfx_jump_01.mp3', 'audio/sfx/move/sfx_jump_02.mp3'], bus: 'sfx', priority: 40, maxInstances: 2, gainDb: -2, pitchJitter: 0.05, scope: 'boot', planned: true },

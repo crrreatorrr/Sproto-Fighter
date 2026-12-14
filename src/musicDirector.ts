@@ -204,12 +204,12 @@ export class MusicDirector {
 
         if (track === 'menu') {
             if (this.state !== 'menu') this.enter('menu', now);
-            this.lowHealth = false; this.introduced.clear(); this.vmuEntry = false;
+            this.lowHealth = false; this.versusAnswered = false; this.introduced.clear(); this.vmuEntry = false;
             return;
         }
         if (track === 'story') {
             if (this.state !== 'story_map') this.enter('story_map', now);
-            this.lowHealth = false; this.introduced.clear(); this.vmuEntry = false;
+            this.lowHealth = false; this.versusAnswered = false; this.introduced.clear(); this.vmuEntry = false;
             return;
         }
 
