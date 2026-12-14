@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Checked:** `main` at `3ec67bce3afc54ea57664882d5492e0871b7f381` ("Re-vendor hub-sdk 0.13.0 from metaverse-hub main acb0ffb (#97)")
 - **Scope:** Sproto Arena (this repo, Sproto-Fighter). In this 2D game a "model" means sprite art: a fighter's frames and each of its move or animation states, a boss, a stage background or prop, a projectile or effect sprite meant to be art, or a cutscene character.
+- **Prompts:** ChatGPT image prompts for every item below are in [2D-ART-PROMPTS.md](2D-ART-PROMPTS.md).
 
 ## How I searched
 
