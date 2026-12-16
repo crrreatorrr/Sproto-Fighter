@@ -7,6 +7,9 @@ import { SOUND_IDS, type MusicDirective, type Scope, type SoundId } from '../src
 import { COMBAT_SFX_DIR, combatClip } from '../src/combatSfx';
 import { SOUND_CATALOG, type SoundCatalogEntry } from '../src/soundCatalog';
 import { playRetainCallout, setRetainPlayer } from '../src/characterVoice';
+import { PLAYABLE_FIGHTERS } from '../src/core';
+import { zoneCrowd, zoneVictory } from '../src/musicDirector';
+import { fighterSoundIds } from '../src/specialFamily';
 // @ts-expect-error plain ES module script, no type declarations
 import { generate } from '../scripts/build-sound-catalog.mjs';
 import { FakeContext, type FakeGain, type FakeNode, type FakeParam, fetched, flush, installFakes, publicPath, removeFakes, serve } from './audio-engine-fake';
@@ -235,6 +238,33 @@ function trace(ctx: FakeContext, call: () => void) {
         synth: ctx.oscillators > oscillators || ctx.sources.slice(sources).some(source => source.buffer?.tag === 'noise'),
     };
 }
+/**
+ * Plays a catalog id and checks it sounds like its fallback chain: the first delivered clip at its own gain, else
+ * the synth, else the legacy name, else nothing at all.
+ */
+function expectFallbackVoice(audio: ReturnType<typeof createAudio>, ctx: FakeContext, catalog: Readonly<Record<SoundId, SoundCatalogEntry>>, id: SoundId): void {
+    let legacy: SoundName | undefined, clipId: SoundId | undefined, synth: SoundName | undefined;
+    for (let next: SoundId | undefined = id; next; next = catalog[next].fallback) {
+        legacy ??= catalog[next].legacy;
+        synth ??= catalog[next].synth;
+        if (!catalog[next].planned) { clipId = next; break; }
+    }
+    ctx.currentTime += 1;
+    const viaId = trace(ctx, () => audio.playId(id, { volume: .8 }));
+    ctx.currentTime += 1;
+    if (clipId) {
+        // A delivered clip (an atk_* clip, the shared click or a new file already in; any of its variants) at its own gain.
+        const files = catalog[clipId].files;
+        const level = (files[0] === UI_SELECT_PATH ? 3.2 : 1) * dbToGain(catalog[clipId].gainDb) * .8;
+        expect(viaId.clips, id).toHaveLength(1);
+        expect(files, id).toContain(viaId.clips[0].tag);
+        expect(viaId.clips[0].level, id).toBe(Math.round(level * 1000) / 1000);
+    } else if (synth) expect(viaId, id).toEqual({ clips: [], synth: true });
+    else if (legacy) {
+        const viaName = trace(ctx, () => audio.play(legacy!, { volume: .8 }));
+        expect(viaId, id).toEqual(viaName);
+    } else expect(viaId, id).toEqual({ clips: [], synth: false });
+}
 const ALL_SCOPES = [...new Set(entries.map(([, entry]) => entry.scope))] as Scope[];
 /** Every new file planned: the catalog the game had before any overhaul asset landed. */
 const PLANNED: Record<SoundId, SoundCatalogEntry> = Object.fromEntries(entries.map(([id, entry]) =>
@@ -282,25 +312,7 @@ describe('engine with every new file planned', () => {
         await flush();
         for (const [id] of entries) {
             if (PLANNED[id].engine || PLANNED[id].bus === 'ambience' || id === 'vo_retain') continue;
-            let legacy: SoundName | undefined, clipId: SoundId | undefined, synth: SoundName | undefined;
-            for (let next: SoundId | undefined = id; next; next = PLANNED[next].fallback) {
-                legacy ??= PLANNED[next].legacy;
-                synth ??= PLANNED[next].synth;
-                if (!PLANNED[next].planned) { clipId = next; break; }
-            }
-            ctx.currentTime += 1;
-            const viaId = trace(ctx, () => audio.playId(id, { volume: .8 }));
-            ctx.currentTime += 1;
-            if (clipId) {
-                // An existing clip (an atk_* clip or the shared click) at its own gain.
-                const path = PLANNED[clipId].files[0];
-                const level = (path === UI_SELECT_PATH ? 3.2 : 1) * dbToGain(PLANNED[clipId].gainDb) * .8;
-                expect(viaId.clips, id).toEqual([{ tag: path, level: Math.round(level * 1000) / 1000 }]);
-            } else if (synth) expect(viaId, id).toEqual({ clips: [], synth: true });
-            else if (legacy) {
-                const viaName = trace(ctx, () => audio.play(legacy!, { volume: .8 }));
-                expect(viaId, id).toEqual(viaName);
-            } else expect(viaId, id).toEqual({ clips: [], synth: false });
+            expectFallbackVoice(audio, ctx, PLANNED, id);
         }
     });
 
@@ -499,5 +511,86 @@ describe('engine with the delivered catalog', () => {
         setRetainPlayer(() => { throw new Error('boom'); });
         expect(() => playRetainCallout()).not.toThrow();
         expect(elements).toBe(0);
+    });
+});
+
+interface ResumeItem { id: string; node: string | null; file: string; kind: string; model: string }
+/** The generation queue: files the catalog lists that are not delivered yet, each with its flow node. */
+const RESUME = (JSON.parse(readFileSync('docs/audio/resume_plan.json', 'utf8')) as { items: ResumeItem[] }).items;
+const catalogIdOf = new Map(entries.flatMap(([id, entry]) => entry.files.map(file => [file, id] as const)));
+const queuedId = (item: ResumeItem) => catalogIdOf.get(item.file.replace(/^public\//, ''));
+const QUEUED = [...new Set(RESUME.map(item => queuedId(item)!))];
+const RECORDED_ZONES = Object.keys(FIGHT_BED_SPECS) as RecordedBed[];
+
+describe('resume queue (docs/audio/resume_plan.json)', () => {
+    it('gives every queued file a flow node and a catalog entry, and replaces no kept file', () => {
+        expect(RESUME.length).toBeGreaterThan(0);
+        const nodes = RESUME.map(item => item.node);
+        for (const item of RESUME) {
+            expect(item.node, item.id).toMatch(/^[A-Za-z0-9]{20}$/);
+            const id = queuedId(item);
+            expect(id, `${item.file} is not in the catalog`).toBeDefined();
+            // A queued file only fills a gap: its sound is new, never one of the kept tracks (the 8 zone loops, the menu theme ...).
+            expect(byId.get(id!)!.status, item.id).toBe('new');
+        }
+        expect(new Set(nodes).size, 'one node per queued file').toBe(nodes.length);
+        // Every gap in the catalog is queued, and every file of a queued sound is in the queue or already delivered.
+        expect(entries.filter(([id, entry]) => entry.planned && !QUEUED.includes(id)).map(([id]) => id)).toEqual([]);
+        const queuedFiles = new Set(RESUME.map(item => item.file.replace(/^public\//, '')));
+        for (const id of QUEUED) for (const file of SOUND_CATALOG[id].files) expect(queuedFiles.has(file) || existsSync(join('public', file)), file).toBe(true);
+        const kept = new Set(sounds.filter(sound => sound.status === 'existing').flatMap(sound => sound.files));
+        expect(RESUME.filter(item => kept.has(item.file.replace(/^public\//, ''))).map(item => item.id)).toEqual([]);
+        // Music in the queue is stingers only, so no loop, layer or zone bed is regenerated.
+        for (const item of RESUME) if (item.model.startsWith('eleven_music')) expect(item.file, item.id).toMatch(/^public\/audio\/music\/stingers\/mus_stinger_/);
+    });
+
+    it('reaches every queued sound from game code', () => {
+        const files = (dir: string): string[] => readdirSync(dir).flatMap(name => {
+            const path = join(dir, name);
+            return statSync(path).isDirectory() ? files(path) : /\.ts$/.test(name) ? [path] : [];
+        });
+        const source = files('src').filter(path => !/soundCatalog\.ts$|audioTypes\.ts$/.test(path)).map(path => readFileSync(path, 'utf8')).join('\n');
+        // Ids built from a family or a zone rather than written out: Team Special and projectile families, zone crowds and victory stingers.
+        const built = new Set<string>([
+            ...PLAYABLE_FIGHTERS.flatMap(fighter => fighterSoundIds(fighter)),
+            ...RECORDED_ZONES.flatMap(zone => [zoneCrowd(zone), zoneVictory(zone)]),
+        ]);
+        const unreached = QUEUED.filter(id => !built.has(id) && !source.includes(`'${id}'`));
+        expect(unreached).toEqual([]);
+    });
+
+    it('keeps every queued sound that is still missing safe: nothing fetched, nothing thrown, its fallback or silence', async () => {
+        const pending = QUEUED.filter(id => SOUND_CATALOG[id].planned);
+        const { audio, ctx } = await engine(SOUND_CATALOG);
+        audio.prepareFighters([...PLAYABLE_FIGHTERS]);
+        audio.requireScopes(ALL_SCOPES);
+        await flush();
+        for (const id of pending) {
+            const entry = SOUND_CATALOG[id];
+            if (entry.bus === 'ambience') continue;
+            if (entry.bus !== 'music') { expectFallbackVoice(audio, ctx, SOUND_CATALOG, id); continue; }
+            // A stinger stays compressed until it plays, so its fallback starts once that decode lands.
+            let next: SoundId | undefined = entry.fallback;
+            while (next && SOUND_CATALOG[next].planned) next = SOUND_CATALOG[next].fallback;
+            ctx.currentTime += 10;
+            const before = ctx.sources.length;
+            expect(() => audio.playId(id)).not.toThrow();
+            await flush();
+            const tags = ctx.sources.slice(before).filter(source => source.started).map(source => source.buffer?.tag);
+            expect(tags, id).toEqual(next ? [SOUND_CATALOG[next].files[0]] : []);
+        }
+        // A missing crowd loop leaves the slot empty; the zone bed and the fight carry on.
+        for (const zone of RECORDED_ZONES) {
+            const crowd = zoneCrowd(zone);
+            if (!SOUND_CATALOG[crowd].planned) continue;
+            const ambience = { bed: `amb_${zone}` as const, crowd, weather: null };
+            expect(() => audio.direct(directive({ bed: zone, ambience }))).not.toThrow();
+            await flush();
+            audio.direct(directive({ bed: zone, ambience }));
+            expect(audio.status().crowd, crowd).toBeNull();
+        }
+        const pendingFiles = new Set(pending.flatMap(id => SOUND_CATALOG[id].files));
+        expect(fetched.filter(path => pendingFiles.has(path))).toEqual([]);
+        expect(ctx.state).toBe('running');
     });
 });

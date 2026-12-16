@@ -1,5 +1,5 @@
 {
- "note": "Generation queue for the next ElevenLabs resume, most important first. Run in batches of 5 (a refused batch is refused whole), generations_count 1, `ledger.mjs check --game sproto-fighter --need <n>` before each batch, log actual credit_costs. node null = create the node from docs/audio/prompts.json first. Flow jBh2zK6XJbs4EWNnF0X5. sfx_heartbeat_loop, sfx_boss_phase_riser and sfx_boss_transform_hit come from the shared pack and are not in this list. 2026-12-14: the first 40 items (movement, whooshes, throws, crowd, timer, first UI batch) were generated and removed from this list; 80 remain, starting at ui_result_tally.",
+ "note": "Generation queue for the next ElevenLabs resume, most important first. Run in batches of 5 (a refused batch is refused whole), generations_count 1, `ledger.mjs check --game sproto-fighter --need <n>` before each batch, log actual credit_costs. node null = create the node from docs/audio/prompts.json first. Flow jBh2zK6XJbs4EWNnF0X5. sfx_heartbeat_loop, sfx_boss_phase_riser and sfx_boss_transform_hit come from the shared pack and are not in this list. 2026-12-14: the first 40 items (movement, whooshes, throws, crowd, timer, first UI batch) were generated and removed from this list; 80 remain, starting at ui_result_tally. 2026-12-16: the 31 projectile and boss nodes were created from the prompts below, so every item now has a node (no item is node null). Estimated cost of the 80: about 906 credits at the plan's rates (SFX/UI 131 from est, 8 crowd loops about 400 at 50 per 30 s bed, 12 stingers about 375 at about 7.5 per music second); short SFX measured 1 to 2 credits each on 2026-12-14, under est.",
  "items": [
   {
    "id": "ui_result_tally",
@@ -468,7 +468,7 @@
   {
    "id": "sfx_proj_energy_fire",
    "group": "projectiles",
-   "node": null,
+   "node": "5ebKxtMmVZeqVfb05N1i",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_energy_fire.mp3",
@@ -484,7 +484,7 @@
   {
    "id": "sfx_proj_energy_impact",
    "group": "projectiles",
-   "node": null,
+   "node": "vQnhV4zZw9Pepj7Wqk5L",
    "est": 1,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_energy_impact.mp3",
@@ -500,7 +500,7 @@
   {
    "id": "sfx_proj_spark_fire",
    "group": "projectiles",
-   "node": null,
+   "node": "xAjUQbF4EwCIhGR9QmNo",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_spark_fire.mp3",
@@ -516,7 +516,7 @@
   {
    "id": "sfx_proj_spark_impact",
    "group": "projectiles",
-   "node": null,
+   "node": "1TEiHKD5CIYkbJDOqpSG",
    "est": 1,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_spark_impact.mp3",
@@ -532,7 +532,7 @@
   {
    "id": "sfx_proj_shard_fire",
    "group": "projectiles",
-   "node": null,
+   "node": "xFKgvLF2xKTCHB2ZpsNw",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_shard_fire.mp3",
@@ -548,7 +548,7 @@
   {
    "id": "sfx_proj_shard_impact",
    "group": "projectiles",
-   "node": null,
+   "node": "8S0jJmpt68JTlxIV0DJg",
    "est": 1,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_shard_impact.mp3",
@@ -564,7 +564,7 @@
   {
    "id": "sfx_proj_coin_fire",
    "group": "projectiles",
-   "node": null,
+   "node": "N0cKqSORp7Fav7QQCoaA",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_coin_fire.mp3",
@@ -580,7 +580,7 @@
   {
    "id": "sfx_proj_coin_impact",
    "group": "projectiles",
-   "node": null,
+   "node": "MTrq2DpmJ0mZmvprGNfW",
    "est": 1,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_coin_impact.mp3",
@@ -596,7 +596,7 @@
   {
    "id": "sfx_proj_splat_fire",
    "group": "projectiles",
-   "node": null,
+   "node": "4ALpxQRkLZfHx6y43VIT",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_splat_fire.mp3",
@@ -612,7 +612,7 @@
   {
    "id": "sfx_proj_splat_impact",
    "group": "projectiles",
-   "node": null,
+   "node": "HXYtEJ6x91nd8iwfnLBo",
    "est": 1,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_splat_impact.mp3",
@@ -628,7 +628,7 @@
   {
    "id": "sfx_proj_thrown_fire",
    "group": "projectiles",
-   "node": null,
+   "node": "4Hm1XIT3Stfwg6P3rEof",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_thrown_fire.mp3",
@@ -644,7 +644,7 @@
   {
    "id": "sfx_proj_thrown_impact",
    "group": "projectiles",
-   "node": null,
+   "node": "K3o8SL6sVkmI2Spx38qa",
    "est": 1,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_proj_thrown_impact.mp3",
@@ -660,7 +660,7 @@
   {
    "id": "sfx_projectile_clash",
    "group": "projectiles",
-   "node": null,
+   "node": "Gab9GkCvJcCVdY3LF4hP",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_projectile_clash.mp3",
@@ -676,7 +676,7 @@
   {
    "id": "sfx_projectile_reflect",
    "group": "projectiles",
-   "node": null,
+   "node": "IMI7vWMvN5Us0tw1MgGq",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/fx/projectile/sfx_projectile_reflect.mp3",
@@ -692,7 +692,7 @@
   {
    "id": "sfx_boss_intro_roar",
    "group": "boss",
-   "node": null,
+   "node": "k37bZpAXqtCYRV2o1ylR",
    "est": 5,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_intro_roar.mp3",
@@ -708,7 +708,7 @@
   {
    "id": "sfx_boss_telegraph",
    "group": "boss",
-   "node": null,
+   "node": "2XhlW31A5gkUvzov1YCu",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_telegraph.mp3",
@@ -724,7 +724,7 @@
   {
    "id": "sfx_boss_volley_missile",
    "group": "boss",
-   "node": null,
+   "node": "gsOu25yDThON1jaeJDDe",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_volley_missile.mp3",
@@ -740,7 +740,7 @@
   {
    "id": "sfx_boss_volley_energy",
    "group": "boss",
-   "node": null,
+   "node": "SZsjHchCbPhCawcxZPaF",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_volley_energy.mp3",
@@ -756,7 +756,7 @@
   {
    "id": "sfx_boss_volley_roller",
    "group": "boss",
-   "node": null,
+   "node": "xjfTYfwkmh02XRG32VtW",
    "est": 3,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_volley_roller.mp3",
@@ -772,7 +772,7 @@
   {
    "id": "sfx_boss_explosion_small",
    "group": "boss",
-   "node": null,
+   "node": "63N9AR8AIUVSBuB4u9bn",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_explosion_small.mp3",
@@ -788,7 +788,7 @@
   {
    "id": "sfx_boss_defeat_explosion",
    "group": "boss",
-   "node": null,
+   "node": "cpaCfPyQsT9OtjDwqFvB",
    "est": 5,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_defeat_explosion.mp3",
@@ -804,7 +804,7 @@
   {
    "id": "sfx_boss_mecha_stomp",
    "group": "boss",
-   "node": null,
+   "node": "4QsBQ8Ox79MUACOq53h0",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_mecha_stomp.mp3",
@@ -820,7 +820,7 @@
   {
    "id": "sfx_boss_mecha_servo",
    "group": "boss",
-   "node": null,
+   "node": "foOurhqoshGj6VNNqC45",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_mecha_servo.mp3",
@@ -836,7 +836,7 @@
   {
    "id": "sfx_boss_dragon_roar",
    "group": "boss",
-   "node": null,
+   "node": "8MZTfUgsGqbFXC2bB88R",
    "est": 4,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_dragon_roar.mp3",
@@ -852,7 +852,7 @@
   {
    "id": "sfx_boss_giant_step",
    "group": "boss",
-   "node": null,
+   "node": "qVdYYK2GXwEfnUsVdIIz",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_giant_step.mp3",
@@ -868,7 +868,7 @@
   {
    "id": "sfx_boss_hit",
    "group": "boss",
-   "node": null,
+   "node": "UEGrYyVfmGYMUk7TDXNa",
    "est": 1,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_hit.mp3",
@@ -884,7 +884,7 @@
   {
    "id": "sfx_boss_player_shot",
    "group": "boss",
-   "node": null,
+   "node": "I4amwcCl2c7y6JSDJ2im",
    "est": 1,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_player_shot.mp3",
@@ -900,7 +900,7 @@
   {
    "id": "sfx_boss_player_beam",
    "group": "boss",
-   "node": null,
+   "node": "OlDOOMx8gFshas1VG0wG",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_player_beam.mp3",
@@ -916,7 +916,7 @@
   {
    "id": "sfx_boss_player_ball",
    "group": "boss",
-   "node": null,
+   "node": "emfDGHoVm0zVnb9cwRBa",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_player_ball.mp3",
@@ -932,7 +932,7 @@
   {
    "id": "sfx_boss_shield",
    "group": "boss",
-   "node": null,
+   "node": "RmYFQgirCmUHodwqzH4h",
    "est": 2,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_shield.mp3",
@@ -948,7 +948,7 @@
   {
    "id": "sfx_boss_blackout",
    "group": "boss",
-   "node": null,
+   "node": "bqWbRQEZMzwh4vhyjOjM",
    "est": 3,
    "kind": "sfx",
    "file": "public/audio/sfx/boss/sfx_boss_blackout.mp3",

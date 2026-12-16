@@ -40,9 +40,10 @@ Run on the branch after the architecture pass (`a9ade553`, `27789aa8`):
 Ledger `sproto-fighter`: 3,185 of 11,285 spent.
 
 ## Left undone
-- Generation paused at the ElevenLabs daily limit (account-wide 429). Waiting, uncharged: 71 SFX/UI/crowd nodes, 19 special nodes, 20 zone-pack nodes; 33 projectile/boss prompts have no nodes yet.
+- Generation paused at the ElevenLabs daily limit (account-wide 429). Waiting, uncharged: 71 SFX/UI/crowd nodes, 19 special nodes, 20 zone-pack nodes; the projectile/boss prompts got their nodes on 2026-12-16.
 - 2026-12-14 resume turn: 40 files generated (movement, whooshes, throws, crowd, timer, first 9 UI sounds) for 57 credits before the next batch hit the daily limit (429).
 - 80 items wait in `docs/audio/resume_plan.json` (priority order: movement, timer/crowd warnings, UI, specials, projectiles, boss, zone crowd loops, zone stingers); 78 catalog ids are `planned` and fall back to today's sounds (whooshes to synth, body falls silent, never to whole `atk_*` clips). Two resume attempts were refused by the account's daily generation limit; generation now runs one game at a time when the orchestrator says so.
+- 2026-12-16: paid runs are refused by this session's permission check, so no generation ran (0 credits). Prep instead: the 31 projectile and boss nodes were created (all 80 queued files now have a node), every queued id was confirmed wired (literal call sites, or `fighterSoundIds`, `zoneCrowd` and `zoneVictory` for family and zone ids), and `tests/sound-catalog.test.ts` gained a resume-queue block that checks the nodes, the no-overwrite rule and the fallback of every missing sound. Estimated cost of the 80: about 906 credits at the plan's rates.
 - Spec items not built yet and the §9 deviations are listed in `docs/audio/SOUND_ARCHITECTURE.md`.
 - Online confirmed-KO path is type-checked and unit-tested but not exercised in a browser (online-browser-smoke skips without a server).
 

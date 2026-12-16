@@ -627,6 +627,12 @@ Tests (the existing `combat-sfx`, `audio-events` and `fight-song` tests are not 
   < 20 KB, sfx < 60 KB, stinger < 160 KB, layer < 300 KB, ambience < 320 KB, story < 1.2 MB, new total ≤ 12 MB); `qa`
   blocks within the asset targets; the **trigger lint** (every sound-id literal in `src/` is a catalog id); the bar
   clock; and the engine with every new file planned (the game sounds as before) and with the delivered catalog.
+  The **resume queue** block checks `docs/audio/resume_plan.json`: every queued file has a flow node and a catalog
+  entry, is a `new` sound that replaces no kept file (music in the queue is stingers only), and every planned catalog
+  id is queued; every queued id is reached from game code (a literal, or a family or zone id built by
+  `fighterSoundIds`, `zoneCrowd` or `zoneVictory`); and, on the real catalog with every scope loaded, every queued
+  sound that is still missing fetches nothing, throws nothing and plays its fallback chain or nothing (a missing
+  stinger plays its fallback stinger once it decodes; a missing crowd loop leaves the crowd slot empty).
 - `tests/audio-engine.test.ts` (fake Web Audio, `tests/audio-engine-fake.ts`): the graph reaches the destination only
   through the ceiling; deepest-wins ducks; voice, bus and global limits, stealing with a 15 ms fade and the KO gate;
   the repeat gap; variants and jitter; node pooling; unlock from `interrupted` and on context failure; the hidden-tab
@@ -662,6 +668,10 @@ New audio delivered so far (MP3, 48 kHz), measured:
 Still to come (78 planned ids, 80 files in `docs/audio/resume_plan.json`): about 60 short SFX/UI files, 8 crowd loops
 and 12 stingers, roughly 4.6 MB more at the current sizes (the 40 files of the 2026-12-14 resume added 0.42 MB). That would take the new audio to about 12.8 MB, over the
 12 MB ceiling in `tests/sound-catalog.test.ts` (§11).
+Every queued file has a node on flow `jBh2zK6XJbs4EWNnF0X5` (the 31 projectile and boss nodes were added on
+2026-12-16), and every queued id is already wired (§4), so a delivered file only needs processing and
+`npm run audio:catalog`. Estimated cost of the 80: about 906 credits at the plan's rates (SFX/UI 131, crowd loops
+about 400, stingers about 375).
 
 `DIST_BUDGET_MB` moved from 700 to **710** (`scripts/dist-content-check.mjs`):
 - main measured 694.6 MB; the release dist measures **702.3 MB** with `npm run build:release`, under the new limit;
@@ -794,7 +804,7 @@ deepest-wins ducks; stinger duck; pause; low health (25 % / 30 %, 1.2 kHz, heart
 | §7 | The three shared-pack entries use `source.tool` / `source.flow`; §7 names them `generator` / `flow_id`. | Rename the two keys. |
 | §8 | Browser playtest: `audio-smoke` reaches a story guardian's first phase only. It does not drive a chain boss, a phase change or a boss defeat, and does not read the `?audiolog=1` director log (the state sequences are covered by unit tests only). | Add a god-mode run of encounter 246 to the smoke and assert the logged state sequence (`boss_intro → boss_p1 → boss_p2 → boss_defeated`). |
 | §8 | Budget: the planned files (about 5 MB) would exceed the 12 MB new-audio ceiling in `sound-catalog.test.ts`; the dist stays under 710 MB. | When the crowd loops land, raise the ceiling with a measured number, or encode the crowd loops lower. |
-| §1 "every action has a sound" | 78 catalog ids are `planned` (no file yet) and fall back to the old sound, a synth voice, or silence. | Generation is paused at the ElevenLabs limit; `docs/audio/resume_plan.json` lists the 80 remaining files in priority order, in batches of 5. Run `npm run audio:catalog` after each batch. |
+| §1 "every action has a sound" | 78 catalog ids are `planned` (no file yet) and fall back to the old sound, a synth voice, or silence. | Generation is paused at the ElevenLabs limit; `docs/audio/resume_plan.json` lists the 80 remaining files in priority order, each with its flow node, in batches of 5; every queued id is already wired and tested to fall back. Run `npm run audio:catalog` after each batch. |
 
 Planned ids awaiting generation, by manifest group (105):
 
