@@ -2790,10 +2790,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "y4rYXiEjsFzYIaj0KADR"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -2826,10 +2830,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "KTMHeToi1AcXfhmxV783"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -2862,10 +2870,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "6Mw5ui15bP8Vqw4sNUy8"
+    ],
+    "credits": 3,
     "estimated_credits": 4,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -2897,10 +2909,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "nVuYPKRqVX4jTEoWuH00"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -2934,10 +2950,16 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "XBxFH4zO9i9hnyIom0QP",
+     "EPgSvanANHna2HCiqPo7",
+     "6goYbdzzUitMvUNulGNP"
+    ],
+    "credits": 3,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 3,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -2969,10 +2991,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "rFyxzSa2qN3Pj2x5ARkl"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -3005,10 +3031,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "KKuG0H7WEhHAEx3ZinqD"
+    ],
+    "credits": 1,
     "estimated_credits": 1,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -3041,10 +3071,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "tBAiJEav33TlLwiacAkS"
+    ],
+    "credits": 2,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4108,10 +4142,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "alkkWOvHT20cYuxCegxh"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4144,10 +4182,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "vmrRHREfnvmhG2AX2258"
+    ],
+    "credits": 1,
     "estimated_credits": 1,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4180,10 +4222,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "FHEzvX08GAWP9wEov7OW"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4216,10 +4262,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "FsS62XKD4gj4EkYaiQzV"
+    ],
+    "credits": 1,
     "estimated_credits": 1,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4252,10 +4302,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "Gmsr7KoobnPOZWWxNhJF"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4288,10 +4342,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "1fi2WxKDpi7qQI2wUO64"
+    ],
+    "credits": 1,
     "estimated_credits": 1,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4324,10 +4382,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "Z5QA2o5oYv22n8jszuSO"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4360,10 +4422,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "Xj54q2pDGC1CdifpAJ9w"
+    ],
+    "credits": 1,
     "estimated_credits": 1,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4396,10 +4462,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "3pgRBNMwigaSHBnpIt6r"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4432,10 +4502,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "xxz83YqaYlaOJfOy4tNM"
+    ],
+    "credits": 1,
     "estimated_credits": 1,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4468,10 +4542,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "LY6es0y5ZBpgyVrs9FT3"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4504,10 +4582,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "N4rbc8CqD2vxyBbv3wbD"
+    ],
+    "credits": 1,
     "estimated_credits": 1,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4539,10 +4621,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "j4zsSZLLojoc9D1br7fZ"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4574,10 +4660,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "pIs6rxrrrxomKHqmrp5p"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4800,10 +4890,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "1CZ7t8HptqBOZJppwtpu"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4836,10 +4930,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "76R7x0ybeL5DF89ZNzCA"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4872,10 +4970,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "9vJsMJGWxEhStEOeOyWP"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4908,10 +5010,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "IGjij3jxzhCsIQ0rHKbR"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4944,10 +5050,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "vwACxciY4QGdbCrGdwH8"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -4980,10 +5090,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "JlOzHjqvSp2EpwdheuKG"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5016,10 +5130,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "sJpkXl0IUhZiGBGvqcYE"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5052,10 +5170,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "6jALEp6PsNjWfR3HjbUo"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5088,10 +5210,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "rVz7J3ZNdBxOjwenCMfo"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5124,10 +5250,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "OaAVyvWwtwInzAbf9wUL"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5160,10 +5290,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "4DEkXGTVDirvFu0Uu9vo"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5196,10 +5330,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "41Ny1G6kwvKJSlyyrpc6"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5232,10 +5370,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "iSIzLoBTc2FdSXplX0m6"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5268,10 +5410,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "COkvaUy0L48ug0nmdcvM"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5304,10 +5450,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "9jQTvc6u8CGO4gQkcwvu"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5340,10 +5490,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "KF4j9N8Vcqg6kZ92sEG4"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5376,10 +5530,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "1HSqjzUHMOojldHfpMXv"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5412,10 +5570,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "1sZZ64NbeQOUKgXZB2iV"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5448,10 +5610,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "lRpF3pzEwOe7YuJiKPeS"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5483,10 +5649,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "ZsvRbVCVnS2llYgep0T6"
+    ],
+    "credits": 4,
     "estimated_credits": 5,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5518,10 +5688,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "RIlWmlQFsVAOr0Zo59kj"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5553,10 +5727,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "ushqYziSHL9S4fsnSVAI"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5588,10 +5766,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "1iovtNZSs4AhpJZKG9Q5"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5623,10 +5805,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "FOPJnc84l8q9TipsQJlz"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5658,10 +5844,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "dvfu3gLlnw1dLCGaHif8"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5751,10 +5941,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "w7Oqs5Uzkxr4ITxTjPPC"
+    ],
+    "credits": 4,
     "estimated_credits": 5,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5786,10 +5980,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "1YgYC5ioSEun9bhfB3Ts"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5821,10 +6019,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "7c619WSeg2bSNyafUeTQ"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5857,10 +6059,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "gt9xsOGC68ztBVqCTk5N"
+    ],
+    "credits": 3,
     "estimated_credits": 4,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5892,10 +6098,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "OYykU5gV7pDbMVEpZnDv"
+    ],
+    "credits": 2,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5927,10 +6137,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "dqEBzmFakn9jZhYftgIv"
+    ],
+    "credits": 1,
     "estimated_credits": 1,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5962,10 +6176,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "heA4uBWWtpIvDdHS6tYY"
+    ],
+    "credits": 1,
     "estimated_credits": 1,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -5997,10 +6215,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "SZX7poYmrp2sG2ueoHLG"
+    ],
+    "credits": 2,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -6032,10 +6254,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "q8XWysSrlzXWR3dQIKyp"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -6067,10 +6293,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "sMLrsIL6rIQIZcFasam8"
+    ],
+    "credits": 1,
     "estimated_credits": 2,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -6102,10 +6332,14 @@
      "loop": false
     },
     "flow_id": "jBh2zK6XJbs4EWNnF0X5",
-    "generation_id": null,
-    "credits": null,
+    "generation_id": [
+     "XhVRIvYyl46zVJdhGXvm"
+    ],
+    "credits": 2,
     "estimated_credits": 3,
-    "prompt_ref": "docs/audio/prompts.json"
+    "prompt_ref": "docs/audio/prompts.json",
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7270,7 +7504,13 @@
      "prompt_influence": 0.35,
      "loop": true
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "npo6t6G26rHbRTw7CtZ9"
+    ],
+    "credits": 50,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7300,7 +7540,13 @@
      "prompt_influence": 0.35,
      "loop": true
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "rmj1GSvqbjGGwOjzOjgN"
+    ],
+    "credits": 50,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7330,7 +7576,13 @@
      "prompt_influence": 0.35,
      "loop": true
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "9NxEtSjXUBhx78dwn3nr"
+    ],
+    "credits": 50,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7360,7 +7612,13 @@
      "prompt_influence": 0.35,
      "loop": true
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "lY92UyiJwcKO4cAq0Bv4"
+    ],
+    "credits": 50,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7390,7 +7648,13 @@
      "prompt_influence": 0.35,
      "loop": true
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "AbluWVS7M8SH39S08xYS"
+    ],
+    "credits": 50,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7420,7 +7684,13 @@
      "prompt_influence": 0.35,
      "loop": true
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "bZEtuuo1lAd3llxYmErN"
+    ],
+    "credits": 50,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7450,7 +7720,13 @@
      "prompt_influence": 0.35,
      "loop": true
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "N1M81ew073AOUfLXamGM"
+    ],
+    "credits": 50,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7480,7 +7756,13 @@
      "prompt_influence": 0.35,
      "loop": true
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "Fb87gTW0Ausac93PnBoL"
+    ],
+    "credits": 50,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7510,7 +7792,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "3bhCezlMva4RutcyRJTB"
+    ],
+    "credits": 37,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7540,7 +7828,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "4gi0shxdpp0sAXB7HSun"
+    ],
+    "credits": 37,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7570,7 +7864,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "gqwVLEXr04gM8Rfv3aEx"
+    ],
+    "credits": 37,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7600,7 +7900,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "Odg4liQjQ80o2KTc9g2V"
+    ],
+    "credits": 37,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7630,7 +7936,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "Mdta9JrgMfnVJO2Lmr8w"
+    ],
+    "credits": 37,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7660,7 +7972,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "1q8jQPeok2sJwbtgwmeN"
+    ],
+    "credits": 37,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7690,7 +8008,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "QnlAbW1W75m43MRk96fa"
+    ],
+    "credits": 37,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7720,7 +8044,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "KinM5qKHhTqimhwz566e"
+    ],
+    "credits": 37,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7750,7 +8080,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "6fkeaFDCH7s4wOHqXmod"
+    ],
+    "credits": 22,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7780,7 +8116,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "A53XoJx444EuoucBJVZ9"
+    ],
+    "credits": 22,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7810,7 +8152,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "VKwZH6s2TqS3zDsYbp9N"
+    ],
+    "credits": 22,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   },
   {
@@ -7840,7 +8188,13 @@
      "instrumental": true,
      "lyrics_type": "instrumental"
     },
-    "generation_id": null
+    "flow_id": "jBh2zK6XJbs4EWNnF0X5",
+    "generation_id": [
+     "FpXoxqTkqbIzlcMAbDb2"
+    ],
+    "credits": 30,
+    "takes": 1,
+    "record": "docs/audio/generation_records.jsonl"
    }
   }
  ]

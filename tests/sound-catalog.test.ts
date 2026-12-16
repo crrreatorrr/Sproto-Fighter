@@ -524,7 +524,7 @@ const RECORDED_ZONES = Object.keys(FIGHT_BED_SPECS) as RecordedBed[];
 
 describe('resume queue (docs/audio/resume_plan.json)', () => {
     it('gives every queued file a flow node and a catalog entry, and replaces no kept file', () => {
-        expect(RESUME.length).toBeGreaterThan(0);
+        // The queue may be empty (every queued file was delivered on 2026-12-16); then no catalog id may be planned (checked below).
         const nodes = RESUME.map(item => item.node);
         for (const item of RESUME) {
             expect(item.node, item.id).toMatch(/^[A-Za-z0-9]{20}$/);
