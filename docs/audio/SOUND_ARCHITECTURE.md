@@ -595,7 +595,7 @@ Seven entries still name a `synth_*` placeholder (`synth_win`, `synth_lose`, `sy
 without `--write` it checks that the file is current, and `scripts/run-all.mjs` runs it that way):
 - every manifest id except the `synth_*` placeholders becomes an entry; `SOUND_IDS` in `src/audioTypes.ts` is the same
   list, 223 ids;
-- an entry whose file is missing under `public/` gets `planned: true` and always falls back (78 today, §11);
+- an entry whose file is missing under `public/` gets `planned: true` and always falls back (none today: the last 80 queued files landed on 2026-12-16);
 - `mus_menu` and `mus_zone_*` get `engine: 'bed'` (the bed engine plays them, never as clips); a file left out of the
   build by `vite.config.ts` `DIST_EXCLUDE` (`ko_alt`) gets `engine: 'none'`;
 - loops get `loop.seconds` from the bed specs, 8 bars for layers, 28 bars at 125 BPM for the story map, 28.5 s for
@@ -659,23 +659,27 @@ New audio delivered so far (MP3, 48 kHz), measured:
 | Zone ambience beds | 8 | 2.29 MB |
 | Weather overlays | 4 | 1.14 MB |
 | Intensity layers (8 zones + boss) | 9 | 2.21 MB |
-| Stingers | 7 | 0.64 MB |
+| Zone crowd loops | 8 | 2.29 MB |
+| Stingers | 19 | 1.40 MB |
 | Story-map loop | 1 | 0.86 MB |
 | Announcer | 17 | 0.27 MB |
-| SFX and shared pack | 21 (24 files) | 0.38 MB |
-| **Total** | 67 + 3 shared-pack | **7.79 MB** |
+| SFX, UI and shared pack | 103 + 3 shared-pack (124 files) | 1.52 MB |
+| **Total** | 169 + 3 shared-pack | **11.98 MB** (11.80 MB without the shared pack) |
 
-Still to come (78 planned ids, 80 files in `docs/audio/resume_plan.json`): about 60 short SFX/UI files, 8 crowd loops
-and 12 stingers, roughly 4.6 MB more at the current sizes (the 40 files of the 2026-12-14 resume added 0.42 MB). That would take the new audio to about 12.8 MB, over the
-12 MB ceiling in `tests/sound-catalog.test.ts` (§11).
-Every queued file has a node on flow `jBh2zK6XJbs4EWNnF0X5` (the 31 projectile and boss nodes were added on
-2026-12-16), and every queued id is already wired (§4), so a delivered file only needs processing and
-`npm run audio:catalog`. Estimated cost of the 80: about 906 credits at the plan's rates (SFX/UI 131, crowd loops
-about 400, stingers about 375).
+Every catalog id now has its file: `docs/audio/resume_plan.json` is empty. The last 80 files (10 UI, 19 specials, 14
+projectiles, 17 boss sounds, 8 crowd loops, 12 stingers) were generated on 2026-12-16 from their nodes on flow
+`jBh2zK6XJbs4EWNnF0X5`, one take each, for 878 credits (estimated 906): SFX/UI 86, crowd loops 400 (50 each),
+stingers 392 (37 for a 5 s jingle, 22 for 3 s, 30 for 4 s). They add 3.83 MB: UI 0.09 MB, SFX 0.69 MB, crowd loops
+2.29 MB, stingers 0.77 MB. The new audio the test counts (`status: new`) is 11.80 MB, under the 12 MB ceiling in
+`tests/sound-catalog.test.ts`, so the ceiling is unchanged. Processing followed the earlier deliveries: `process-audio.mjs`
+(sfx and ui peak-normalised mono MP3 at 128 kbps, `ui_chapter_unlock` at 96 kbps to stay under 20 KB; crowd loops
+seamed with the 1.5 s crossfade to 28.5 s, stereo MP3 at 80 kbps, -24 LUFS; stingers peak-normalised stereo MP3 at
+128 kbps, new file names beside the 7 existing stingers, which are unchanged). `amb_crowd_verse` was rotated to start
+on a quiet zero crossing after its first encode failed `audio:qa`'s decoded-seam check; no take was regenerated.
 
 `DIST_BUDGET_MB` moved from 700 to **710** (`scripts/dist-content-check.mjs`):
 - main measured 694.6 MB; the release dist measures **702.3 MB** with `npm run build:release`, under the new limit;
-- the remaining planned files would bring it to roughly 707 MB;
+- with every catalog file delivered (2026-12-16) the release dist measures **706.7 MB** (240 catalog sound files);
 - `dist-content-check` bundles `src/soundCatalog.ts` and requires every non-planned catalog file (catalog paths have no
   leading `/`, so the literal-path scan does not see them).
 
@@ -686,11 +690,11 @@ beds, the menu theme or the combat clips.
 |---|---|
 | Before the first input | no context, nothing played; the first keydown alone unlocks |
 | Beds | none at boot; a fight holds at most its own theme and one other |
-| Clip PCM at boot | `clipMB ≤ 8` and no `zone:*` scope |
+| Clip PCM at boot | `clipMB ≤ 16` and no `zone:*` scope |
 | Clip PCM in a Trenches fight | `clipMB ≤ 52`, `ambience === 'amb_trenches'`, scopes include `zone:trenches` |
 | Clip PCM in a boss fight (a story guardian) | `clipMB ≤ 64`, scopes include `boss`, director in a `boss_*` state |
-| Story map | `clipMB ≤ 34` (the map loop decodes only while it plays), `story` scope |
-| After leaving a fight | within 2 s, `ambience === null` and `clipMB ≤ 8` |
+| Story map | `clipMB ≤ 40` (the map loop decodes only while it plays), `story` scope |
+| After leaving a fight | within 2 s, `ambience === null` and `clipMB ≤ 16` |
 | Director | in a classic fight, no layer at FIGHT!; `fightMusic` still follows the slider × trim |
 | Pause | `ui_pause_open` once; the bed is low-passed and ducked; `ui_pause_close` once; both lifted on resume |
 | Hidden tab | suspended when hidden, running when shown |
@@ -700,6 +704,8 @@ beds, the menu theme or the combat clips.
 Peak decoded memory in a fight: a bed of 118–142 MB, plus the menu theme (22 MB, kept), plus clips up to 52 MB. The
 guardian fight measured about 42 MB of clips once the story-map loop stopped decoding outside the map (62.78 MB before).
 On devices with 4 GB or less the beds stream (§2.5), so the bed term disappears.
+With every file delivered (2026-12-16) the smoke measured: boot 13.42 MB, Trenches fight 43.73 MB, after leaving
+13.81 MB, story map 37.23 MB, guardian fight 57.93 MB, all under the limits above (79/79 checks).
 
 ---
 
@@ -738,13 +744,12 @@ The asset sessions fill `public/audio/**` and the manifest independently. Until 
 - **Pinned tests.** `collect()` output, `panFor` ±0.8, the `SoundName` set and the `combat/` folder are unchanged, through
   the frozen legacy stream, `PAN_SCALE` and catalog ids.
 - **Impact cut from `atk_*` clips.** Not needed: `sfx_impact_*` are their own files in `audio/sfx/fx/`.
-- **Telegraph length.** The telegraph window is 52 frames; `sfx_boss_telegraph` (still planned) should be a 0.8 s
-  rising alarm, or a short sting plus silence.
+- **Telegraph length.** The telegraph window is 52 frames; `sfx_boss_telegraph` (delivered 2026-12-16) is a
+  0.58 s two-pulse alarm, so it ends well inside the window.
 - **Bar sync.** Depends on each layer's priming (1105 samples, same as the beds). Tested on the catalog values.
 - **Online KO.** Confirmed-only, so the KO call lags by the input delay plus the ping, while the KO slow-motion is
   local only. The `OnlineEvent` change is client-only; no hub refresh is needed.
-- **Budget.** 702.3 MB of 710 MB; the planned files fit under the dist budget but not under the 12 MB new-audio test
-  ceiling (§11).
+- **Budget.** Every file delivered: 11.80 MB of new audio under the 12 MB test ceiling; the release dist is in §8.
 
 ---
 
@@ -795,7 +800,7 @@ deepest-wins ducks; stinger duck; pause; low health (25 % / 30 %, 1.2 kHz, heart
 |---|---|---|
 | §3 | No voice slider: voice follows Effects × 0.9. | No new slider was a ground rule (the saved format stays). Next: a Voice slider if players ask, with a new `Volume` field and `AUDIO_MIX_VERSION` bump. |
 | §3 | Impact duck attack is 10 ms, not 30 ms. | So the dip lands with the hit. Keep unless it pumps audibly. |
-| §5 | Boss intro "deep impact": the shared pack's `sfx_boss_intro_impact` is not adopted (`sfx_boss_intro_roar` is still planned). | Copy it in as `status: existing`, the same way as the riser and phase hit, as the roar's fallback or a hit under `mus_stinger_boss_intro`. |
+| §5 | Boss intro "deep impact": the shared pack's `sfx_boss_intro_impact` is not adopted (`sfx_boss_intro_roar` was delivered on 2026-12-16 and covers the arrival). | Copy it in as `status: existing`, the same way as the riser and phase hit, as the roar's fallback or a hit under `mus_stinger_boss_intro`. |
 | §5, §9 | Bar-quantised track transitions and the p2 crossfade. | See §10 items 8 and 10. |
 | §6, §8 | Asset QA results: no manifest entry has a `qa` block (0 of 231), so the QA test in `sound-catalog.test.ts` checks nothing yet. Its leading-silence limit is 20 ms, not §6's 5 ms. | Run `npm run audio:qa -- --write` on a machine with ffmpeg after each delivery; tighten the limit to 5 ms or record why not. |
 | §9 loudness | Sproto-Fighter is not in `ledger/loudness-scan.tsv`; stingers are not checked against −16 LUFS ± 3 LU, and the existing beds are levelled by `FIGHT_BED_SPECS` trims, not manifest `gainDb`. | Run `scripts/loudness-scan.mjs` on this repo; set stinger `gainDb` from it. |
@@ -803,20 +808,7 @@ deepest-wins ducks; stinger duck; pause; low health (25 % / 30 %, 1.2 kHz, heart
 | §7, §9 | Seven fallbacks name `synth_*` placeholder ids instead of `legacy:<name>`; 92 entries have no `fallback` field (read as null). The manifest's top-level `notes` still describes `synth-only:`. | Rewrite them as `legacy:win`, `legacy:lose`, `legacy:menuConfirm`, `legacy:roundStart`, `synth:SONGS.story`, write explicit `null`s, update `notes`, and drop the builder's mapping. |
 | §7 | The three shared-pack entries use `source.tool` / `source.flow`; §7 names them `generator` / `flow_id`. | Rename the two keys. |
 | §8 | Browser playtest: `audio-smoke` reaches a story guardian's first phase only. It does not drive a chain boss, a phase change or a boss defeat, and does not read the `?audiolog=1` director log (the state sequences are covered by unit tests only). | Add a god-mode run of encounter 246 to the smoke and assert the logged state sequence (`boss_intro → boss_p1 → boss_p2 → boss_defeated`). |
-| §8 | Budget: the planned files (about 5 MB) would exceed the 12 MB new-audio ceiling in `sound-catalog.test.ts`; the dist stays under 710 MB. | When the crowd loops land, raise the ceiling with a measured number, or encode the crowd loops lower. |
-| §1 "every action has a sound" | 78 catalog ids are `planned` (no file yet) and fall back to the old sound, a synth voice, or silence. | Generation is paused at the ElevenLabs limit; `docs/audio/resume_plan.json` lists the 80 remaining files in priority order, each with its flow node, in batches of 5; every queued id is already wired and tested to fall back. Run `npm run audio:catalog` after each batch. |
+| §8 | Budget: the new audio is 11.80 MB of the 12 MB ceiling in `sound-catalog.test.ts`, so there is 0.2 MB of headroom. | Any further new sound needs a measured raise of the ceiling, or a lower bitrate for the crowd loops. |
 
-Planned ids awaiting generation, by manifest group (105):
-
-| Group | Ids | Count |
-|---|---|---|
-| ui | `ui_{confirm,back,cursor,lock_in,random_roll,pause_open,pause_close,match_found,connection_lost,result_tally,map_node_select,chapter_unlock,cutscene_swoosh,dialog_blip,versus_slam,reward_chime}` | 16 |
-| hud | `ui_countdown_tick`, `sfx_low_timer_tick`, `sfx_time_buzzer` | 3 |
-| movement | `sfx_{footstep,jump,land,bodyfall,quick_rise,wakeup,launch_whoosh,wall_thud}`, `sfx_whoosh_{light,medium,heavy}` | 11 |
-| combat | `sfx_throw_catch`, `sfx_throw_slam` | 2 |
-| projectiles | `sfx_proj_{energy,spark,shard,coin,splat,thrown}_{fire,impact}`, `sfx_projectile_{clash,reflect}` | 14 |
-| specials | `sfx_special_water_impact`, and `_activate` + `_impact` for ice, wind, shadow, holy, cash, toxic, cosmic, mech, martial | 19 |
-| boss | `sfx_boss_{intro_roar,telegraph,volley_missile,volley_energy,volley_roller,explosion_small,defeat_explosion,mecha_stomp,mecha_servo,dragon_roar,giant_step,hit,player_shot,player_beam,player_ball,shield,blackout}` | 17 |
-| crowd | `sfx_crowd_{cheer,gasp,roar_ko}` | 3 |
-| ambience | `amb_crowd_<zone>` (8 zone crowd loops) | 8 |
-| music | `mus_stinger_victory_<zone>` (8), `mus_stinger_{perfect,time_up,final_round,story_encounter}` | 12 |
+No catalog id is planned any more: the 105 ids that were planned after the architecture pass were delivered on
+2026-12-14 (40 files, 27 ids) and 2026-12-16 (80 files, 78 ids); `docs/audio/resume_plan.json` is empty.

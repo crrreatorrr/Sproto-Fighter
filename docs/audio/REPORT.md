@@ -3,15 +3,19 @@
 Branch `claude/audio-immersive-sound-29130c` (worktree `.claude/worktrees/audio-immersive-sound-29130c`), not pushed or merged.
 
 ## Added (counts)
-- Manifest: 231 sounds; 223 playable ids in `src/soundCatalog.ts`, 78 still `planned` (no file yet; they fall back to today's sounds).
+- Manifest: 231 sounds; 223 playable ids in `src/soundCatalog.ts`, none `planned` (every catalog id has its file since 2026-12-16).
 - Delivered files (all 48 kHz MP3, new folders only):
   - 12 ambience loops: 8 zone beds + 4 weather beds (rain, storm, snow wind, night insects).
   - 9 intensity layers (8 zones + boss), percussion only, bar-locked to the existing beds.
-  - 7 stingers: victory, defeat, round win, versus, chapter clear, boss intro, boss defeated.
+  - 8 zone crowd loops (`amb_crowd_<zone>`, 28.5 s, 80 kbps stereo, -24 LUFS), 2026-12-16.
+  - 19 stingers: victory, defeat, round win, versus, chapter clear, boss intro, boss defeated; on 2026-12-16 the 8 zone victory jingles (`mus_stinger_victory_<zone>`) and perfect, time up, final round, story encounter, as new files beside the first 7 (unchanged).
   - 1 recorded story-map loop (28 bars).
   - 17 announcer lines.
   - 3 shared-pack sounds (heartbeat loop, boss phase riser, boss transform hit; no credits).
   - 21 combat/special SFX: light/medium/heavy impacts ×2, counter hit, chip, combo tick, KO slow-mo boom, KO impact, meter pip/full, relay ready, assist enter/exit, fire/electric activate+impact, water activate.
+  - 2026-12-14: 40 movement, whoosh, throw, crowd, timer and UI files.
+  - 2026-12-16: 60 more SFX/UI files: 10 UI (result tally, map node select, chapter unlock, cutscene swoosh, 3 dialog blips, versus slam, countdown tick, reward chime), 19 Team Special files (water impact; activate + impact for ice, wind, shadow, holy, cash, toxic, cosmic, mech, martial), 14 projectile files (6 families fire + impact, clash, reflect), 17 story-boss sounds.
+  - New audio in all: 11.98 MB with the shared pack, 11.80 MB counted by the 12 MB test ceiling (2026-12-16 added 3.83 MB).
 - Existing music in `public/audio/music/` untouched (files and JSON metadata).
 
 ## Architecture changes
@@ -34,16 +38,18 @@ Run on the branch after the architecture pass (`a9ade553`, `27789aa8`):
 - `npm run build`: passes. `npm run build:release`: passes, dist 702.5 MB under the 710 MB budget, every catalog file present.
 - `node scripts/audio-smoke.mjs` (headless Chromium, the playtest: menu → Trenches fight → leave → story map → story guardian boss fight): 79/79 checks, no page or audio errors. Decoded clips: boot 7.34 MB, Trenches fight 26.31 MB, after leaving 7.34 MB, story map 30.25 MB, guardian fight 48.41 MB (was 62.78 before the pass). After the 2026-12-14 resume batch (40 boot-scope clips): boot 12.65 MB, Trenches fight 31.62 MB, after leaving 12.65 MB, story map 35.56 MB, guardian fight 53.72 MB, 79/79. Mute persists across a reload; keydown alone unlocks; pause plays one cue and applies the low-pass, resume removes it.
 - Asset QA: every new loop passes `seam-click.mjs`; loudness per file in the generation records.
+- 2026-12-16, after the last 80 files: `npm run build` passes (tsc included); `npm run test:all`: vitest 54 files, 657 passed, 1 skipped, and `run-all` 84/84 checks (slow audits included); `npm run build:release`: dist 706.7 MB under the 710 MB budget, 240 catalog sound files present; `audio-smoke` 79/79 (boot 13.42 MB, Trenches fight 43.73 MB, after leaving 13.81 MB, story map 37.23 MB, guardian fight 57.93 MB); `npm run audio:qa`: 169 ids, every new file ok, 5 older files still flagged (`amb_hatchery` seam, `mus_stinger_versus` 0.22 s lead-in, `ui_cursor` and `ui_lock_in` true peak above -3 dBTP, `mus_story_map` -13.4 LUFS), unchanged here.
 - Not run: `npm run test:all`'s three slow roster-wide audits (no audio impact; CI runs them).
 
 ## Credits
-Ledger `sproto-fighter`: 3,185 of 11,285 spent.
+Ledger `sproto-fighter`: 4,120 of 11,285 spent (878 of them on 2026-12-16 for the last 80 files).
 
 ## Left undone
 - Generation paused at the ElevenLabs daily limit (account-wide 429). Waiting, uncharged: 71 SFX/UI/crowd nodes, 19 special nodes, 20 zone-pack nodes; the projectile/boss prompts got their nodes on 2026-12-16.
 - 2026-12-14 resume turn: 40 files generated (movement, whooshes, throws, crowd, timer, first 9 UI sounds) for 57 credits before the next batch hit the daily limit (429).
-- 80 items wait in `docs/audio/resume_plan.json` (priority order: movement, timer/crowd warnings, UI, specials, projectiles, boss, zone crowd loops, zone stingers); 78 catalog ids are `planned` and fall back to today's sounds (whooshes to synth, body falls silent, never to whole `atk_*` clips). Two resume attempts were refused by the account's daily generation limit; generation now runs one game at a time when the orchestrator says so.
+- After that turn 80 items waited in `docs/audio/resume_plan.json` and 78 catalog ids were `planned`.
 - 2026-12-16: paid runs are refused by this session's permission check, so no generation ran (0 credits). Prep instead: the 31 projectile and boss nodes were created (all 80 queued files now have a node), every queued id was confirmed wired (literal call sites, or `fighterSoundIds`, `zoneCrowd` and `zoneVictory` for family and zone ids), and `tests/sound-catalog.test.ts` gained a resume-queue block that checks the nodes, the no-overwrite rule and the fallback of every missing sound. Estimated cost of the 80: about 906 credits at the plan's rates.
+- 2026-12-16 (later, "run eleven labs"): all 80 queued items generated in 22 batches of 2 to 5 nodes, one take each (`generations_count: 1`), 878 credits (SFX/UI 86, crowd loops 400, stingers 392); no 429, no hang, no take regenerated. Every take passed `process-audio.mjs`; `amb_crowd_verse` was rotated to a quiet zero crossing after its MP3 failed `audio:qa`'s decoded-seam check. The queue is empty; no catalog id is planned.
 - Spec items not built yet and the §9 deviations are listed in `docs/audio/SOUND_ARCHITECTURE.md`.
 - Online confirmed-KO path is type-checked and unit-tested but not exercised in a browser (online-browser-smoke skips without a server).
 
