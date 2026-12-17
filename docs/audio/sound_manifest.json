@@ -2087,7 +2087,7 @@
     "ambience.zone.hatchery"
    ],
    "status": "new",
-   "notes": "28.5 s seamless loop, stereo 80 kbps, -24 LUFS. Starts with the fight bed, 1.5 s fade; follows the sfx slider.",
+   "notes": "28.5 s seamless loop, stereo 80 kbps, -24 LUFS. Starts with the fight bed, 1.5 s fade; follows the sfx slider. 2026-12-16 QA fix (no credits): the shipped MP3 decoded, its old wrap step ramped out over 10 ms each side, rotated to start at a quiet zero crossing (17.916 s, levels -44.8/-45.1 dB either side), +0.2 dB to hold -24.8 LUFS, re-encoded stereo 80 kbps 48 kHz; 1,368,000 decoded samples as before; decoded seam step 0.071 -> 0.001.",
    "source": {
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
@@ -2497,7 +2497,7 @@
    ],
    "status": "new",
    "fallback": "ui_select",
-   "notes": "Roster grid / zone rail navigation (selectionMenu navigate). Generic focus keeps ui_select.",
+   "notes": "Roster grid / zone rail navigation (selectionMenu navigate). Generic focus keeps ui_select. 2026-12-16 QA fix (no credits): the shipped MP3 re-processed with a fast true-peak limiter (+2 dB in, 4x oversampled alimiter at -3.7 dB, 0.5 ms attack, 5 ms release), re-encoded mono 96 kbps 48 kHz: true peak -1.3 -> -3.7 dBTP, same length.",
    "source": {
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
@@ -2538,7 +2538,7 @@
    ],
    "status": "new",
    "fallback": "ui_confirm",
-   "notes": "Fighter / rival / partner chosen (selectionMenu choose, partnerPicker).",
+   "notes": "Fighter / rival / partner chosen (selectionMenu choose, partnerPicker). 2026-12-16 QA fix (no credits): the shipped MP3 re-processed with a fast true-peak limiter (+1 dB in, 4x oversampled alimiter at -3.7 dB, 0.5 ms attack, 25 ms release), re-encoded mono 96 kbps 48 kHz: true peak -1.1 -> -3.9 dBTP, -22.5 LUFS unchanged, same length.",
    "source": {
     "generator": "elevenlabs",
     "model": "eleven_text_to_sound_v3",
