@@ -647,6 +647,9 @@ Tests (the existing `combat-sfx`, `audio-events` and `fight-song` tests are not 
   reused snapshot).
 - `npm run audio:qa` (`scripts/audio-qa.mjs`) measures delivered files with `process-audio.mjs --check` and, with
   `--write`, stores each result as the entry's `qa` block. It needs ffmpeg and is not part of CI.
+  Result on 2026-12-16: 169 ids, 2 with problems, both original music kept unchanged on purpose (`mus_stinger_versus`
+  0.22 s lead-in, `mus_story_map` -13.4 LUFS). `ui_cursor` (-3.7 dBTP), `ui_lock_in` (-3.9 dBTP) and `amb_hatchery`
+  (seam) were fixed that day from their shipped MP3s, with no credits spent (see their manifest notes).
 
 ---
 
@@ -676,6 +679,8 @@ stingers 392 (37 for a 5 s jingle, 22 for 3 s, 30 for 4 s). They add 3.83 MB: UI
 seamed with the 1.5 s crossfade to 28.5 s, stereo MP3 at 80 kbps, -24 LUFS; stingers peak-normalised stereo MP3 at
 128 kbps, new file names beside the 7 existing stingers, which are unchanged). `amb_crowd_verse` was rotated to start
 on a quiet zero crossing after its first encode failed `audio:qa`'s decoded-seam check; no take was regenerated.
+On 2026-12-16 `amb_hatchery` got the same rotation (to 17.916 s, after ramping its old wrap step out over 10 ms each
+side), and `ui_cursor` and `ui_lock_in` went through a fast true-peak limiter to -3.7 and -3.9 dBTP; sizes are unchanged.
 
 `DIST_BUDGET_MB` moved from 700 to **710** (`scripts/dist-content-check.mjs`):
 - main measured 694.6 MB; the release dist measures **702.3 MB** with `npm run build:release`, under the new limit;
