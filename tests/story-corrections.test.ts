@@ -1,7 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
 import {PLAYABLE_FIGHTERS, ROSTER} from '../src/core';
-import {BELT_OPPONENT} from '../src/hub/config';
 import {STORY_ENCOUNTERS} from '../src/storyProgress';
 import {storyDialogueData} from '../src/storyDialogueData';
 import {FREED_RIVAL, STORY_PLACE_WORDS, correctStoryDialogue} from '../src/storyDialogueCorrections';
@@ -9,23 +8,19 @@ import {STORY_DIALOGUE_SAVE_KEY, arrivalDialogue, clearDialogue, createDialogueJ
 
 const spoken = (id: string) => encounterScript(id)!.bouts.flatMap(bout =>
     [...bout.preFight, ...bout.exchange, ...bout.barks, bout.win, bout.lose, bout.loseP1, ...bout.after, ...bout.dave].flatMap(line => line ? [line.text] : []));
-const beltText = (value: {lines?: {text: string}[]; aftermath?: {text: string}[]; onScreen: string[]}) =>
-    [...(value.lines ?? value.aftermath ?? []).map(line => line.text), ...value.onScreen].filter(text => /\bbelt\b/i.test(text));
 const stages = [...new Set(STORY_ENCOUNTERS.map(encounter => encounter.stage))];
 
 describe('story script corrections', () => {
-    it('announces the Tidebreaker Belt only at the encounter that grants it (C1)', () => {
-        for (const stage of stages) expect(beltText(clearDialogue(stage)), stage).toEqual([]);
-        for (const encounter of STORY_ENCOUNTERS) {
-            const won = resultDialogue(encounter.id, 0, encounter.stage, 'win', 'highsproto');
-            expect(beltText(won).length > 0, encounter.id).toBe(encounter.opponent === BELT_OPPONENT);
-        }
-        const won = resultDialogue('story-v1-zephyr', 0, 'hatchery', 'win', 'highsproto');
-        expect(won.onScreen).toEqual(['SPROTO FREED.', 'TIDEBREAKER BELT EARNED.']);
-        expect(won.aftermath.slice(-2).map(line => line.speaker)).toEqual(['Halloween 2008', 'High Sproto']);
+    it('leaves the held Tidebreaker Belt text as written (C1 waits for the owner)', () => {
+        const held = storyDialogueData.beats.find(beat => beat.id === 'clear:trenches')!;
+        expect(clearDialogue('trenches').onScreen).toEqual(held.onScreen);
+        expect(clearDialogue('trenches').lines.map(line => line.text)).toEqual(held.lines.map(line => line.text));
+        const belt = resultDialogue('story-v1-zephyr', 0, 'hatchery', 'win', 'highsproto');
+        expect(belt.onScreen).toEqual(encounterScript('story-v1-zephyr')!.bouts[0].onScreen);
+        expect(belt.onScreen).not.toContain('TIDEBREAKER BELT EARNED.');
     });
 
-    it('keeps every keepsake where it was, and an old journal grants none of them twice (C1)', () => {
+    it('keeps every keepsake where it was, and an old journal grants none of them twice', () => {
         const pickups = (data: typeof storyDialogueData) => [
             ...data.encounters.flatMap(encounter => encounter.bouts.map(bout => [encounter.id, bout.pickups])),
             ...data.beats.map(beat => [beat.id, beat.pickups ?? []]),
@@ -39,11 +34,13 @@ describe('story script corrections', () => {
         expect(stored).toBe(old);
     });
 
-    it('has a line only from someone who can be there (C1, C10)', () => {
+    it('has a line only from someone who can be there (C10)', () => {
         const names = new Set(PLAYABLE_FIGHTERS.map(id => ROSTER[id].name));
         const closer = (stage: string) => ROSTER[STORY_ENCOUNTERS.filter(encounter => encounter.stage === stage).at(-1)!.opponents.at(-1)!].name;
         for (const [index, stage] of stages.entries()) {
-            for (const line of [...arrivalDialogue(stage, 'arrival').lines, ...arrivalDialogue(stage, 'return').lines, ...clearDialogue(stage).lines]) {
+            for (const line of [...arrivalDialogue(stage, 'arrival').lines, ...arrivalDialogue(stage, 'return').lines,
+                // The Trenches clear is held for the owner, with Halloween 2008 in it.
+                ...(stage === 'trenches' ? [] : clearDialogue(stage).lines)]) {
                 expect(line.speaker).not.toBe(FREED_RIVAL);
                 if (line.speaker === '' || line.speaker === 'The Voice' || line.speaker === 'High Sproto') continue;
                 expect(names.has(line.speaker), `${stage}: ${line.speaker}`).toBe(true);

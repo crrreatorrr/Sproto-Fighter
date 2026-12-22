@@ -104,7 +104,6 @@ export const STORY_PLACE_WORDS: Readonly<Record<string, PlaceWords>> = {
 
 /** The speaker the script uses for "whoever was just freed"; storyDialogue.ts puts the real rival's name in. */
 export const FREED_RIVAL = 'Freed rival';
-const HALLOWEEN = 'story-v1-zephyr';
 
 function swapPlaces(line: SpokenLine, words: PlaceWords): SpokenLine {
     return {...line, text: words.reduce((text, [written, now]) => text.replaceAll(written, now), line.text)};
@@ -125,17 +124,12 @@ function correctBout(id: string, bout: BoutScript): BoutScript {
         const direction = /^(.*?)" \*\((.+?)\)\* "(.*)$/.exec(line.text);
         return direction ? [{...line, text: direction[1]}, {speaker: line.speaker, text: direction[3], aside: direction[2]}] : [line];
     });
-    // The Tidebreaker Belt is earned here (BELT_OPPONENT in hub/config.ts), not at the end of the Trenches.
-    if (id === HALLOWEEN) {
-        next.after.push({speaker: 'Halloween 2008', text: 'Something came off with that last hit. A belt. Still warm.'},
-            {speaker: 'High Sproto', text: 'Keep it close.'});
-        next.onScreen = [...next.onScreen, 'TIDEBREAKER BELT EARNED.'];
-    }
     return next;
 }
 
 function correctBeat(beat: BeatScript): BeatScript {
-    if (beat.id === 'clear:trenches') return {...beat, lines: [], onScreen: []};
+    // clear:trenches still hands over the Tidebreaker Belt (earned at BELT_OPPONENT, encounter 223). That text waits
+    // for the owner: docs/cutscene-art/README.md keeps it unchanged until then.
     // Written for closers who are now fought elsewhere; the script allows "another freed rival" here.
     if (beat.id === 'clear:circuit' || beat.id === 'clear:ranch') {
         return {...beat, lines: beat.lines.map(line => line.speaker === 'High Sproto' ? line : {...line, speaker: FREED_RIVAL})};
