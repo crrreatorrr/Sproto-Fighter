@@ -283,18 +283,24 @@ try{
  await fireUntil(()=>page.getByRole('heading',{name:'The Gate Splits',exact:true}).isVisible());
  await page.getByRole('heading',{name:'The Gate Splits',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>window.neonRelay.snapshot().winner),0);
+ // The win is saved at the KO, so leaving during these scenes loses nothing (V2); it used to be saved after them.
+ // The ending itself still waits for the scenes.
+ const savedNotEnded=async()=>{
+  assert.equal(await page.evaluate(()=>window.neonRelay.storySnapshot().completed),true);
+  assert.doesNotMatch(await page.locator('#journey-title').textContent(),/Congratulations/);
+ };
  const vmuLines=['I’m tired.','Door’s open. I already regret it.','The gate splits. That’s the door.'];
  for(const [index,line] of vmuLines.entries()){
    await page.waitForFunction(text=>document.querySelector('.story-cutscene-transcript')?.textContent.includes(text),line);
    assert.equal(await page.locator('.story-cutscene-count').textContent(),`${index+1} / 3`);
    assert.ok(await page.locator('.story-cutscene-image img').evaluate(image=>image.naturalWidth>0));
    assert.equal(await page.evaluate(()=>window.neonRelay.storyAnimationSnapshot().clip),null);
-   assert.equal(await page.evaluate(()=>window.neonRelay.storySnapshot().completed),false);
+   await savedNotEnded();
    await page.getByRole('button',{name:'Next',exact:true}).click();
  }
  await page.waitForFunction(()=>window.neonRelay.storyAnimationSnapshot().clip==='vmu-shield');
  await page.waitForFunction(()=>window.neonRelay.storyAnimationSnapshot().clip==='vmu-black-hole');
- assert.equal(await page.evaluate(()=>window.neonRelay.storySnapshot().completed),false);
+ await savedNotEnded();
  await page.getByRole('heading',{name:'White Step',exact:true}).waitFor();
  await page.getByRole('button',{name:'Skip cutscene'}).click();
  await page.waitForFunction(()=>document.querySelector('#journey-title').textContent.includes('Congratulations'));
