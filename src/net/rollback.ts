@@ -32,6 +32,11 @@ export interface Desync { frame: number; local: number; remote: number }
 /** Input-log checks are reported to the hub at every this many confirmed frames (and at the KO). */
 export const LOG_CHECK_EVERY = 60;
 const FNV_START = 0x811c9dc5;
+/**
+ * Remote frames further than this past our own newest input are ignored (E11). An honest peer stops
+ * `maxRollback` frames past our inputs, plus its input delay, so its packets never come near this.
+ */
+export const MAX_REMOTE_LEAD = 120;
 /** FNV-1a over one frame's input pair, slot order. The hub (sproto_duel.ts hashPair) computes the same over its log. */
 export function hashInputPair(h: number, p0: number, p1: number): number {
   h = Math.imul(h ^ p0, 16777619) >>> 0;
@@ -135,13 +140,13 @@ export class RollbackSession<E = never> {
     return { start, inputs };
   }
 
-  /** Record remote inputs starting at frame `start`. Duplicates and old frames are ignored. */
+  /** Record remote inputs starting at frame `start`. Duplicates, old frames and frames far ahead are ignored. */
   addRemoteInputs(start: number, inputs: readonly number[], remoteCurrentFrame: number, ack: number): void {
     this.remoteCurrentFrame = Math.max(this.remoteCurrentFrame, remoteCurrentFrame);
     this.remoteAck = Math.max(this.remoteAck, ack);
     inputs.forEach((mask, i) => {
       const f = start + i;
-      if (this.remoteInputs.has(f)) return;
+      if (f <= this.remoteFrame || f >= this.nextLocalFrame + MAX_REMOTE_LEAD || this.remoteInputs.has(f)) return;
       this.remoteInputs.set(f, mask);
       const predicted = this.predictions.get(f);
       if (predicted !== undefined && predicted !== mask) this.rollbackFrom = Math.min(this.rollbackFrom ?? f, f);
@@ -152,6 +157,8 @@ export class RollbackSession<E = never> {
 
   /** Record the remote checksum for a confirmed frame. */
   addRemoteChecksum(frame: number, hash: number): void {
+    // Nothing will ever be compared with these: too far ahead, or confirmed here without a checksum of our own.
+    if (frame >= this.nextLocalFrame + MAX_REMOTE_LEAD || (frame <= this.confirmedFrame && !this.localChecksums.has(frame))) return;
     this.remoteChecksums.set(frame, hash);
     this.compareChecksum(frame);
   }
@@ -272,6 +279,8 @@ export class RollbackSession<E = never> {
     for (const f of this.localInputs.keys()) if (f < Math.min(this.confirmedFrame - 64, streamed)) this.localInputs.delete(f);
     for (const f of this.remoteInputs.keys()) if (f < this.confirmedFrame - 64) this.remoteInputs.delete(f);
     for (const f of this.localChecksums.keys()) if (f < this.confirmedFrame - 600) { this.localChecksums.delete(f); this.sentChecksums.delete(f); }
+    // Those with a local checksum were compared above; the rest never can be.
+    for (const f of this.remoteChecksums.keys()) if (f <= this.confirmedFrame) this.remoteChecksums.delete(f);
   }
 
   private compareChecksum(frame: number): void {

@@ -180,8 +180,15 @@ export class HubDuel {
   }
 
   private send(op: number, body: unknown): void {
-    if (!this.socket || !this.matchId) return;
-    void this.socket.sendMatchState(this.matchId, op, JSON.stringify(body)).catch(error => this.handlers.onError?.(error));
+    const socket = this.socket;
+    if (!socket || !this.matchId) return;
+    void socket.sendMatchState(this.matchId, op, JSON.stringify(body)).catch(error => {
+      // Without its HELLO the hub never starts the match, and a rejoin does not send it again.
+      if (op === OP.HELLO) this.handlers.onError?.(error);
+      // Nakama only refuses a send when the socket is not open, which can be a moment before ondisconnect (E5).
+      // Rejoin as for any drop: the hub's ACK then rewinds the stream, and reconnect() reports a loss that lasts.
+      else if (socket === this.socket) void this.reconnect();
+    });
   }
 
   /** WebRTC offer/answer/ICE, relayed to the opponent by the server. */

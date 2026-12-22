@@ -1625,6 +1625,11 @@ function stepTo(now: number): number | null {
         }
         return steps;
     }
+    // The result can show before the hub has this side's last inputs: keep both streams flowing until its verdict (E10).
+    if (online && presentation.phase === 'result' && !online.outcome) {
+        accumulator += elapsed;
+        while (accumulator >= 1 / 60) { accumulator -= 1 / 60; online.linger(); }
+    }
     return null;
 }
 /**
