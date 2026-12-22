@@ -143,7 +143,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     function scene(encounter:Encounter,between=false,from?:Encounter){
         const player=playerId();
         const kind=encounter.index===0&&encounter.stage==='trenches'&&!between?'opening':between?'arrival':'return';
-        const arrival=arrivalDialogue(encounter.stage,kind,player);
+        const arrival=arrivalDialogue(encounter.stage,kind,player,progress.isUnlocked);
         const cleared=between&&from?clearDialogue(from.stage):undefined;
         const prior=between&&from?resultDialogue(from.id,from.opponents.length-1,from.stage,'win',player,from.opponents.length>1):undefined;
         const remembered=from ? rememberedAtKO.splice(0) : [];
