@@ -22,6 +22,7 @@
 //   Special recording when the fighter has one.
 // - stages: the full background (the WebP copy the game loads) and the menu
 //   preview of every stage, and every story scenery panorama.
+// - cutscenes: every panel a story cutscene shows, and no unused panel.
 // - every root-relative asset path written in the built JS, CSS and HTML.
 //
 // It prints the counts so before/after runs can be compared.
@@ -107,6 +108,13 @@ for (const stage of stages) {
   need(webpCopy(stageModule.stageImageSource(stage.id)), `background of ${stage.id}`);
   need(stageModule.stagePreviewSource(stage.id), `menu preview of ${stage.id}`);
 }
+// Cutscene panels: every one a cutscene shows is there, and no other panel ships (vite.config.ts DIST_EXCLUDE).
+const { cutscenes } = await import(dataUrl(await bundle('src/storyCutsceneCatalog.ts')));
+const panels = new Set(Object.values(cutscenes).flatMap(({ script }) => script.panels.map(panel => `${script.folder}/${panel.art}.webp`)));
+for (const panel of panels) need(`/story/${panel}`, 'cutscene panel');
+for (const entry of readdirSync(join(dist, 'story'), { withFileTypes: true })) if (entry.isDirectory()) {
+  for (const name of readdirSync(join(dist, 'story', entry.name))) if (!panels.has(`${entry.name}/${name}`)) missing.push(`unused story panel still shipped: story/${entry.name}/${name}`);
+}
 for (const location of variants.STORY_LOCATIONS) need(webpCopy(location.image), `story scenery ${location.id}`);
 
 // Story animation and boss sheets are requested by built-up paths the code scan cannot see.
@@ -144,7 +152,7 @@ if (release) {
 const bytes = dir => { let n = 0, files = 0; const walk = d => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else { n += statSync(p).size; files++; } } }; walk(dir); return { n, files }; };
 const total = bytes(dist);
 console.log(`dist-content-check: ${playable.length} playable fighters (${bodies.size} bodies: ${sheets} sheets, ${previews} previews, ${looseFrames} loose frames checked), `
-  + `${stages.length} stages, ${variants.STORY_LOCATIONS.length} story sceneries, ${catalogFiles} catalog sound files, ${literal.size} code paths; `
+  + `${stages.length} stages, ${variants.STORY_LOCATIONS.length} story sceneries, ${panels.size} cutscene panels, ${catalogFiles} catalog sound files, ${literal.size} code paths; `
   + `dist ${(total.n / 1e6).toFixed(1)} MB in ${total.files} files`);
 if (release && total.n / 1e6 > budgetMb) missing.push(`dist is ${(total.n / 1e6).toFixed(1)} MB, over the ${budgetMb} MB budget`);
 if (missing.length) {

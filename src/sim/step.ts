@@ -1,6 +1,6 @@
 import { matchGravity, matchInput, nextMatchRound, tickMatchDepth } from './matchRules';
 // Deterministic math, state checksum and the per-frame step.
-import { act, beginThrow, breakThrow, canGuard, clamp, damage, effect, finishCombo, getMove, grounded, isDown, updateThrow } from './combat';
+import { ROUTE_KNOCKDOWN_HITS, ROUTE_MEMORY_FRAMES, ROUTE_SPENT_FRAMES, act, beginThrow, breakThrow, canGuard, clamp, damage, effect, finishCombo, getMove, grounded, isDown, updateThrow } from './combat';
 import { HITBOX_DATA, clashProjectiles, getHitbox, getHurtbox, getProjectileHitbox, rectanglesOverlap } from './geometry';
 import { A, FLOOR, GRAVITY, WIDTH } from './constants';
 import { BACK_THROW_LIFT_FRAMES, COMBAT_STYLES, GETUP_FRAMES, KNOCKDOWN_FRAMES, MOVES, Move, MoveId, ROSTER, THROW_RECOVERY_FRAMES, bodySpread, fighterWall, isCrouchingSpit, isHorizontalSpit, isPairedFighter, isPracticeMode, shotOrigin } from './roster';
@@ -137,7 +137,9 @@ export function step(s: CombatState, inputs: [
             if(f.reaction.kind==='knockdown'){
                 if(f.reaction.phase==='flight')f.stun=Math.max(f.stun,2);
                 else if(f.reaction.phase==='down'&&f.reaction.t>=(f.riseDelay||KNOCKDOWN_FRAMES)){f.reaction.phase='rise';f.reaction.t=0;f.stun=GETUP_FRAMES+1;}
-                else if(f.reaction.phase==='rise'&&f.reaction.t>=GETUP_FRAMES){f.reaction=null;f.riseDelay=0;f.stun=0;f.throwInvuln=Math.max(f.throwInvuln,12);f.strikeInvuln=Math.max(f.strikeInvuln,3);}
+                else if(f.reaction.phase==='rise'&&f.reaction.t>=GETUP_FRAMES){f.reaction=null;f.riseDelay=0;f.stun=0;f.throwInvuln=Math.max(f.throwInvuln,12);
+                    // After a route that kept restarting, long enough for the rival's own jab or jump to come out.
+                    f.strikeInvuln=Math.max(f.strikeInvuln,s.fighters.some(other=>other!==f&&other.routeHits>0)?12:3);}
             }else if(f.stun<=1)f.reaction=null;
         }
         if (f.flash > 0)
@@ -388,10 +390,12 @@ export function step(s: CombatState, inputs: [
         const target = s.fighters[1 - i], attacker = s.fighters[i];
         if (target.stun === 0) {
             // A combo that drops for a frame or two and starts again is one repeated route: its hits keep
-            // scaling the damage until the rival has been free for as long as the quickest jab takes to come
-            // out. Getting up from a knockdown (the only source of strike protection) ends it at once.
-            if (target.strikeInvuln > 0) { attacker.routeHits = 0; attacker.routeLife = 0; }
-            else if (attacker.combo) { attacker.routeHits = (attacker.routeHits ?? 0) + attacker.combo; attacker.routeLife = MOVES.light.startup; }
+            // counting (damage scaling, ROUTE_KNOCKDOWN_HITS) until the rival has been free long enough to jab or
+            // jump out. Getting up from a knockdown (the only source of strike protection) ends it at once, unless
+            // the route itself was what knocked them down: that one stays used up for ROUTE_SPENT_FRAMES.
+            const route = attacker.routeHits ?? 0, spent = route > 0 && route + attacker.combo >= ROUTE_KNOCKDOWN_HITS;
+            if (target.strikeInvuln > 0 && !spent) { attacker.routeHits = 0; attacker.routeLife = 0; }
+            else if (attacker.combo) { attacker.routeHits = route + attacker.combo; attacker.routeLife = spent ? ROUTE_SPENT_FRAMES : ROUTE_MEMORY_FRAMES; }
             else if (attacker.routeLife > 0 && --attacker.routeLife === 0) attacker.routeHits = 0;
             finishCombo(s, attacker);
         }

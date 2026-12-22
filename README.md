@@ -41,12 +41,16 @@ cannot be P1 until recruited; CPU rival selection is unrestricted.
 The first rival plays at CPU skill 2 and the regular fights rise to 3.83. Each
 chapter's closing fight and every gauntlet has its own calibrated skill, from 4.0
 to 7.0, and the finale plays at 3.95 (`STORY_START_SKILL`, `STORY_ROUTE_END`,
-`STORY_BOSS_OFFSETS` and `STORY_FINAL_SKILL` in `src/difficulty.ts`). Every third cleared encounter also recruits one fighter
+`STORY_BOSS_OFFSETS` and `STORY_FINAL_SKILL` in `src/difficulty.ts`). The higher number
+on a closing fight is deliberate: rivals differ in strength at the same skill, so each was
+set by measuring. The finale, two bouts in a row, is still the fight the reference bot wins
+least (`node scripts/difficulty-curve.mjs --repeats 20`). Every third cleared encounter also recruits one fighter
 from far down the route (never from the last two chapters, a gauntlet or a
 Relic-only fighter), so the roster opens faster than one fighter per win; that
 fighter still has to be beaten to clear their own encounter. On a campaign played in
-order that gives 52 bonus recruits, the last with encounter 156; after that every
-fighter the bonus can pick has been recruited. The bonus comes
+order that gives 52 bonus recruits, the last with encounter 156. The bonus works back
+from the end of chapter 6 while the player works forward, so by then the two have met and
+every fighter it can pick has been recruited. The bonus comes
 with the win itself, so loading an existing save recruits nobody. The last standard rival of each chapter fights with a 60-second clock under
 that chapter's rule (double meter, low gravity, sudden death or reflected
 projectiles; chapter 3 keeps standard rules); the transformed bosses keep their
@@ -321,7 +325,7 @@ bands that must fall as difficulty rises.
   sheets, menu frames, buttons and power sprites load lossless WebP copies; the
   font is WOFF2. The PNG/TTF originals stay in `public/` for the checks and are
   left out of `dist/` (`DIST_EXCLUDE` in `vite.config.ts`, which also drops
-  check-only manifests). After adding or changing a portrait, stage, animation
+  check-only manifests and story panels no cutscene shows). After adding or changing a portrait, stage, animation
   sheet, menu image or power sprite, run `python3 scripts/build-images.py`
   (needs Pillow, and fontTools with brotli for the font); `portraits-smoke`,
   `stage-previews-smoke` and `media-copies-smoke` catch stale copies.
@@ -421,7 +425,7 @@ NAKAMA_URL=http://127.0.0.1:7350 HUB_DATABASE_URL=postgres://... node scripts/on
 
 ## Metaverse Hub integration
 
-The optional hub adapter uses the vendored `@metaverse/hub-sdk` 0.13.0 (see `vendor/hub-sdk/VENDOR.md`). A hub that never answers no longer holds a visit open: the SDK gives up after 15 seconds, and story progress made meanwhile stays in this browser. Story progress (cleared encounters, recruited fighters, God Mode) belongs to whoever plays: a visit from the hub saves it to that hub account, in this browser and in the account's cloud save, so it loads on any device and never shows up in another account. Play without a hub session keeps its own progress in this browser, and so does progress saved before accounts did; it never moves into an account. `src/storyProgress.ts` advances progress only through the SDK's `createProgressStore`. A linked visit can return to the hub, earn Tickets for defeating a story boss, and earn the Tidebreaker Belt by winning the first story fight (Yannix, encounter 1), including a replay of it. That report sends `world: 1`, the server's Belt rule; it is a fixed wire value, not the chapter. The client reports `fighter.boss_defeated` for the ten bosses the hub lists (`STORY_BOSSES` in `src/hub/config.ts`: the three Relic guardians, Golden Sproto, the art duo, Nick, Juicy, Morelight and VMU); the server pays 20 Tickets once per boss per day and the toast shows what it credited. Ordinary CPU wins report nothing, because the hub has no rule that pays them (its `fighter_win` ceiling is 0). CPU difficulty and first-clear travel as event data for a future per-difficulty rule. Losses, draws, practice and God Mode award no hub rewards: an assisted round reports nothing, so the SDK's `godMode` option is not needed (sending the event with it would still grant the Belt, and a hub without `trust_godmode_tickets` would pay it). God Mode still saves local story progression normally.
+The optional hub adapter uses the vendored `@metaverse/hub-sdk` 0.16.1 (see `vendor/hub-sdk/VENDOR.md`). A hub that never answers no longer holds a visit open: the SDK gives up after 15 seconds, and story progress made meanwhile stays in this browser. Story progress (cleared encounters, recruited fighters, God Mode) belongs to whoever plays: a visit from the hub saves it to that hub account, in this browser and in the account's cloud save, so it loads on any device and never shows up in another account. Play without a hub session keeps its own progress in this browser, and so does progress saved before accounts did; it never moves into an account. `src/storyProgress.ts` advances progress only through the SDK's `createProgressStore`. A linked visit can return to the hub, earn Tickets for defeating a story boss, and earn the Tidebreaker Belt by winning the first story fight (Yannix, encounter 1), including a replay of it. That report sends `world: 1`, the server's Belt rule; it is a fixed wire value, not the chapter. The client reports `fighter.boss_defeated` for the ten bosses the hub lists (`STORY_BOSSES` in `src/hub/config.ts`: the three Relic guardians, Golden Sproto, the art duo, Nick, Juicy, Morelight and VMU); the server pays 20 Tickets once per boss per day and the toast shows what it credited. Ordinary CPU wins report nothing, because the hub has no rule that pays them (its `fighter_win` ceiling is 0). CPU difficulty and first-clear travel as event data for a future per-difficulty rule. Losses, draws, practice and God Mode award no hub rewards: an assisted round reports nothing, so the SDK's `godMode` option is not needed (sending the event with it would still grant the Belt, and a hub without `trust_godmode_tickets` would pay it). God Mode still saves local story progression normally.
 
 Five fighters require Hub Relics for new player recruitment:
 
@@ -450,6 +454,6 @@ Run `npm run dev` and open `/arcade/index.html` to choose between three games.
 For offline play, open `public/arcade/index.html` in a browser.
 These are early versions of the separate Sproto Arcade game. The build leaves them out of `dist/`.
 
-- **Box Barrage** is the four-boss rush ending with Bot Sales. Horizontal fire is automatic. Press C for a tracking missile (2-second cooldown) and V for a tracking bomb (3-second cooldown). Colored boxes mark projectiles and rising floor hazards.
+- **Box Barrage** is the four-boss rush ending with Sproto Sales. Horizontal fire is automatic. Press C for a tracking missile (2-second cooldown) and V for a tracking bomb (3-second cooldown). Colored boxes mark projectiles and rising floor hazards.
 - **The Long Way Home** is the original 99-backdrop run-and-gun campaign.
 - **Tidebreak Marina** is an endless pier run with a checkpoint each lap.

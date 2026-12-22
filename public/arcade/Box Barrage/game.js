@@ -12,7 +12,7 @@ const acts = [
   {id:'bront',name:'Fat Head Dave',tag:'The Breakwater',hp:146,color:'#ff855e',moves:['quake','slabs','eruption','rush','drop']},
   {id:'zephyr',name:'Halloween 2008',tag:'The Lantern King',hp:167,color:'#ffbf5b',moves:['rain','ricochet','eruption','sweep','drop']},
   {id:'bigswole',name:'Big Swole',tag:'The Walking Wall',hp:189,color:'#87d7ff',moves:['rush','drop','crossfire','eruption','quake']},
-  {id:'sprotosales',name:'Bot Sales',tag:'The Final Pitch',hp:203,color:'#efa7ff',moves:['fan','rift','crossfire','ricochet','drop']}
+  {id:'sprotosales',name:'Sproto Sales',tag:'The Final Pitch',hp:203,color:'#efa7ff',moves:['fan','rift','crossfire','ricochet','drop']}
 ];
 const moves = {
   quake:{name:'Floor shock',tip:'Jump',tell:28,active:38,rest:31},

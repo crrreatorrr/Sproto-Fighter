@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { HubSdk } from '@metaverse/hub-sdk';
 import { feedbackContext, feedbackMode, lazyFeedbackTransport, type FeedbackFighter, type FeedbackSnapshot } from '../src/feedback';
 
 const fighter = (character: string, x: number): FeedbackFighter => ({ character, x, y: 0, health: 640, meter: 2, combo: 0, bestCombo: 5, move: null });
@@ -36,5 +37,15 @@ describe('feedback transport', () => {
     const transport = lazyFeedbackTransport(Promise.resolve(null));
     expect(await transport.access()).toEqual({ ok: false, reason: 'standalone' });
     await expect(transport.submit({ categories: ['other'], note: '', image: '', clientTime: '', source: 'manual', meta: {} })).rejects.toThrow();
+    expect(transport.author?.()).toBeNull();
+  });
+  it('names the signed-in player, so a note the hub could not take is kept for them', async () => {
+    let playerId: string | null = 'player-1';
+    const sdk = Promise.resolve({ getSession: () => (playerId ? { playerId } : null), feedbackAccess: () => Promise.reject(new Error('offline')) } as unknown as HubSdk);
+    const transport = lazyFeedbackTransport(sdk);
+    await expect(transport.access()).rejects.toThrow('offline');
+    expect(transport.author?.()).toBe('player-1');
+    playerId = null;
+    expect(transport.author?.()).toBeNull();
   });
 });

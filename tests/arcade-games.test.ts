@@ -111,8 +111,8 @@ describe('bundled arcade games', () => {
         for (const [id, name] of Object.entries(api.names)) expect(name).toBe(ROSTER[id as keyof typeof ROSTER].name);
         const box = [...file('Box Barrage/game.js').matchAll(/\{id:'(\w+)',name:'([^']+)'/g)];
         expect(box).toHaveLength(4);
-        // Bot Sales is the README's own name for this boss; Sproto Arcade uses it too, the roster says Sproto Sales.
-        for (const [, id, name] of box) if (id !== 'sprotosales') expect(name).toBe(ROSTER[id as keyof typeof ROSTER].name);
+        for (const [, id, name] of box) expect(name).toBe(ROSTER[id as keyof typeof ROSTER].name);
+        expect(file('Box Barrage/PLAY.txt')).toContain('Sproto Sales is the final fight');
         expect(file('Tidebreak Marina/index.html')).toContain('<title>Sproto • Tidebreak Marina</title>');
         for (const path of ['index.html', 'Tidebreak Marina/index.html', 'Tidebreak Marina/PLAY.txt']) expect(file(path)).not.toMatch(/loop test|this test/i);
     });

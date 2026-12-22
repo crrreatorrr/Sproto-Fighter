@@ -27,6 +27,53 @@ describe('SIM-01: a corner route that restarts as soon as it drops', () => {
         expect(s.winner).toBeNull();
         expect(s.fighters[1].hp).toBeGreaterThan(100);
     });
+    /** The most HP a cornered rival loses without once being free for `turn` frames, over 20 s of one repeated pair of attacks. */
+    const withoutATurn = (id: PlayableFighterId, [first, second, at, period]: readonly number[], rival: (t: number) => number, turn = 8) => {
+        const s = createState(id, 'versus', 'rivet'), [a, b] = s.fighters;
+        b.x = WIDTH - fighterWall('rivet'); a.x = b.x - 62 - bodySpread(id);
+        let free = 0, run = 0, most = 0, hp = 1000;
+        for (let t = 0; t < 1200 && s.winner === null; t++) {
+            const k = t % period, gap = b.x - a.x - bodySpread(id);
+            step(s, [k === 0 ? first : k === at ? second : gap > 58 ? A.right : 0, hp < 1000 ? rival(t) : 0]);
+            if (!b.stun && !b.blockstun && !s.freeze) free++;
+            if (b.hp < hp) { if (free >= turn) run = 0; run += hp - b.hp; hp = b.hp; free = 0; most = Math.max(most, run); }
+        }
+        return most;
+    };
+    const ROUTES = { 'Medium, Light': [A.medium, A.light, 11, 26], 'low Light, Light': [A.down | A.light, A.light, 10, 19], 'Light, Light': [A.light, A.light, 10, 20] } as const;
+    it.each(Object.keys(ROUTES) as (keyof typeof ROUTES)[])('ends in a knockdown and a real turn for the rival: %s', name => {
+        for (const id of ['rivet', 'vela', 'mandela', 'duo', 'erik'] as const) for (const button of [A.light, A.grab, A.launcher, A.up])
+            // Damage scaling alone left all 1000 HP open to a frame-perfect attacker.
+            expect(withoutATurn(id, ROUTES[name], t => t % 2 ? button : 0), `${id} against ${button}`).toBeLessThan(350);
+    });
+    it('leaves one unbroken combo alone', () => {
+        const s = place('rivet', 'vela', 60), [a, b] = s.fighters;
+        a.combo = 12; b.stun = 30;
+        play(s, 12, t => t === 0 ? A.medium : 0);
+        expect(b.hp).toBeLessThan(1000); expect(b.reaction?.kind).toBe('recoil');
+    });
+    it('keeps a route that ended in the knockdown scaled until the rival has been free for a second', () => {
+        for (const [free, dealt] of [[40, 27], [80, 60]] as const) {
+            const s = place('rivet', 'vela', 60), [a, b] = s.fighters;
+            a.routeHits = 7; a.routeLife = 7;
+            play(s, 12, t => t === 0 ? A.medium : 0);
+            expect(b.reaction?.kind).toBe('knockdown');
+            while (b.stun) step(s, [0, 0]);
+            play(s, free, () => 0);
+            const hp = b.hp; a.x = b.x - 60 - bodySpread('rivet') - bodySpread('vela');
+            play(s, 12, t => t === 0 ? A.medium : 0);
+            expect(hp - b.hp, `${free} frames free`).toBe(dealt);
+        }
+    });
+    it('protects the rival long enough to answer after a route, not after an ordinary knockdown', () => {
+        for (const [route, frames] of [[0, 3], [8, 12]] as const) {
+            const s = place('rivet', 'vela', 60), [a, b] = s.fighters;
+            play(s, 12, t => t === 0 ? A.heavy : 0);
+            a.routeHits = route;
+            while (b.stun) step(s, [0, 0]);
+            expect(b.strikeInvuln).toBe(frames);
+        }
+    });
     it('forgets the route once the rival has been free as long as a jab takes, and after a knockdown', () => {
         for (const [free, scaled] of [[2, true], [8, false]] as const) {
             const s = place('rivet', 'vela', 60), [a, b] = s.fighters;
