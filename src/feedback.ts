@@ -121,7 +121,8 @@ export const FEEDBACK_THEME: Partial<FeedbackTheme> = {
  * and in standalone play, the SDK is told `standalone` and shows its one-line message.
  */
 export function lazyFeedbackTransport(sdk: Promise<HubSdk | null>): FeedbackTransport {
-  const inner = sdk.then(api => (api ? feedbackTransportFromSdk(api) : null), () => null);
+  let ready: FeedbackTransport | null = null;
+  const inner = sdk.then(api => (ready = api ? feedbackTransportFromSdk(api) : null), () => null);
   return {
     async access() {
       return (await inner)?.access() ?? { ok: false, reason: 'standalone' };
@@ -131,6 +132,8 @@ export function lazyFeedbackTransport(sdk: Promise<HubSdk | null>): FeedbackTran
       if (!transport) throw new Error('Feedback needs a hub session');
       return transport.submit(input);
     },
+    // Hub SDK 0.16: an unsent note is kept for this player and sent only while they are signed in.
+    author: () => ready?.author?.() ?? null,
   };
 }
 
