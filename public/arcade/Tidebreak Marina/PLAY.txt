@@ -1,7 +1,7 @@
-SPROTO ARCADE • TIDEBREAK MARINA LOOP TEST
+SPROTO ARCADE • TIDEBREAK MARINA
 
 Extract the whole folder and open index.html in a desktop browser.
-The game runs offline. This test contains one standalone level.
+The game runs offline. It is one standalone level.
 
 Left / Right (or A / D)   Move
 Space (or Up / W)         Jump
