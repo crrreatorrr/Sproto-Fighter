@@ -246,13 +246,16 @@ let latestSelectionBodies=new Set<string>();
 /** Bodies of the match being played (or about to be): never evicted, so a frame
  * on screen can never be released. Replaced by the next pinned request. */
 let pinnedBodies=new Set<string>();
+/** Bodies of every request still loading: one it found in the cache must not be released while it waits for the others. */
+const pendingBodies=new Set<ReadonlySet<string>>();
 /** Recent-body cache limits: older bodies are released, least recently requested
  * first, while more than 16 bodies or this many decoded bytes are held. The pinned
- * and currently requested bodies are always kept, even past the limits. */
+ * and currently requested bodies, and those of requests still loading, are always
+ * kept, even past the limits. */
 export const POSE_ATLAS_CACHE_BYTES=160*1024*1024;
 const expandBodies=(ids:readonly Fighter['id'][])=>new Set(ids.flatMap(id=>[...bodyAtlasIds(id),...specialPartnerIds(id).flatMap(bodyAtlasIds)]));
 function evictAtlases():void{
-  const keep=(id:string)=>latestSelectionBodies.has(id)||pinnedBodies.has(id);
+  const keep=(id:string)=>latestSelectionBodies.has(id)||pinnedBodies.has(id)||[...pendingBodies].some(bodies=>bodies.has(id));
   let bytes=[...atlases.values()].reduce((sum,a)=>sum+a.bytes,0);
   // Map order is least recently requested first.
   for(const [id,atlas] of [...atlases]){
@@ -305,12 +308,15 @@ export async function ensurePoseAtlases(ids:readonly Fighter['id'][],options:{pi
     const needed=expandBodies(ids);
     latestSelectionBodies=needed;
     if(options.pin)pinnedBodies=needed;
+    pendingBodies.add(needed);
+    try{
     const loaded=await Promise.all([...needed].map(async id=>{
       if(atlases.has(id))return [id,atlases.get(id)!] as const;
       if(!bodyLoads.has(id))bodyLoads.set(id,bodyConfig(manifest,id).then(cfg=>loadAtlas(id,cfg,manifest.revision)).finally(()=>bodyLoads.delete(id)));
       return [id,await bodyLoads.get(id)!] as const;
     }));
     for(const[id,atlas]of loaded){atlases.delete(id);atlases.set(id,atlas);}
+    }finally{pendingBodies.delete(needed);}
     // In-flight menu requests cannot evict the currently requested or pinned
     // bodies; bodyLoads releases resolved promises as well.
     evictAtlases();

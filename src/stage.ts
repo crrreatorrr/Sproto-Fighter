@@ -330,17 +330,23 @@ function rememberStageImage(id:StageId,image:HTMLImageElement){
         if(key!==currentStage&&key!==id)stageImages.delete(key);
     }
 }
+/** A background that has not answered by now counts as failed, so the menu can offer a retry instead of loading forever. */
+export const STAGE_IMAGE_TIMEOUT_MS=30_000;
 /** Load only requested scenery, deduplicating menu, launch and repeated requests. */
 export function loadStageArt(ids:readonly StageId[]=STAGES.map(stage=>stage.id)):Promise<void>{
     return Promise.all(ids.map(id=>{
         if(stageImages.has(id))return Promise.resolve();
         const pending=stageArtPending.get(id);if(pending)return pending;
         const image=new Image();
+        let timer:ReturnType<typeof setTimeout>|undefined;
         const load=new Promise<void>((resolve,reject)=>{
-            image.onload=()=>resolve();image.onerror=()=>reject(new Error(`Stage image could not load: ${id}`));image.src=asset(webpCopy(stageImageSource(id)));
-        }).then(()=>{rememberStageImage(id,image);stageArtErrors.delete(id);})
-          .catch(error=>{stageArtErrors.set(id,String(error));})
-          .finally(()=>{stageArtPending.delete(id);});
+            // Remembered here, not after the wait: on a slow connection an image that arrives after the time-out is ready for the retry.
+            image.onload=()=>{rememberStageImage(id,image);stageArtErrors.delete(id);resolve();};
+            image.onerror=()=>reject(new Error(`Stage image could not load: ${id}`));
+            timer=setTimeout(()=>reject(new Error(`Stage image timed out: ${id}`)),STAGE_IMAGE_TIMEOUT_MS);
+            image.src=asset(webpCopy(stageImageSource(id)));
+        }).catch(error=>{stageArtErrors.set(id,String(error));})
+          .finally(()=>{clearTimeout(timer);stageArtPending.delete(id);});
         stageArtPending.set(id,load);return load;
     })).then(()=>undefined);
 }
