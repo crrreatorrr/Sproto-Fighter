@@ -210,12 +210,28 @@ export function createStoryProgress(storage?:SaveStorage|null,encounters:readonl
     function combine(...saves:Save[]):Save{
         return normalize({version:3,cleared:saves.flatMap(s=>s.cleared),unlocked:saves.flatMap(s=>s.unlocked),godModeUnlocked:saves.some(s=>s.godModeUnlocked)});
     }
+    /** Save slots (this browser's or an account's) that held something this version cannot read. */
+    const setAside=new Set<string>();
+    const saveSlot=(key:string)=>key===STORY_SAVE_KEY||(key.startsWith(STORY_SAVE_KEY+'@')&&!key.endsWith(':unsynced'));
+    const unreadable=(raw:string|null)=>{if(!raw)return false;try{const value=JSON.parse(raw) as unknown;return value!==null&&!record(value,3);}catch{return true;}};
+    /** Copy an unreadable or newer save beside its key before the first write replaces it. Earlier copies are never overwritten. */
+    function keepUnreadable(source:SaveStorage,key:string){
+        const raw=source.getItem(key);
+        if(!unreadable(raw))return;
+        for(let n=1;;n++){
+            const copy=`${key}:backup${n>1?'-'+n:''}`,held=source.getItem(copy);
+            if(held!==null&&held!==raw)continue;
+            if(held===null)source.setItem(copy,raw!);
+            setAside.add(key);return;
+        }
+    }
+    try{if(unreadable(storage?.getItem(STORY_SAVE_KEY)??null))setAside.add(STORY_SAVE_KEY);}catch{/* Blocked storage: the store reports it. */}
     const parse=(source:KeyValue,key:string)=>{try{return JSON.parse(source.getItem(key)||'null') as unknown;}catch{return null;}};
     // One copy per owner (this browser outside the hub, or each hub account), kept and
     // synced by the hub SDK. Every copy only grows: combine() unions clears and unlocks.
     const store:StoryStore<Save>=createStore<Save>({
         key:STORY_SAVE_KEY,
-        storage:storage?{getItem:k=>storage.getItem(k),setItem:(k,v)=>storage.setItem(k,v),removeItem:k=>storage.removeItem?.(k)}:null,
+        storage:storage?{getItem:k=>storage.getItem(k),setItem:(k,v)=>{if(saveSlot(k))keepUnreadable(storage,k);storage.setItem(k,v);},removeItem:k=>storage.removeItem?.(k)}:null,
         model:{empty,normalize,merge:(a,b)=>combine(a,b)},
         // Progress from before v3 belongs to this browser, never to an account.
         readLegacy:source=>combine(migrate(parse(source,PREVIOUS_STORY_SAVE_KEY),2),migrate(parse(source,LEGACY_STORY_SAVE_KEY),1)),
@@ -228,6 +244,7 @@ export function createStoryProgress(storage?:SaveStorage|null,encounters:readonl
     const emit=()=>{for(const notify of listeners)notify();};
     store.subscribe(emit);
     const current=()=>store.get();
+    const slot=()=>{const o=store.owner();return o.kind==='account'?`${STORY_SAVE_KEY}@${o.playerId}`:STORY_SAVE_KEY;};
     const merge=()=>store.refresh();
     const isCleared=(index:number)=>!!encounters[index]&&current().cleared.includes(encounters[index].id);
     const nextIndex=()=>{const index=encounters.findIndex((_,i)=>!isCleared(i));return index<0?null:index;};
@@ -236,7 +253,7 @@ export function createStoryProgress(storage?:SaveStorage|null,encounters:readonl
     const currentWave=(index:number)=>run&&run.id===encounters[index]?.id?run.wave:0;
     function abandonRun(){run=null;emit();}
     return {
-        snapshot:()=>({version:3 as const,cleared:encounters.filter((_,i)=>isCleared(i)).map(e=>e.id),unlocked:current().unlocked.filter(isAvailable),persistent:store.persistent(),owner:store.owner().kind,cloud:store.sync(),completed:routeComplete(new Set(current().cleared)),godModeUnlocked:current().godModeUnlocked,nextIndex:nextIndex(),activeRun:run?{id:run.id,wave:run.wave}:null,openRoute,finaleReady:!!run&&run.wave>0&&encounters.find(e=>e.id===run!.id)?.gauntlet==='final'}),
+        snapshot:()=>({version:3 as const,cleared:encounters.filter((_,i)=>isCleared(i)).map(e=>e.id),unlocked:current().unlocked.filter(isAvailable),persistent:store.persistent(),setAside:setAside.has(slot()),owner:store.owner().kind,cloud:store.sync(),completed:routeComplete(new Set(current().cleared)),godModeUnlocked:current().godModeUnlocked,nextIndex:nextIndex(),activeRun:run?{id:run.id,wave:run.wave}:null,openRoute,finaleReady:!!run&&run.wave>0&&encounters.find(e=>e.id===run!.id)?.gauntlet==='final'}),
         isUnlocked:(id:PlayableFighterId)=>available.has(id)&&current().unlocked.includes(id),isCleared,canPlay,currentWave,
         /** True when the encounter is playable without God Mode's open route. */
         isOnRoute:(index:number)=>Number.isInteger(index)&&index>=0&&index<encounters.length&&onRoute(index),
