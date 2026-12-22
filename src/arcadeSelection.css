@@ -198,7 +198,8 @@ footer { padding: 8px 0 10px; font-size: 7px; color: #727580; }
 }
 /* Story recruitment and post-campaign free-play reward. */
 .portrait-choice.fighter-locked img{filter:grayscale(1);opacity:.35}
-.portrait-choice.fighter-locked .portrait-name::before{content:'LOCKED · ';color:#f1c481}
+/* A lock in the tile's corner, so the caption under the portrait has its room for the name. */
+.portrait-choice.fighter-locked .portrait-name::before{content:'';position:absolute;top:5px;right:5px;width:20px;height:20px;border:1px solid #8a7353;background:#0b0d19e6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23f1c481'%3E%3Cpath d='M4 1h4v1H4zM3 2h1v3H3zM8 2h1v3H8zM2 5h8v6H2z'/%3E%3Cpath fill='%230b0d19' d='M5 7h2v2H5z'/%3E%3C/svg%3E") center/14px no-repeat}
 .portrait-choice.fighter-locked{border-color:#454a58}
 .god-mode-control{display:grid;gap:6px;max-width:240px}.god-mode-control small{font-size:11px;line-height:1.4;color:#a3b2c4}.god-mode-control input{width:auto}
 .world-card:disabled{opacity:.45;cursor:not-allowed}

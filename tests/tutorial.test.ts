@@ -116,7 +116,7 @@ describe('pause move list', () => {
     it('lists every fighter with bindings, frame data and the Team Special by name', () => {
         for (const id of PLAYABLE_FIGHTERS.filter((_, index) => index % 9 === 0)) {
             const rows = fighterMoves(id, prompt);
-            expect(rows.map(row => row.name.split(':')[0])).toEqual(['Light', 'Low jab', 'Medium', 'Finisher', 'Sweep', 'Launcher', 'Air attacks', 'Ranged', 'Throw', 'Team Special']);
+            expect(rows.map(row => row.name.split(':')[0])).toEqual(['Light', 'Low jab', 'Medium', 'Low medium', 'Diagonal', 'Finisher', 'Sweep', 'Launcher', 'Air attacks', 'Ranged', 'Throw', 'Team Special']);
             for (const row of rows) { expect(row.input.length).toBeGreaterThan(0); expect(row.detail).toMatch(/\d/); }
             expect(rows[0].input).toBe('LIGHT');
         }

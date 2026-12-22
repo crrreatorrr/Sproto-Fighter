@@ -3,19 +3,24 @@
  * followed by the techniques every fighter shares. Read-only: built from the same move data
  * the simulation uses.
  */
-import { COMBAT_STYLES, ROSTER, THROW_BREAK_FRAMES, createState, getMove, type Action, type FighterId, type MoveId, type PlayableFighterId } from './core';
+import { COMBAT_STYLES, ROSTER, THROW_BREAK_FRAMES, createState, getMove, type Action, type AttackAim, type FighterId, type MoveId, type PlayableFighterId } from './core';
 
 export interface MoveRow { name: string; input: string; detail: string }
 export type Prompt = (action: Action) => string;
 
-const frames = (id: PlayableFighterId, move: MoveId) => getMove(createState(id, 'dummy').fighters[0], move);
+/** A move's numbers; `aim` gives those of its version with a direction held. */
+const frames = (id: PlayableFighterId, move: MoveId, aim?: AttackAim) => {
+    const fighter = createState(id, 'dummy').fighters[0];
+    if (aim) fighter.move = { id: move, t: 0, hit: false, connected: false, wave: -1, aim };
+    return getMove(fighter, move);
+};
 const title = (text: string) => text.replace(/^signature:/, '').replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
 
 /** The fighter's attacks, strongest information first: what to press, how fast it is, what it does. */
 export function fighterMoves(id: FighterId, p: Prompt): MoveRow[] {
     const fighter = id as PlayableFighterId, style = COMBAT_STYLES[fighter];
-    const row = (name: string, input: string, move: MoveId, note = ''): MoveRow => {
-        const m = frames(fighter, move);
+    const row = (name: string, input: string, move: MoveId, note = '', aim?: AttackAim): MoveRow => {
+        const m = frames(fighter, move, aim);
         return { name, input, detail: `${m.startup}f startup · ${m.damage} damage${m.low ? ' · low' : ''}${note ? ' · ' + note : ''}` };
     };
     const special = frames(fighter, 'special');
@@ -23,6 +28,8 @@ export function fighterMoves(id: FighterId, p: Prompt): MoveRow[] {
         row('Light', p('light'), 'light', 'chains into itself once'),
         row('Low jab', `${p('down')} + ${p('light')}`, 'low', 'must be blocked crouching'),
         row('Medium', p('medium'), 'medium'),
+        row('Low medium', `${p('down')} + ${p('medium')}`, 'medium', 'must be blocked crouching', 'down'),
+        row('Diagonal', `${p('up')} + forward + ${p('medium')}`, 'medium', 'launches the rival', 'upForward'),
         row('Finisher', p('heavy'), 'heavy', 'ends a combo; knocks down'),
         row('Sweep', `${p('down')} + ${p('heavy')}`, 'sweep', 'knocks down'),
         row('Launcher', `${p('launcher')} or ${p('up')} + ${p('light')}`, 'launcher', `then ${p('up')} to chase`),

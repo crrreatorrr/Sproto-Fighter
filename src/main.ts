@@ -18,6 +18,7 @@ import {createFightCountdown} from './fightCountdown';
 import {mountCampaignMap} from './campaignMap';
 import { DoubleTapDash, FEEDBACK_KEY, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, pressedMask, padMask, rebindKey, rebindPad, resolveKeyConflicts, restoreKeyDefaults } from './localInput';
 import { PAD, PadInput, MenuRepeat, menuDirection, padButtonName, canBindPadButton, clampDeadzone, LEFT_STICK_DEADZONE, type MenuDirection, type PadView } from './gamepad';
+import { keepTabInOverlay, scrollMoveList } from './overlayFocus';
 import { FIXED_CONTROLS, loadControls, saveControls } from './controlsStorage';
 import { bindFullscreenButtons, escapeLeavesFullscreenOnly } from './fullscreen';
 import { A, ROSTER, PLAYABLE_FIGHTERS, TICK_RATE, createState, cpuInput, step, type Action, type PlayableFighterId as FighterId, type Mode, type CombatState } from './core';
@@ -657,8 +658,9 @@ const KEY_SYMBOLS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→
 function keyName(code: string) { return KEY_SYMBOLS[code] ?? code.replace('Key', '').replace('Digit', '').replace('Numpad', 'Num '); }
 /** Key names can come from saved bindings, so they are escaped wherever they go in as HTML. */
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-function save() {
-    saveControls(controlsStore, { keys, padKeys, keys2, padKeys2, stickDeadzone });
+/** `restored` is the player whose defaults were just restored. */
+function save(restored?: 1 | 2) {
+    saveControls(controlsStore, { keys, padKeys, keys2, padKeys2, stickDeadzone }, restored);
 }
 /** Player 1's control for `action` in the current prompt device (keyboard key or controller button). */
 function controlPrompt(action: Action): string {
@@ -731,18 +733,21 @@ function showOverlay(title: string, copy: string, button: string, kicker = 'COMB
     // A special action (online queue, tutorial replay) belongs to the overlay that set it; callers set theirs after this.
     overlayAction = null;
     running = false; versus.suspend(true);countdown.suspend(true);held.clear(); queued = 0;queued2=0; $('overlay').hidden = false; $('overlay-title').textContent = title; $('overlay-copy').textContent = copy; $('start').textContent = button; $('overlay-kicker').textContent = kicker; $('overlay-hint').textContent = state.matchDepth ? (state.matchDepth.rounds ? 'First to two round wins · 60-second combat clock' : 'Chapter rule · 60-second combat clock') : 'Play your way · No round timer'; if(!selection.isOpen)$('start').focus(); }
-/** The pause / result overlay's buttons that can be used right now, top to bottom. */
-function overlayChoices(): HTMLButtonElement[] {
+/** The pause / result overlay's controls that can be used right now, top to bottom. */
+function overlayChoices(): HTMLElement[] {
     const menu = ['start', 'overlay-restart', 'overlay-select', 'overlay-story', 'overlay-settings', 'overlay-controls', 'overlay-fullscreen', 'overlay-feedback', 'overlay-hub'].map(id => $<HTMLButtonElement>(id)).filter(b => b && !b.hidden && !b.disabled);
     const songGroup = document.getElementById('overlay-songs');
     const songButtons = songGroup && !songGroup.hidden ? Array.from(songGroup.querySelectorAll<HTMLButtonElement>('button')).filter(b => !b.hidden && !b.disabled) : [];
     const restartAt = menu.findIndex(button => button.id === 'overlay-restart');
-    const choices = restartAt >= 0 ? [...menu.slice(0, restartAt + 1), ...songButtons, ...menu.slice(restartAt + 1)] : [...menu.slice(0, 1), ...songButtons, ...menu.slice(1)];
+    const choices: HTMLElement[] = restartAt >= 0 ? [...menu.slice(0, restartAt + 1), ...songButtons, ...menu.slice(restartAt + 1)] : [...menu.slice(0, 1), ...songButtons, ...menu.slice(1)];
+    // The move list comes last: up and down scroll it (scrollMoveList).
+    const moves = document.getElementById('overlay-moves'); if (moves && !moves.hidden) choices.push(moves);
     // While an unsettled online match is up, Main menu and the hub would forfeit through a browser confirm; the controller skips them.
     return onlineUnsettled() ? choices.filter(b => b.id !== 'overlay-select' && b.id !== 'overlay-hub') : choices;
 }
 /** Menu-style focus movement between the overlay's buttons (keyboard arrows / W S, controller D-pad / stick). */
 function moveOverlayFocus(direction: MenuDirection) {
+    if (scrollMoveList(direction)) return;
     const choices = overlayChoices();
     if (!direction || !choices.length) return;
     const index = choices.indexOf(document.activeElement as HTMLButtonElement), step = direction === 'up' || direction === 'left' ? -1 : 1;
@@ -986,7 +991,7 @@ $('defaults').onclick = () => {
     [keys, keys2] = sets;
     if (controlsPlayer === 1) padKeys = { ...padDefaults }; else padKeys2 = { ...padDefaults };
     stickDeadzone = LEFT_STICK_DEADZONE; syncDeadzone();
-    resolveKeyConflicts(keys, keys2); remapping = null; save(); updateControls();
+    resolveKeyConflicts(keys, keys2); remapping = null; save(controlsPlayer); updateControls();
 };
 // ---- Controller settings: left-stick dead zone (both players and the menus) and the fixed keys and buttons ----
 const deadzoneSlider = $<HTMLInputElement>('stick-deadzone');
@@ -1038,6 +1043,7 @@ window.addEventListener('keydown', e => {
         return;
     }
     if (!running) {
+        if (keepTabInOverlay(e)) return;
         // Paused and result screens: arrows or W/S move between the buttons; Enter or Space presses one.
         const direction = menuKeyDirection(e.code);
         if (direction && !$('overlay').hidden && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); moveOverlayFocus(direction); }
