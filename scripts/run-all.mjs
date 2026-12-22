@@ -7,6 +7,8 @@
 //   node scripts/run-all.mjs throw duo  only checks whose file name contains a filter
 //   QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   one fixed dev-server port per worker
 //
+// A check that exits 0 after saying it skipped itself (no hub, no build, no ffmpeg) is
+// labelled SKIP and counted apart from the passes.
 // Exit status is non-zero when any check fails. Each failing check's output is
 // printed in full after the summary; passing output is kept quiet.
 import { spawn } from 'node:child_process';
@@ -50,6 +52,14 @@ if (!checks.length) {
   process.exit(2);
 }
 
+// A check that skips itself ends with "SKIP: reason" or "<check name>: skipped...". A check that only
+// leaves out a part of its work ("SKIP webkit: not available") goes on and ends with its own result.
+const SKIPPED = /^(?:SKIP: |[\w-]+: skipped\b)/;
+const skipReason = r => {
+  const last = r.code === 0 ? r.stdout.trimEnd().split('\n').at(-1) : '';
+  return SKIPPED.test(last) ? last : null;
+};
+
 const started = Date.now();
 const results = [];
 let next = 0;
@@ -62,13 +72,14 @@ function run(file, worker) {
     const t0 = Date.now();
     const env = ports.length ? { ...process.env, QA_PORT: String(ports[worker]) } : process.env;
     const child = spawn(process.execPath, [join('scripts', file)], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    let output = '';
-    child.stdout.on('data', d => { output += d; });
+    let output = '', stdout = '';
+    child.stdout.on('data', d => { output += d; stdout += d; });
     child.stderr.on('data', d => { output += d; });
     child.on('close', code => {
       const seconds = (Date.now() - t0) / 1000;
-      results.push({ file, code, seconds, output });
-      console.log(`${code === 0 ? 'PASS' : 'FAIL'}  ${seconds.toFixed(1).padStart(6)}s  ${file}`);
+      const result = { file, code, seconds, output, stdout };
+      results.push(result);
+      console.log(`${code !== 0 ? 'FAIL' : skipReason(result) ? 'SKIP' : 'PASS'}  ${seconds.toFixed(1).padStart(6)}s  ${file}`);
       resolve();
     });
   });
@@ -80,10 +91,12 @@ console.log(`Running ${checks.length} checks with ${Math.min(jobs, checks.length
 await Promise.all(Array.from({ length: Math.min(jobs, checks.length) }, (_, index) => worker(index)));
 
 const failed = results.filter(r => r.code !== 0);
+const skipped = results.filter(skipReason);
 for (const r of failed) {
   console.log(`\n===== ${r.file} (exit ${r.code}) =====\n${r.output.trimEnd()}`);
 }
-console.log(`\n${results.length - failed.length}/${results.length} checks passed in ${((Date.now() - started) / 1000).toFixed(0)}s.`);
+console.log(`\n${results.length - failed.length - skipped.length}/${results.length} checks passed${skipped.length ? `, ${skipped.length} skipped` : ''} in ${((Date.now() - started) / 1000).toFixed(0)}s.`);
+for (const r of skipped) console.log(`Skipped: ${r.file} (${skipReason(r)})`);
 if (failed.length) {
   console.log('Failed: ' + failed.map(r => r.file).join(', '));
   process.exit(1);
