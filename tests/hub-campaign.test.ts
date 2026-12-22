@@ -14,16 +14,16 @@ const code=ts.transpileModule(declaration.getText(file),{compilerOptions:{target
 /** A new bout: restart() clears roundReported, then the bout ends. */
 const BOUT='roundReported=false;reportRound()';
 describe('expanded campaign hub reporting',()=>{
- it('awards the Belt event after Halloween 2008, without waiting for the chapter',()=>{
-  // Halloween 2008 is fought late in the route; every fight in its chapter is played, starting from a save that cleared the earlier chapters.
-  const belt=STORY_ENCOUNTERS.find(e=>e.opponent==='zephyr')!;
-  // Up to the fight after Halloween; the chapter's later boss fights report their own boss events.
+ it('awards the Belt event for the first story fight only, without waiting for the chapter',()=>{
+  const belt=STORY_ENCOUNTERS.find(e=>e.opponent===BELT_OPPONENT)!;
+  expect(belt).toBe(STORY_ENCOUNTERS[0]);
+  // The first fight and the one after it, on a new save.
   const firstChapter=STORY_ENCOUNTERS.filter(e=>e.chapter===belt.chapter&&e.index<=belt.index+1);
   const saved=new Map([[STORY_SAVE_KEY,JSON.stringify({version:3,cleared:STORY_ENCOUNTERS.slice(0,firstChapter[0].index).map(e=>e.id),unlocked:[]})]]);
   const progress=createStoryProgress({getItem:(key:string)=>saved.get(key)??null,setItem:(key:string,value:string)=>{saved.set(key,value);}}),onRoundEnd=vi.fn();
   expect(firstChapter.length).toBeGreaterThan(1);
   let active=firstChapter[0];
-  const context={hubLink:{then:(use:(link:unknown)=>unknown)=>use({onRoundEnd})},roundReported:false,state:{winner:0,fighters:[{id:'highsproto'},{id:'zephyr'}]},mode:'cpu',chosen:'highsproto',matchGodMode:false,godModeChanges:[],matchCpuSkill:3,matchFirstClear:true,
+  const context={hubLink:{then:(use:(link:unknown)=>unknown)=>use({onRoundEnd})},roundReported:false,state:{winner:0,fighters:[{id:'highsproto'},{id:BELT_OPPONENT}]},mode:'cpu',chosen:'highsproto',matchGodMode:false,godModeChanges:[],matchCpuSkill:3,matchFirstClear:true,
    story:{snapshot:()=>({encounter:active,active:active.stage,wave:active.opponents.length-1})},
    storyProgress:progress,STORY_ENCOUNTERS,BELT_OPPONENT,BELT_WORLD,selection:{getSetup:()=>({stage:'ranch'})},hubToast(){}};
   vm.createContext(context);vm.runInContext(code,context);
@@ -36,6 +36,9 @@ describe('expanded campaign hub reporting',()=>{
    expect(win.storyRival).toBe(encounter.opponents.at(-1));expect(win.chapter).toBe(belt.chapter);expect(win.skill).toBe(3);expect(win.firstClear).toBe(true);
    expect(planFighterWin({...win,matchId:encounter.id}).map(call=>call.eventId)).toEqual(encounter===belt?['fighter.story_level_complete']:[]);
   }
+  // A save from before the Belt moved here gets it by replaying the fight.
+  active=belt;context.state.fighters[1].id=BELT_OPPONENT;context.matchFirstClear=false;vm.runInContext(BOUT,context);
+  expect(planFighterWin({...onRoundEnd.mock.lastCall![0],matchId:'replay'}).map(call=>call.eventId)).toEqual(['fighter.story_level_complete']);
   context.matchGodMode=true;vm.runInContext(BOUT,context);
   expect(onRoundEnd.mock.lastCall?.[0].assisted).toBe(true);
   // Reported at the KO save, then again at the result screen: one report per bout.
@@ -44,7 +47,7 @@ describe('expanded campaign hub reporting',()=>{
  });
  it('does not report a Belt event for a loss, draw, assisted win, or free play',()=>{
   const onRoundEnd=vi.fn(),encounter=STORY_ENCOUNTERS.find(e=>e.opponent===BELT_OPPONENT)!;
-  const context={hubLink:{then:(use:(link:unknown)=>unknown)=>use({onRoundEnd})},roundReported:false,state:{winner:0 as number|null,fighters:[{id:'highsproto'},{id:'zephyr'}]},mode:'cpu',chosen:'highsproto',matchGodMode:false,godModeChanges:[] as {enabled:boolean}[],matchCpuSkill:4,matchFirstClear:false,
+  const context={hubLink:{then:(use:(link:unknown)=>unknown)=>use({onRoundEnd})},roundReported:false,state:{winner:0 as number|null,fighters:[{id:'highsproto'},{id:BELT_OPPONENT}]},mode:'cpu',chosen:'highsproto',matchGodMode:false,godModeChanges:[] as {enabled:boolean}[],matchCpuSkill:4,matchFirstClear:false,
    story:{snapshot:()=>({encounter:encounter as typeof encounter|null,active:encounter.stage,wave:0})},
    BELT_OPPONENT,BELT_WORLD,selection:{getSetup:()=>({stage:'ranch'})},hubToast(){}};
   vm.createContext(context);vm.runInContext(code,context);

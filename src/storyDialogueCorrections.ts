@@ -124,12 +124,18 @@ function correctBout(id: string, bout: BoutScript): BoutScript {
         const direction = /^(.*?)" \*\((.+?)\)\* "(.*)$/.exec(line.text);
         return direction ? [{...line, text: direction[1]}, {speaker: line.speaker, text: direction[3], aside: direction[2]}] : [line];
     });
+    // Written for the end of the Trenches; the Belt is won at the first fight (BELT_OPPONENT), so its loser finds it.
+    if (id === 'story-v1-mox') {
+        next.after = [...next.after, {speaker: rival, text: 'Something came off. A belt. Still warm.'},
+            {speaker: 'High Sproto', text: 'Keep it close. We might need it where the water starts.'}];
+        next.onScreen = [...next.onScreen, 'TIDEBREAKER BELT EARNED.'];
+    }
     return next;
 }
 
 function correctBeat(beat: BeatScript): BeatScript {
-    // clear:trenches still hands over the Tidebreaker Belt (earned at BELT_OPPONENT, encounter 223). That text waits
-    // for the owner: docs/cutscene-art/README.md keeps it unchanged until then.
+    // The owner's decision: the Belt is won at the first fight, so its lines are told there (see correctBout).
+    if (beat.id === 'clear:trenches') return {...beat, title: 'Ch 1 clear', lines: [], onScreen: []};
     // Written for closers who are now fought elsewhere; the script allows "another freed rival" here.
     if (beat.id === 'clear:circuit' || beat.id === 'clear:ranch') {
         return {...beat, lines: beat.lines.map(line => line.speaker === 'High Sproto' ? line : {...line, speaker: FREED_RIVAL})};

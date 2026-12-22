@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
 import {PLAYABLE_FIGHTERS, ROSTER} from '../src/core';
+import {BELT_OPPONENT} from '../src/hub/config';
 import {STORY_ENCOUNTERS} from '../src/storyProgress';
 import {storyDialogueData} from '../src/storyDialogueData';
 import {FREED_RIVAL, STORY_PLACE_WORDS, correctStoryDialogue} from '../src/storyDialogueCorrections';
@@ -11,13 +12,16 @@ const spoken = (id: string) => encounterScript(id)!.bouts.flatMap(bout =>
 const stages = [...new Set(STORY_ENCOUNTERS.map(encounter => encounter.stage))];
 
 describe('story script corrections', () => {
-    it('leaves the held Tidebreaker Belt text as written (C1 waits for the owner)', () => {
-        const held = storyDialogueData.beats.find(beat => beat.id === 'clear:trenches')!;
-        expect(clearDialogue('trenches').onScreen).toEqual(held.onScreen);
-        expect(clearDialogue('trenches').lines.map(line => line.text)).toEqual(held.lines.map(line => line.text));
-        const belt = resultDialogue('story-v1-zephyr', 0, 'hatchery', 'win', 'highsproto');
-        expect(belt.onScreen).toEqual(encounterScript('story-v1-zephyr')!.bouts[0].onScreen);
-        expect(belt.onScreen).not.toContain('TIDEBREAKER BELT EARNED.');
+    it('tells of the Tidebreaker Belt at the first fight, where it is won, and nowhere else (C1)', () => {
+        const EARNED = 'TIDEBREAKER BELT EARNED.';
+        const first = resultDialogue(STORY_ENCOUNTERS[0].id, 0, 'trenches', 'win', 'highsproto');
+        expect(STORY_ENCOUNTERS[0].opponent).toBe(BELT_OPPONENT);
+        expect(first.onScreen).toEqual([EARNED]);
+        expect(first.aftermath.slice(-2).map(line => line.speaker)).toEqual(['Yannix', 'High Sproto']);
+        expect(clearDialogue('trenches')).toEqual({lines: [], onScreen: [], pickups: []});
+        for (const encounter of STORY_ENCOUNTERS.slice(1)) for (const wave of encounter.opponents.keys())
+            expect(resultDialogue(encounter.id, wave, encounter.stage, 'win', 'highsproto').onScreen).not.toContain(EARNED);
+        expect(resultDialogue(STORY_ENCOUNTERS[0].id, 0, 'trenches', 'lose', 'highsproto').onScreen).toEqual([]);
     });
 
     it('keeps every keepsake where it was, and an old journal grants none of them twice', () => {

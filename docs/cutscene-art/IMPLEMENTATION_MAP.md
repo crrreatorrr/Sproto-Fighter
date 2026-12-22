@@ -10,7 +10,7 @@ Save keys, for the person wiring this later:
 
 - Route progress: `sproto-arena-story-v3` (`STORY_SAVE_KEY` in `src/storyProgress.ts`).
 - Lines and knowledge names: `sproto-arena-story-v4` (`STORY_DIALOGUE_SAVE_KEY` in `src/storyDialogueSave.ts`). These flags do not play or suppress stills today.
-- Belt event: `BELT_OPPONENT = 'zephyr'` in `src/hub/config.ts`, sent from `src/main.ts` when that rival is beaten.
+- Belt event: `BELT_OPPONENT = 'mox'` (encounter 1) in `src/hub/config.ts`, sent from `src/main.ts` when that rival is beaten.
 
 Shared functions: `scene`, `openingFor`, `openingCutscene`, `showCutscene`, `onRoundEnd`, `showResult`, `beforeBossOutro` in `src/storyMode.ts`. Panel player: `mountStoryCutscene` in `src/storyCutscene.ts`. In-fight clips: `storyAnimationPlan` / `createStoryAnimation` in `src/storyAnimation.ts`. They stay.
 
@@ -32,7 +32,7 @@ Shared functions: `scene`, `openingFor`, `openingCutscene`, `showCutscene`, `onR
 | CS-21 | New | Stage becomes `hatchery`, encounter 218 `story-v1-guest12` | `scene()` when `between && stage==='hatchery'` | `public/story/hatchery-arrival/` | `arrival:hatchery` |
 | CS-22 | New | Win on encounter 194 `story-v1-buddhashadow` | `onRoundEnd` before `showResult` | `public/story/buddha/` | `story-v1-buddhashadow` |
 | CS-23 | New | Win on encounter 229 `story-v1-sproto1625` | `onRoundEnd` before `showResult` | `public/story/schizos/` | `story-v1-sproto1625` |
-| CS-24 | New | Win on encounter 223 `story-v1-zephyr` | `onRoundEnd` before `showResult` | `public/story/halloween/` | `story-v1-zephyr`. Belt event is this win, not `clear:trenches` |
+| CS-24 | New | Win on encounter 223 `story-v1-zephyr` | `onRoundEnd` before `showResult` | `public/story/halloween/` | `story-v1-zephyr`. The Belt event is encounter 1, not this win |
 | CS-25 | New | Win on encounter 245 `story-v1-rivet` | `onRoundEnd` before `showResult` | `public/story/golden/` | `story-v1-rivet` |
 | CS-29 | New | Win on encounter 241 `story-v1-zepump` | `onRoundEnd` before `showResult` | `public/story/zepump/` | `story-v1-zepump` |
 | CS-30 | New | Win on encounter 12 `story-v1-sproto999` | `onRoundEnd` before `showResult` | `public/story/nine/` | `story-v1-sproto999` |

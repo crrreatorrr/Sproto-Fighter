@@ -1,4 +1,5 @@
 // The README states registry counts. They went stale before (A-4, C12, E17), so each one is compared here.
+import {BELT_OPPONENT} from '../src/hub/config';
 import {readFileSync} from 'node:fs';
 import {describe,expect,it} from 'vitest';
 import {PLAYABLE_FIGHTERS,ROSTER} from '../src/core';
@@ -41,7 +42,7 @@ describe('README counts match the registries',()=>{
   const supplied=STORY_ENCOUNTERS.filter(e=>CAMPAIGN_RECRUITS.includes(e.opponent));
   expect(readme).toContain(`Defeat each in the Bar chapter (encounters ${supplied[0].index+1} to ${supplied.at(-1)!.index+1})`);
   expect(new Set(supplied.map(e=>e.stage))).toEqual(new Set(['bar']));
-  allBe(/Halloween 2008 \(encounter (\d+)/g,STORY_ENCOUNTERS.findIndex(e=>e.opponent==='zephyr')+1);
+  allBe(/first story fight \(Yannix, encounter (\d+)/g,STORY_ENCOUNTERS.findIndex(e=>e.opponent===BELT_OPPONENT)+1);
  });
  it('CPU skills on the route',()=>{
   const skill=(e:typeof STORY_ENCOUNTERS[number])=>storyDifficulty(e,STORY_ENCOUNTERS);

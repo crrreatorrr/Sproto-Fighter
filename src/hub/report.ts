@@ -7,7 +7,7 @@ export interface FighterWin {
   assisted?: boolean;
   /** `cpu` fights back. `dummy` and `guard` are practice and report nothing. */
   mode: string;
-  /** Legacy world-1 reward marker for the Halloween 2008 encounter; null otherwise. */
+  /** World-1 reward marker for the first story fight (BELT_OPPONENT); null otherwise. */
   storyWorld: number | null;
   /** The story rival just defeated, or null outside story mode. */
   storyRival?: string | null;
@@ -36,8 +36,8 @@ export type HubCall = EventCall;
  * What a finished round reports to the hub. Losses, draws, practice and assisted rounds report nothing.
  *
  * The client sends only what the server pays for. Defeating one of the ten story bosses reports
- * `fighter.boss_defeated`; the server pays Tickets for it once per boss per day. Defeating Halloween
- * 2008 reports the Relic event; the server decides whether that grants the Tidebreaker Belt.
+ * `fighter.boss_defeated`; the server pays Tickets for it once per boss per day. Winning the
+ * first story fight reports the Relic event; the server decides whether that grants the Tidebreaker Belt.
  * Other CPU wins report nothing: the hub has no rule that pays them.
  *
  * Difficulty and first-clear travel as event data. The server ignores them today; a rule that
