@@ -100,6 +100,26 @@ export const STORY_PLACE_WORDS: Readonly<Record<string, PlaceWords>> = {
     'story-v1-rune': [['mess the trench', 'mess the nest'], ['Back in the mud', 'Back in the nest'], ['The trench still', 'The nest still'], ["smoothing mud that didn't", "smoothing a nest that didn't"]],
     'story-v1-peterpan': [["Don't dock", "Don't hatch"], ["on a boat that won't dock", "in a shell that won't hatch"]],
     'story-v1-solanadelray': [['the yacht playlist', 'the hive playlist'], ['a quiet dock', 'a quiet exit']],
+    // Encounters whose whole joke belonged to the written place, retold for the one they are fought in.
+    // Circuit Gate (written for the Yacht)
+    'story-v1-pirate': [["Pirates don't dock", "Pirates don't exit"], ['Stay aboard', 'Stay on the route'], ['The rate of the party', 'The rate of this street'], ['rude at a yacht party', 'rude on a street this pretty'], ["Don't jump!", "Don't jump the line!"], ['Jump the party', 'Jump it'], ['The ship keeps', 'The street keeps']],
+    // Sproto Ranch (written for the Castle)
+    'story-v1-zippy': [['Zip to the kneel', 'Zip to the fence'], ['off the relay', 'off the ranch'], ['leave a throne room', 'leave a ranch'], ['using speed as a salute', 'using speed on chores that never finish'], ['off the marks, not kneeling', 'off the marks, out the gate'], ["in a room that wants bows. I won't bow", "on a ranch that wants laps. I won't run them"]],
+    'story-v1-lilgoldied': [["Don't outshine the crown", "Don't outshine the sunset"], ['a prop crown', 'a prop sunset'], ['gold without kneeling', 'gold without borrowing the sunset'], ['jewelry for a throne', 'jewelry for a sunset']],
+    'story-v1-bitcoind1rk': [['Just kneel', 'Just do your chores'], ['on the plaque', 'on the gate sign'], ['in a throne room', 'on a ranch'], ['The plaque holds', 'The gate sign holds'], ['a fake crown', 'a fake sunset']],
+    'story-v1-stonkyleg69': [["Don't read it. Kneel", "Don't read it. Back to chores"], ['a reason to kneel', 'a reason to stay put'], ['stay on my knees', 'stay in this paddock'], ['in a formal room. Formal rooms love', 'in a pretty field. Pretty fields love']],
+    'story-v1-indiapolice': [["the court's peace", "the ranch's peace"], ["the crown's law", "the ranch's law"], ['Badge first, then down', 'Badge first, then chores'], ["Peace isn't a kneel", "Peace isn't a fence"], ['police a bow', 'police a fence'], ['order in a room', 'order on a ranch']],
+    'story-v1-johnson': [['make the court personal', 'make the chores personal'], ['Ordinary kneels too', 'Ordinary does chores too'], ['refuse a bow', 'refuse a chore'], ['not kneeling', 'not fenced in'], ['in a first-class room', 'on a first-class ranch']],
+    // Crown Relay Chamber (written for the Club)
+    'story-v1-bigal': [['Big Al holds the booth', 'Big Al holds the long table'], ['give up the table', 'give up the seat'], ["A booth isn't", "A seat isn't"], ['Hold the booth', 'Hold the table'], ['The booth holds', 'The table holds'], ['never close my tab with this room', 'never give up my seat at this court'], ['Tabs can close', 'Seats can empty']],
+    'story-v1-cryptobartender': [['This is the only bar', "This is the castle's only bar"], ["Last call is a rumor we don't honor", 'The feast ends when the crown says. The crown never says'], ['I poured in this room', 'I poured in this castle']],
+    'story-v1-sprotolg': [['in the booth like a brand', 'on the banner like a brand'], ['Initials hold a tab', 'Initials hold a rank'], ['Initials can close a tab', 'Initials can give up a rank'], ['a logo on a napkin', 'a logo on a royal flag'], ["Don't close the tab", "Don't drop the rank"], ['Close it', 'Drop it']],
+    // HPOS10i Club (written for the Hatchery and the Trenches)
+    'story-v1-michael': [['a hundred like you hatch', 'a hundred like you walk in'], ["if you're cooked", "if you're mixed right"], ["You're not cooked yet", "You're not mixed yet"], ["Eggs don't pick who lays them", "Drinks don't pick who pours them"], ['Back in the tray', 'Back on the shelf']],
+    'story-v1-theo': [["Hatchery's closed for you", "Bar's closed for you"]],
+    'story-v1-vamp': [['even in the rain', 'even after closing'], ['had in the mud', 'had at the door'], ['Rain washed', 'The lights washed'], ["for a club I haven't reached. The trench got me first", 'for this club. Then the club dressed me'], ["You'll get there awake", 'Then leave it awake']],
+    // The Hatchery (written for the City). Its cutscene shows the neon arch and the sea light, so those lines stay.
+    'story-v1-zepump': [['The city ends here', 'The hive ends here'], ['The city keeps you', 'The hive keeps you'], ['in front of the marina', 'in front of the gate']],
 };
 
 /** The speaker the script uses for "whoever was just freed"; storyDialogue.ts puts the real rival's name in. */

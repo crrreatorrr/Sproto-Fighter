@@ -69,6 +69,24 @@ describe('story script corrections', () => {
         expect(spoken('story-v1-crapto')).toContain('Worst name in the club. Still walking.');
     });
 
+    it('retells the encounters built on another place for the one they are fought in (C2)', () => {
+        const elsewhere: Record<string, RegExp> = {
+            circuit: /yacht|\bdock|\bship\b|aboard|\bparty\b/i,
+            ranch: /\bcrown|\bkneel|\bknees\b|throne|\bcourt\b|\bbows?\b|plaque/i,
+            throne: /\bbooth\b|\btabs?\b|last call|napkin/i,
+            bar: /hatch|\beggs?\b|\btray\b|cooked|\bmud\b|\brain\b|trench/i,
+            hatchery: /\bcity\b|marina/i,
+        };
+        for (const number of [50, 119, 120, 121, 133, 135, 140, 157, 168, 179, 193, 195, 212, 241]) {
+            const encounter = STORY_ENCOUNTERS[number - 1];
+            const written = storyDialogueData.encounters.find(({id}) => id === encounter.id)!;
+            expect(JSON.stringify(written.bouts), `${number}`).toMatch(elsewhere[encounter.stage]);
+            for (const text of spoken(encounter.id)) expect(text, `${number}`).not.toMatch(elsewhere[encounter.stage]);
+        }
+        // The cutscene after 241 shows these words, so the fight keeps them.
+        expect(spoken('story-v1-zepump')).toContain('All that neon and it was just a doorframe. I can smell salt past it.');
+    });
+
     it('leaves no script markup, missing speaker or "a almost" (C6, C7, C10)', () => {
         for (const encounter of STORY_ENCOUNTERS) {
             const script = encounterScript(encounter.id);
