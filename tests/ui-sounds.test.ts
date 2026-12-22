@@ -2,6 +2,7 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {readFileSync,readdirSync,statSync} from 'node:fs';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {SOUND_IDS,type AudioEngineV2,type SoundId} from '../src/audioTypes';
 import {UI_SOUND_EVENT,UI_SOUND_EXCEPTIONS,UI_SOUND_IDS,installUiSounds,uiSound,type UiSoundDetail} from '../src/uiSounds';
 
@@ -10,7 +11,7 @@ const read=(path:string)=>readFileSync(new URL(path,root),'utf8');
 const manifest=JSON.parse(read('docs/audio/sound_manifest.json')) as {sounds:{id:string;bus:string}[]};
 const bus=new Map(manifest.sounds.map(sound=>[sound.id,sound.bus]));
 const sources=(dir:string):string[]=>readdirSync(dir).flatMap(name=>{const path=join(dir,name);return statSync(path).isDirectory()?sources(path):/\.tsx?$/.test(name)?[path]:[];});
-const srcDir=new URL('../src',import.meta.url).pathname;
+const srcDir=fileURLToPath(new URL('../src',import.meta.url));
 
 afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();});
 
