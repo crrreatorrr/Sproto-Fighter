@@ -9,6 +9,8 @@ export interface StoryCutscene {
 const characterDelay = 38;
 /** Dialog blips: one every second typed character, never closer than this (ms), none on spaces. */
 const blipGap = 60;
+/** The words stop waiting for a picture after this long (ms). It still appears if it arrives later. */
+export const artPatience = 3000;
 
 export function storyCutsceneArt(folder: string, art: string) {
     const base = document.querySelector<HTMLMetaElement>('meta[name="sproto-asset-base"]')?.content || './';
@@ -86,12 +88,15 @@ export function mountStoryCutscene(parent: HTMLElement, advance: HTMLButtonEleme
         transcript.textContent = '';
         reveal(0);
 
-        function startDialogue() {
-            stopWaitingForArt?.();
+        function showArtwork() {
             const hasArtwork = image.naturalWidth > 0;
             image.hidden = !hasArtwork;
             status.hidden = hasArtwork;
             if (!hasArtwork) status.textContent = panel.description;
+        }
+
+        function startDialogue() {
+            showArtwork();
             advance.removeAttribute('aria-disabled');
             transcript.textContent = name ? `${name}. ${panel.line}` : panel.line;
             if (reducedMotion || !panel.line) {
@@ -111,8 +116,17 @@ export function mountStoryCutscene(parent: HTMLElement, advance: HTMLButtonEleme
 
         if (image.complete) startDialogue();
         else {
-            image.onload = image.onerror = startDialogue;
+            const patience = window.setTimeout(() => {
+                image.onload = showArtwork;
+                image.onerror = null;
+                startDialogue();
+            }, artPatience);
+            image.onload = image.onerror = () => {
+                stopWaitingForArt?.();
+                startDialogue();
+            };
             stopWaitingForArt = () => {
+                window.clearTimeout(patience);
                 image.onload = image.onerror = null;
                 stopWaitingForArt = undefined;
             };
