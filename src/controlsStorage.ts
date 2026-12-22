@@ -1,6 +1,6 @@
 import type { Action } from './core';
-import { LEFT_STICK_DEADZONE, clampDeadzone } from './gamepad';
-import { FEEDBACK_KEY, PAD_ACTIONS, resolveKeyConflicts } from './localInput';
+import { LEFT_STICK_DEADZONE, canBindPadButton, clampDeadzone } from './gamepad';
+import { FEEDBACK_KEY, PAD_ACTIONS, UNBOUND, rebindKey, rebindPad, resolveDuplicates, resolveKeyConflicts } from './localInput';
 
 /**
  * Controller settings as saved on this browser: both players' keyboard and controller
@@ -33,38 +33,102 @@ function dashBecomesBlock(set: Record<string, unknown> | undefined): void {
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+const copyDefaults = ({ keys, padKeys, keys2, padKeys2 }: ControlsDefaults): ControlsDefaults =>
+    ({ keys: { ...keys }, padKeys: { ...padKeys }, keys2: { ...keys2 }, padKeys2: { ...padKeys2 } });
+const copyControls = (controls: ControlsSnapshot): ControlsSnapshot => ({ ...copyDefaults(controls), stickDeadzone: controls.stickDeadzone });
+
+/** What this tab last loaded or saved, per storage. A save writes only what changed since, so two open tabs keep each other's edits. */
+const sessions = new WeakMap<Store, { defaults: ControlsDefaults; last: ControlsSnapshot }>();
+
 /** Defaults, overlaid with whatever valid mapping the browser saved. Never throws. */
 export function loadControls(storage: Store | null, defaults: ControlsDefaults): ControlsSnapshot {
-    const keys = { ...defaults.keys }, padKeys = { ...defaults.padKeys }, keys2 = { ...defaults.keys2 }, padKeys2 = { ...defaults.padKeys2 };
-    let stickDeadzone = LEFT_STICK_DEADZONE;
-    const actions = Object.keys(defaults.keys) as Action[], padActions = PAD_ACTIONS;
+    const controls = readControls(storage, defaults).controls;
+    if (storage) sessions.set(storage, { defaults: copyDefaults(defaults), last: copyControls(controls) });
+    return controls;
+}
+
+/** The saved mapping over the defaults; `found` is false when nothing readable was saved. */
+function readControls(storage: Store | null, defaults: ControlsDefaults): { controls: ControlsSnapshot; found: boolean } {
+    const { keys, padKeys, keys2, padKeys2 } = copyDefaults(defaults);
+    let stickDeadzone = LEFT_STICK_DEADZONE, found = false;
+    const actions = Object.keys(defaults.keys) as Action[];
+    /** The actions each set was saved with, as opposed to those only filled in from the defaults. */
+    const chosen = { keys: new Set<Action>(), padKeys: new Set<Action>(), keys2: new Set<Action>(), padKeys2: new Set<Action>() };
     try {
         const saved = JSON.parse(storage?.getItem(CONTROLS_KEY) ?? storage?.getItem(LEGACY_CONTROLS_KEY) ?? 'null');
         if (saved && typeof saved === 'object') {
+            found = true;
             if ((saved.controlsVersion ?? 0) < 5) for (const set of [saved.keys, saved.padKeys, saved.keys2, saved.padKeys2]) dashBecomesBlock(set);
-            for (const a of actions) if (typeof saved.keys?.[a] === 'string') keys[a] = saved.keys[a];
-            for (const a of padActions) if (Number.isInteger(saved.padKeys?.[a])) padKeys[a] = saved.padKeys[a];
+            const readKeys = (into: Record<Action, string>, from: Record<string, unknown> | undefined, mine: Set<Action>) => {
+                for (const a of actions) { const code = from?.[a]; if (typeof code === 'string') { into[a] = code; mine.add(a); } }
+            };
+            // null is a button the player's own rebinding left unbound. Saves from before it was written simply lack
+            // the action: its default is filled in, and gives way below if the player put that button on another action.
+            const readPad = (into: Partial<Record<Action, number>>, from: Record<string, unknown> | undefined, mine: Set<Action>) => {
+                for (const a of PAD_ACTIONS) {
+                    const button = from?.[a];
+                    if (button === null) { delete into[a]; mine.add(a); }
+                    else if (typeof button === 'number' && Number.isInteger(button) && button >= 0 && canBindPadButton(button)) { into[a] = button; mine.add(a); }
+                }
+            };
+            readKeys(keys, saved.keys, chosen.keys);
+            readPad(padKeys, saved.padKeys, chosen.padKeys);
             // Version 3 moved jump from Space / Up to W.
             if ((saved.controlsVersion ?? 0) < 3 && ['Space', 'ArrowUp'].includes(keys.up) && !Object.entries(keys).some(([a, k]) => a !== 'up' && k === 'KeyW')) keys.up = 'KeyW';
-            for (const a of actions) if (typeof saved.keys2?.[a] === 'string') keys2[a] = saved.keys2[a];
-            for (const a of padActions) if (Number.isInteger(saved.padKeys2?.[a])) padKeys2[a] = saved.padKeys2[a];
+            readKeys(keys2, saved.keys2, chosen.keys2);
+            readPad(padKeys2, saved.padKeys2, chosen.padKeys2);
             if (typeof saved.stickDeadzone === 'number') stickDeadzone = clampDeadzone(saved.stickDeadzone);
         }
     }
     catch { /* Storage may be disabled or hold something unreadable. Defaults still work. */ }
     // N twice opens feedback: a saved mapping can never hold it.
-    for (const a of actions) if (keys[a] === FEEDBACK_KEY) keys[a] = defaults.keys[a];
+    for (const a of actions) if (keys[a] === FEEDBACK_KEY) { keys[a] = defaults.keys[a]; chosen.keys.delete(a); }
+    resolveDuplicates(keys, defaults.keys, chosen.keys, UNBOUND);
+    resolveDuplicates(keys2, defaults.keys2, chosen.keys2, UNBOUND);
+    resolveDuplicates(padKeys, defaults.padKeys, chosen.padKeys, undefined);
+    resolveDuplicates(padKeys2, defaults.padKeys2, chosen.padKeys2, undefined);
     resolveKeyConflicts(keys, keys2);
-    return { keys, padKeys, keys2, padKeys2, stickDeadzone };
+    return { controls: { keys, padKeys, keys2, padKeys2, stickDeadzone }, found };
 }
 
-/** Save the current mappings; false when the browser will not store them. */
-export function saveControls(storage: Store | null, controls: ControlsSnapshot): boolean {
+/**
+ * Put this tab's edits (what differs between `last` and `mine`) on top of `stored`, which another tab may have
+ * changed. An edit takes its key or button over with the same swap as in the settings, so nothing is held twice.
+ * `restored` is the player whose defaults were just restored: all of that player's bindings,
+ * and the shared dead zone, count as edited.
+ */
+function mergeEdits(stored: ControlsSnapshot, last: ControlsSnapshot, mine: ControlsSnapshot, restored?: 1 | 2): ControlsSnapshot {
+    const merged = copyControls(stored), sets = [merged.keys, merged.keys2];
+    const keyEdits = ([1, 2] as const).flatMap(player => {
+        const now = player === 1 ? mine.keys : mine.keys2, before = player === 1 ? last.keys : last.keys2;
+        return (Object.keys(now) as Action[]).filter(a => restored === player || now[a] !== before[a]).map(a => ({ player: player - 1, action: a, code: now[a] }));
+    });
+    for (const { player, action, code } of keyEdits) if (code === UNBOUND) sets[player][action] = UNBOUND;
+    for (const { player, action, code } of keyEdits) if (code !== UNBOUND) rebindKey(sets, player, action, code);
+    for (const [player, map, now, before] of [[1, merged.padKeys, mine.padKeys, last.padKeys], [2, merged.padKeys2, mine.padKeys2, last.padKeys2]] as const) {
+        const edits = PAD_ACTIONS.filter(a => restored === player || now[a] !== before[a]);
+        for (const a of edits) if (now[a] === undefined) delete map[a];
+        for (const a of edits) if (now[a] !== undefined) rebindPad(map, a, now[a]);
+    }
+    if (restored || mine.stickDeadzone !== last.stickDeadzone) merged.stickDeadzone = mine.stickDeadzone;
+    return merged;
+}
+
+/** JSON drops `undefined`, which would bring the default button back on the next load, so an unbound button is written as null. */
+const padForSave = (map: Partial<Record<Action, number>>) => Object.fromEntries(PAD_ACTIONS.map(a => [a, map[a] ?? null]));
+
+/**
+ * Save the current mappings; false when the browser will not store them. Only what changed in this tab since it
+ * last loaded or saved is written over what is stored now. Pass `restored` after restoring a player's defaults.
+ */
+export function saveControls(storage: Store | null, controls: ControlsSnapshot, restored?: 1 | 2): boolean {
     if (!storage) return false;
     try {
-        const { keys, padKeys, keys2, padKeys2, stickDeadzone } = controls;
-        storage.setItem(CONTROLS_KEY, JSON.stringify({ controlsVersion: CONTROLS_VERSION, keys, padKeys, keys2, padKeys2, stickDeadzone }));
+        const session = sessions.get(storage), stored = session && readControls(storage, session.defaults);
+        const { keys, padKeys, keys2, padKeys2, stickDeadzone } = session && stored?.found ? mergeEdits(stored.controls, session.last, controls, restored) : controls;
+        storage.setItem(CONTROLS_KEY, JSON.stringify({ controlsVersion: CONTROLS_VERSION, keys, padKeys: padForSave(padKeys), keys2, padKeys2: padForSave(padKeys2), stickDeadzone }));
         storage.removeItem(LEGACY_CONTROLS_KEY);
+        if (session) session.last = copyControls(controls);
         return true;
     }
     catch { return false; }

@@ -161,6 +161,27 @@ export function restoreKeyDefaults(sets: Record<Action, string>[], player: numbe
   }
 }
 
+/**
+ * After loading, give every key or button in one player's set a single action. The rule for a save that holds
+ * one twice: a binding the player saved (`chosen`) beats a default that was only filled in, then the first
+ * action in list order keeps it. The other action takes its own default when that is free, and is unbound
+ * (`unbound`) when it is not. Mutates `set`.
+ */
+export function resolveDuplicates<V>(set: Partial<Record<Action, V>>, defaults: Readonly<Partial<Record<Action, V>>>, chosen: ReadonlySet<Action>, unbound: V | undefined): void {
+  const taken = new Set<V | undefined>();
+  const bound = (value: V | undefined) => value !== undefined && value !== unbound;
+  const losers: Action[] = [];
+  for (const a of [...ACTIONS.filter(a => chosen.has(a)), ...ACTIONS.filter(a => !chosen.has(a))]) {
+    if (!bound(set[a])) continue;
+    if (taken.has(set[a])) losers.push(a);
+    else taken.add(set[a]);
+  }
+  for (const a of losers) {
+    set[a] = bound(defaults[a]) && !taken.has(defaults[a]) ? defaults[a] : unbound;
+    if (bound(set[a])) taken.add(set[a]);
+  }
+}
+
 /** After loading or resetting, unbind player 2 keys that player 1 already uses (player 1 wins) or that is the reserved feedback key. Mutates `p2`. */
 export function resolveKeyConflicts(p1: Readonly<Record<Action, string>>, p2: Record<Action, string>): void {
   for (const a of ACTIONS) if (p2[a] === FEEDBACK_KEY) p2[a] = UNBOUND;

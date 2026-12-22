@@ -486,6 +486,8 @@ const POOL_OUTPUT: Record<Bus, number> = { sfx: 0, ui: 1, voice: 2, music: 3, am
 const WEATHER_IDS: Record<Weather, SoundId> = { rain: 'amb_weather_rain', storm: 'amb_weather_storm', snow_wind: 'amb_weather_snow_wind', night_insects: 'amb_weather_night_insects' };
 const MISSING = 'missing' as const;
 const noop = () => undefined;
+/** Files lost to a dropped connection are asked for again after this long; the wait doubles each time it fails, up to the limit. */
+export const RETRY_FIRST_MS = 10_000, RETRY_LIMIT_MS = 120_000;
 
 export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null = null, options: CreateAudioOptions = {}) {
     const catalog = options.catalog ?? SOUND_CATALOG;
@@ -573,13 +575,36 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     const fetchFile = (path: string): Promise<ArrayBuffer | typeof MISSING | null> =>
         fetch(assetUrl(path)).then<ArrayBuffer | typeof MISSING | null, null>(response => response.ok ? response.arrayBuffer() : MISSING, () => null).catch(() => null);
     const pull = (path: string) => fetchFile(path).then(result => result === MISSING ? null : result);
+    /** Shared files whose download failed on the network, with what to do with their bytes. */
+    const lost = new Map<string, (bytes: ArrayBuffer | null) => void>();
+    let retryDelay = RETRY_FIRST_MS, retryTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Download a file kept for the whole session. A network failure is retried later (retryLost); an HTTP error is final. */
+    const pullShared = (path: string, take: (bytes: ArrayBuffer | null) => void): Promise<void> => fetchFile(path).then(result => { safely('shared file load', () => {
+        if (!result) { lost.set(path, take); retryLater(); }
+        else if (result !== MISSING) retryDelay = RETRY_FIRST_MS;
+        take(result === MISSING ? null : result);
+    }); });
+    function retryLater(): void {
+        if (retryTimer !== undefined) return;
+        retryTimer = setTimeout(() => safely('retry', retryLost), retryDelay);
+    }
+    /** One new attempt for everything the network lost: the shared files, and the catalog clips still in scope. */
+    function retryLost(): void {
+        retryTimer = undefined;
+        retryDelay = Math.min(retryDelay * 2, RETRY_LIMIT_MS);
+        const files = [...lost];
+        lost.clear();
+        for (const [path, take] of files) void pullShared(path, take);
+        for (const row of clipRows.values()) if (row.failed && !row.dead && rowNeeded(row)) { row.failed = false; void fetchClip(row); }
+    }
     function requestSamples(): void {
         if (samplesRequested || typeof fetch !== 'function') return;
         samplesRequested = true;
-        void Promise.all([pull(MENU_MUSIC_PATH), pull(UI_SELECT_PATH)]).then(([menu, click]) => safely('menu load', () => {
-            menuBytes = menu; uiBytes = click;
-            if (!menu) menuFailed = true;
-            if (!click) uiFailed = true;
+        // The synthesised menu song and click play until these arrive, also when they arrive on a later attempt.
+        void Promise.all([
+            pullShared(MENU_MUSIC_PATH, bytes => { menuBytes = bytes; menuFailed = !bytes; if (ctx && catalogSettled) void decodeReady(); }),
+            pullShared(UI_SELECT_PATH, bytes => { uiBytes = bytes; uiFailed = !bytes; if (ctx && catalogSettled) void decodeReady(); }),
+        ]).then(() => safely('menu load', () => {
             catalogSettled = true;
             if (ctx) void decodeReady();
         }));
@@ -592,11 +617,12 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     function pullClip(path: string): void {
         if (clipsRequested.has(path) || typeof fetch !== 'function') return;
         clipsRequested.add(path);
-        void pull(path).then(bytes => safely('combat clip load', () => {
+        void pullShared(path, bytes => {
             if (!bytes) { combatFailed.add(path); return; }
+            combatFailed.delete(path);
             combatBytes.set(path, bytes);
             if (ctx) void decodeReady();
-        }));
+        });
     }
     function rememberBed(bed: RecordedBed, bytes: ArrayBuffer | null): void {
         const row = slot(bed);
@@ -1129,7 +1155,7 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     interface ClipRow {
         path: string; policy: ClipPolicy; scopes: Set<Scope>; ids: SoundId[]; loopEntry: SoundCatalogEntry | null;
         bytes: ArrayBuffer | null; buffer: AudioBuffer | null;
-        /** Failed: an HTTP error or a decode error is permanent (`dead`); a network error may be fetched again when its scope returns. */
+        /** Failed: an HTTP error or a decode error is permanent (`dead`); a network error may be fetched again when its scope returns, or later while it is in scope (retryLost). */
         failed: boolean; dead: boolean; fetching: Promise<void> | null;
         decoding: Promise<AudioBuffer | null> | null; generation: number;
         /** Played on demand outside its scope (the retain line in a match that did not prepare its fighter): kept from then on. */
@@ -1191,6 +1217,7 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     function markFailed(row: ClipRow, why: 'missing' | 'network' | 'decode'): void {
         row.failed = true;
         row.dead = why !== 'network';
+        if (!row.dead) retryLater();
         if (dev && !failedLogged.has(row.path)) { failedLogged.add(row.path); console.debug(`audio: ${row.path} ${why}; its fallback plays`); }
     }
     function fetchClip(row: ClipRow): Promise<void> {
@@ -1201,6 +1228,7 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
             row.fetching = null;
             if (generation !== row.generation) { if (rowNeeded(row) && !row.bytes && !row.failed) void fetchClip(row); return; }
             if (!result || result === MISSING) { markFailed(row, result === MISSING ? 'missing' : 'network'); return; }
+            retryDelay = RETRY_FIRST_MS;
             row.bytes = result;
             decodeClips();
         }); });
@@ -1716,9 +1744,16 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     };
 
     function setVolume(next: Partial<Volume>): void {
-        const muted = typeof next.muted === 'boolean' ? next.muted : !!volume.muted;
-        volume = { master: clamp01(next.master, volume.master), sfx: clamp01(next.sfx, volume.sfx), music: clamp01(next.music, volume.music), ...(muted ? { muted: true } : {}) };
-        try { storage?.setItem(AUDIO_SETTINGS_KEY, JSON.stringify({ master: volume.master, sfx: volume.sfx, music: volume.music, muted, mix: AUDIO_MIX_VERSION })); } catch { /* not saved */ }
+        const over = (from: Volume): Volume => {
+            const muted = typeof next.muted === 'boolean' ? next.muted : !!from.muted;
+            return { master: clamp01(next.master, from.master), sfx: clamp01(next.sfx, from.sfx), music: clamp01(next.music, from.music), ...(muted ? { muted: true } : {}) };
+        };
+        volume = over(volume);
+        try {
+            // Another tab may have saved since: only the settings changed here are written over what is stored now.
+            const raw = storage?.getItem(AUDIO_SETTINGS_KEY), kept = raw ? over(readVolume(raw)) : volume;
+            storage?.setItem(AUDIO_SETTINGS_KEY, JSON.stringify({ master: kept.master, sfx: kept.sfx, music: kept.music, muted: !!kept.muted, mix: AUDIO_MIX_VERSION }));
+        } catch { /* not saved */ }
         applyVolume();
     }
     const currentVolume = (): Required<Volume> => ({ master: volume.master, sfx: volume.sfx, music: volume.music, muted: !!volume.muted });

@@ -27,7 +27,7 @@ describe('controller settings storage', () => {
   it('round-trips both players, both devices and the dead zone under its own key', () => {
     const store = memoryStore({ [LEGACY_CONTROLS_KEY]: '{}' });
     const controls = { ...defaults(), stickDeadzone: .35 };
-    controls.keys.light = 'KeyH'; controls.padKeys.light = PAD.rb; controls.padKeys.bolt = PAD.x; controls.keys2.heavy = 'KeyM'; controls.padKeys2.dash = PAD.lb; controls.keys.dash = 'KeyQ';
+    controls.keys.light = 'KeyH'; controls.padKeys.light = PAD.rb; controls.padKeys.bolt = PAD.x; controls.keys2.heavy = 'KeyM'; controls.padKeys2.dash = PAD.lb; delete controls.padKeys2.grab; controls.keys.dash = 'KeyQ';
     expect(saveControls(store, controls)).toBe(true);
     expect(store.data.has(LEGACY_CONTROLS_KEY)).toBe(false);
     const raw = JSON.parse(store.data.get(CONTROLS_KEY)!);
