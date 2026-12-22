@@ -6,11 +6,12 @@
 //
 //   NAKAMA_URL=http://127.0.0.1:7350 HUB_DATABASE_URL=postgres://postgres:...@127.0.0.1:5432/nakama \
 //     node scripts/hub-duel-smoke.mjs
-// Skipped (passes) without NAKAMA_URL and HUB_DATABASE_URL. Seeds test users' Tickets directly.
+// Skipped (passes) without NAKAMA_URL and HUB_DATABASE_URL. Seeds test users' Tickets and turns wagers on directly.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { bundle, dataUrl } from './lib/load.mjs';
+import { allowWagers, claimAccount } from './lib/hub-wager-setup.mjs';
 
 const base = process.env.NAKAMA_URL, db = process.env.HUB_DATABASE_URL;
 if (!base || !db) { console.log('SKIP: set NAKAMA_URL and HUB_DATABASE_URL to run hub duel checks.'); process.exit(0); }
@@ -19,11 +20,13 @@ const net = await import(dataUrl(await bundle('scripts/lib/duel-entry.mjs', { pl
 const { createState, cpuInput, RollbackSession, encodePacket, decodePacket, encodeInputs, replayMatch, HubDuel, Client, SIM_VERSION } = net;
 
 const sql = q => execFileSync('psql', [db, '-tAc', q], { encoding: 'utf8' }).trim();
+allowWagers(base, sql);
 const url = new URL(base);
 const client = () => new Client(serverKey, url.hostname, url.port, false);
 
 async function player(name, tickets, cpuWins) {
   const s = await client().authenticateDevice('sproto-duel-smoke-' + randomUUID(), true, name.slice(0, 20) + Math.floor(Math.random() * 1e6));
+  await claimAccount(base, s.token);
   sql(`INSERT INTO game.tickets_balance VALUES ('${s.user_id}','sproto-fighter',${tickets}) ON CONFLICT (user_id, game_id) DO UPDATE SET balance=${tickets}`);
   for (let i = 0; i < cpuWins; i++) sql(`INSERT INTO game.tickets_ledger (event_id,user_id,game_id,delta,balance_after,reason,kind) VALUES (gen_random_uuid(),'${s.user_id}','sproto-fighter',0,${tickets},'fighter_win','earn')`);
   return s;

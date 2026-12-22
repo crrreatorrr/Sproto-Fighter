@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { allowWagers, claimAccount } from './lib/hub-wager-setup.mjs';
 
 const base = process.env.NAKAMA_URL, db = process.env.HUB_DATABASE_URL;
 const expectedLink = process.env.ONLINE_EXPECT_LINK ?? 'direct';
@@ -20,8 +21,11 @@ let chromium;
 try { ({ chromium } = await import('playwright')); } catch { console.log('SKIP: playwright not installed.'); process.exit(0); }
 const sql = q => execFileSync('psql', [db, '-tAc', q], { encoding: 'utf8' }).trim();
 
+allowWagers(base, sql);
+
 async function player() {
   const r = await fetch(`${base}/v2/account/authenticate/device?create=true`, { method: 'POST', headers: { Authorization: 'Basic ' + Buffer.from('defaultkey:').toString('base64'), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'sproto-browser-' + randomUUID() }) }).then(r => r.json());
+  await claimAccount(base, r.token);
   const id = JSON.parse(Buffer.from(r.token.split('.')[1], 'base64url').toString()).uid;
   sql(`INSERT INTO game.tickets_balance VALUES ('${id}','sproto-fighter',50) ON CONFLICT (user_id, game_id) DO UPDATE SET balance=50`);
   for (let i = 0; i < 3; i++) sql(`INSERT INTO game.tickets_ledger (event_id,user_id,game_id,delta,balance_after,reason,kind) VALUES (gen_random_uuid(),'${id}','sproto-fighter',0,50,'fighter_win','earn')`);
