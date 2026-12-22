@@ -1156,7 +1156,7 @@ location (title/image) when present, else the stage, if per-scene weather (storm
 | 4 | ranch | 109-144 | arrival "Sunset That Does Not Move"; last: Otorps (sudden death, 300 HP) |
 | 5 | throne | 145-181 | arrival "A Lot of Crown"; guardian Sun God (enc 156); last: Yusuf (reflect projectiles) |
 | 6 | bar | 182-217 | arrival "A Copy of a Room"; guardian Pissing Sproto (enc 192); last: Sprotel Bitcoin (double meter) |
-| 7 | hatchery | 218-246 | arrival "Waiting to Be Born"; Halloween 2008 (enc 223, Tidebreaker Belt); Golden Sproto (245); **Artdude -> Artchick gauntlet (246)**; chapter rule (low gravity) goes to the last non-transformed rival |
+| 7 | hatchery | 218-246 | arrival "Waiting to Be Born"; Halloween 2008 (enc 223); Golden Sproto (245); **Artdude -> Artchick gauntlet (246)**; chapter rule (low gravity) goes to the last non-transformed rival |
 | 8 | verse | 247-248 | **Nick -> Juicy (247)**, **Morelight -> VMU final (248)** |
 
 - Screens in the story dialog (`view` in storyMode.ts): `worlds` (story route + illustrated campaign map, `src/campaignMap.ts`), `levels` (free-play level select),

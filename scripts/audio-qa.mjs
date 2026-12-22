@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const manifestUrl = new URL('docs/audio/sound_manifest.json', root);
@@ -59,7 +60,7 @@ let failed = 0;
 for (const sound of manifest.sounds) {
     if (sound.status !== 'new' || !sound.files.length) continue;
     if (only.size && !only.has(sound.id)) continue;
-    const paths = sound.files.map(file => new URL('public/' + file, root).pathname);
+    const paths = sound.files.map(file => fileURLToPath(new URL('public/' + file, root)));
     if (!paths.every(existsSync)) { rows.push([sound.id, 'not delivered']); continue; }
     const kind = kindOf(sound);
     const results = [];

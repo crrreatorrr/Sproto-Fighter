@@ -415,13 +415,18 @@ try {
     assert.equal(t.story.snapshot().opponent,'vaudream');
     assert.equal(t.launches().at(-1).rest[1],true);
   });
-  await check('finishing or skipping VMU’s defeat dialogue releases the teleport before saving victory',async()=>{
+  await check('finishing or skipping VMU’s defeat dialogue releases the teleport, with the victory already saved at the KO',async()=>{
     for(const exit of ['next','skip','escape']){
       const t=fresh(before(FINAL.index));await t.begin();
       let teleports=0;
       const playOutro=()=>teleports++;
       assert.equal(t.story.beforeBossOutro('vmu',playOutro),false);
       await finishWave(t);
+      assert.equal(t.story.beforeBossOutro('vmu',playOutro),false,'not before the KO');
+      // The win is saved first and the scenes keep their order. It used to be saved after them, so a
+      // reload or Main menu during the scenes lost the final clear and God Mode.
+      assert.equal(t.story.finishMatch(0),true);
+      assert.equal(createStoryProgress(t.disk).snapshot().completed,true);
       assert.equal(t.story.beforeBossOutro('vmu',playOutro),true);
       assert.equal(t.$('journey-title').textContent,'The Gate Splits');
       const read=part=>t.$('journey-content').children[0].querySelector('.story-cutscene-'+part).textContent;
@@ -438,8 +443,7 @@ try {
       }
       assert.equal(t.story.isOpen,false);
       assert.equal(teleports,1);
-      assert.equal(t.progress.snapshot().completed,false);
-      assert.equal(t.story.finishMatch(0),true);
+      assert.equal(t.story.finishMatch(0),false,'saved once');
       assert.equal(t.story.onRoundEnd(0),true);
       assert.equal(t.progress.snapshot().completed,true);
     }
@@ -564,7 +568,7 @@ try {
       const {createStoryMode,storyProgress,STAGES,ROSTER,$,createRoundPresentation,createState,STORY_ENCOUNTERS,STORY_OPPONENTS,storyLocationForEncounter,isFreePlayAddition,depthEnabled,enableMatchDepth,storyChapterRule,PLAYABLE_FIGHTERS}=dependencies;
       const canPlayFighter=id=>storyProgress.isUnlocked(id),lockedFighter=()=> 'Defeat this fighter in story mode to recruit them.';
       let setup={fighter:'highsproto',opponent:'vela',stage:'ranch',mode:'guard',godMode:false};
-      let online=null,queued2=0,storyBoss=null,storyBossArt=null,bootArtReady=true,leaveGeneration=0;const bossStarts=[],godModeChanges=[];const stopHiddenClock=()=>{};const audio={prepareFighters(){},prepareBed(){}};
+      let online=null,queued2=0,storyBoss=null,storyBossArt=null,bootArtReady=true,leaveGeneration=0,overlayAction=null;const noteMissingControls=()=>{};const bossStarts=[],godModeChanges=[];const stopHiddenClock=()=>{};const audio={prepareFighters(){},prepareBed(){}};
       let matchCpuSkill=4,matchDifficultyAssist=false,matchFirstClear=false;
       let mode='guard',running=false,started=false,chosen='highsproto',opponent='vela',matchGodMode=false,matchEarnedGodMode=false,testingGodMode=false,matchTesting=false;
       const depthModifier='none',depthRoundStarts=[];let matchDepthOptions=null;
@@ -599,7 +603,8 @@ try {
         openSettings(){resumeAfterSettings=running;running=false;dialog.open=true;},
         openResultSettings(){running=false;presentation.phase='result';dialog.open=true;resumeAfterSettings=false;$('overlay').hidden=false;},
         mapPick(index){if(!mapChoose)throw Error('Map not mounted');mapChoose(STORY_ENCOUNTERS[index]);},
-        inspect:()=>({setup,mode,matchDepthOptions,running,matchGodMode,matchTesting,state,selectedStage,selectedLocation,stageRequests,assetRequests,versusCalls,skippedVersus,selectionOpen:selection.isOpen})};
+        goOnline(){online={};leaveGeneration++;story.leaveStory();},
+        inspect:()=>({started,overlayAction,setup,mode,matchDepthOptions,running,matchGodMode,matchTesting,state,selectedStage,selectedLocation,stageRequests,assetRequests,versusCalls,skippedVersus,selectionOpen:selection.isOpen})};
     `)({createStoryMode:hooks=>createStoryMode(hooks,progress),storyProgress:progress,STAGES,ROSTER,$:d.$,createRoundPresentation,createState,
       STORY_ENCOUNTERS,STORY_OPPONENTS:progressModule.STORY_OPPONENTS,storyLocationForEncounter,isFreePlayAddition,depthEnabled:depth,enableMatchDepth:core.enableMatchDepth,storyChapterRule,PLAYABLE_FIGHTERS});
     return {...d,...fixture,progress,disk,async begin(){d.$('story-worlds').onclick();await flush();await d.action(0);if(!d.skipCutscene())await d.action(0);await flush();}};
@@ -622,6 +627,60 @@ try {
     assert.equal(await pending,false);
     assert.equal(t.inspect().state,before,'no new round was set up');assert.equal(t.inspect().running,false);assert.equal(t.inspect().selectionOpen,true);
     assert.equal(await t.launchSelection({fighter:'highsproto',opponent:'vela',stage:'ranch',mode:'cpu'}),true,'the next launch still works');
+  });
+  await check('a newer fight or an online match drops an older launch that is still loading',async()=>{
+    let t=integration();
+    const slow=t.launchSelection({fighter:'highsproto',opponent:'vela',stage:'ranch',mode:'cpu'});
+    const newer=t.launchSelection({fighter:'highsproto',opponent:'vela',stage:'bar',mode:'dummy'});
+    assert.equal(await slow,false);assert.equal(await newer,true);
+    assert.equal(t.inspect().selectedStage,'bar');assert.equal(t.inspect().mode,'dummy');
+    t=integration();const before=t.inspect().state;
+    const local=t.launchSelection({fighter:'highsproto',opponent:'vela',stage:'ranch',mode:'cpu'});t.goOnline();
+    assert.equal(await local,false);assert.equal(t.inspect().state,before,'the online match keeps the screen');
+    // The same for a story fight, which also must not open its load-failure screen over the match.
+    t=integration();t.$('story-worlds').onclick();await flush();void t.action(0);if(!t.skipCutscene())void t.action(0);
+    assert.equal(t.story.isLaunching,true);t.goOnline();await flush();
+    assert.equal(t.story.isActive,false);assert.equal(t.story.isOpen,false);assert.equal(t.story.isLaunching,false);
+  });
+  await check('Settings opened while a fight loads starts the fight when it closes',async()=>{
+    const t=integration(),loading=t.launchSelection({fighter:'highsproto',opponent:'vela',stage:'ranch',mode:'cpu'});
+    t.openSettings();assert.equal(await loading,true);assert.equal(t.inspect().running,false);
+    t.closeSettings();assert.equal(t.inspect().running,true);
+  });
+  await check('leaving a story result never resumes a bout that cannot count',async()=>{
+    for(const winner of [0,1]){
+      const t=integration();await t.begin();await finishWave(t,winner);
+      while(t.story.isOpen&&!t.$('journey-kicker').textContent.includes('ENCOUNTERS CLEARED'))t.escape();
+      t.escape();assert.equal(t.story.isOpen,false);assert.equal(t.story.isActive,false);
+      assert.equal(t.story.roundOver,winner===0?'won':'retry');assert.equal(t.inspect().running,false);
+      const action=t.inspect().overlayAction;assert.equal(typeof action,'function');action();await flush();
+      if(winner===0)assert.equal(t.story.isOpen,true,'back on the map');
+      else{assert.equal(t.story.isActive,true);await finishWave(t);assert.ok(t.progress.isCleared(0),'the retry counts');}
+    }
+    // Esc twice in the cutscene between the two final bouts.
+    const t=integration({disk:before(FINAL.index)});await t.begin();
+    t.story.finishMatch(0);t.story.onRoundEnd(0);t.escape();t.escape();
+    assert.equal(t.story.isOpen,false);assert.equal(t.story.roundOver,'retry');
+    t.inspect().overlayAction();await flush();assert.equal(t.story.snapshot().opponent,FINAL.opponents[0]);
+    t.returnToSelection();assert.equal(t.story.roundOver,null);
+  });
+  await check('a replay after the campaign is finished shows a normal win and leads to the next encounter',async()=>{
+    const t=fresh(before(TOTAL));assert.equal(t.progress.snapshot().completed,true);
+    await t.begin();await finishWave(t);
+    assert.doesNotMatch(t.$('journey-title').textContent,/You beat Sproto Arena/);
+    assert.ok(t.$('journey-actions').children[0].textContent.includes(ROSTER[STORY_ENCOUNTERS[1].opponent].name));
+  });
+  await check('an unreadable or newer save is kept aside before the first win replaces it',()=>{
+    const KEY=progressModule.STORY_SAVE_KEY;
+    for(const raw of ['{"version":3,"cleared":["story',JSON.stringify({version:5,cleared:['x']})]){
+      const disk=storage({[KEY]:raw,[KEY+':backup']:'an earlier copy'}),p=createStoryProgress(disk);
+      assert.equal(p.snapshot().setAside,true);assert.equal(disk.getItem(KEY),raw,'loading changes nothing');
+      clearNode(p,0);clearNode(p,1);
+      assert.equal(disk.getItem(KEY+':backup'),'an earlier copy');assert.equal(disk.getItem(KEY+':backup-2'),raw);assert.equal(disk.getItem(KEY+':backup-3'),null);
+      assert.ok(createStoryProgress(disk).isCleared(1));
+    }
+    const clean=storage(),p=createStoryProgress(clean);clearNode(p,0);clearNode(p,1);
+    assert.equal(p.snapshot().setAside,false);assert.equal(clean.getItem(KEY+':backup'),null);
   });
   await check('actual main rejects every unrecruited campaign P1 including former free-play additions',async()=>{
     const t=integration(),original=t.inspect().state;

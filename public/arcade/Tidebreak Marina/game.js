@@ -83,6 +83,15 @@ function announce(message, frames = 110) {
   ui.notice.hidden = false;
 }
 
+// A jump press as a knockout or win screen opens would press its focused button. Key presses of that
+// button wait 0.7 s, and 0.35 s more after each ignored one, as in Sproto Arcade. Clicks work at once.
+let keyWait = 0;
+function tooSoon(event) {
+  if (event.detail || performance.now() >= keyWait) return false;
+  keyWait = performance.now() + 350;
+  return true;
+}
+
 function setOverlay(next, label, title, description, button) {
   mode = next;
   overlay.hidden = next === 'play';
@@ -90,6 +99,7 @@ function setOverlay(next, label, title, description, button) {
   ui.title.textContent = title;
   ui.description.textContent = description;
   ui.start.textContent = button;
+  keyWait = next === 'lost' || next === 'won' ? performance.now() + 700 : 0;
   if (!overlay.hidden) ui.start.focus();
 }
 
@@ -380,7 +390,8 @@ window.addEventListener('blur',() => {
   pressed.clear();
   if (mode === 'play') pause();
 });
-ui.start.addEventListener('click',() => {
+ui.start.addEventListener('click',event => {
+  if (tooSoon(event)) return;
   if (!audio && window.AudioContext) audio = new AudioContext();
   audio?.resume().catch(() => {});
   if (mode === 'paused') setOverlay('play','','','','');
@@ -390,7 +401,8 @@ ui.start.addEventListener('click',() => {
 
 let last = 0, carry = 0;
 function loop(now) {
-  const dt = Math.min(now-last,66);
+  // Full speed down to 8 frames a second; a longer stall is dropped instead of played in one burst.
+  const dt = Math.min(now-last,125);
   last = now;
   if (mode === 'play') {
     carry += dt;

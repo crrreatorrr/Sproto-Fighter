@@ -18,6 +18,7 @@ import {createFightCountdown} from './fightCountdown';
 import {mountCampaignMap} from './campaignMap';
 import { DoubleTapDash, FEEDBACK_KEY, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, pressedMask, padMask, rebindKey, rebindPad, resolveKeyConflicts, restoreKeyDefaults } from './localInput';
 import { PAD, PadInput, MenuRepeat, menuDirection, padButtonName, canBindPadButton, clampDeadzone, LEFT_STICK_DEADZONE, type MenuDirection, type PadView } from './gamepad';
+import { keepTabInOverlay, scrollMoveList } from './overlayFocus';
 import { FIXED_CONTROLS, loadControls, saveControls } from './controlsStorage';
 import { bindFullscreenButtons, escapeLeavesFullscreenOnly } from './fullscreen';
 import { A, ROSTER, PLAYABLE_FIGHTERS, TICK_RATE, createState, cpuInput, step, type Action, type PlayableFighterId as FighterId, type Mode, type CombatState } from './core';
@@ -352,11 +353,22 @@ const selection = createSelectionMenu({
     prepare:prepareSelectionArt,canPlay:canPlayFighter,locked:lockedFighter,
 });
 async function chooseFightPartner(setup:SelectionSetup){
+    noteMissingControls();
     if(setup.mode==='online'||setup.mode==='online-wager'){await launchSelection(setup);return;}
     const partner=await partnerPicker.choose(setup.fighter,setup.partner);
-    if(partner)await launchSelection({...setup,partner});
+    if(!partner)return;
+    // A story fight still loading gives way to this one.
+    story.leaveStory();
+    await launchSelection({...setup,partner});
 }
 let toastTimer=0;
+let keyboardSeen=false;
+/** The fight has no touch controls: say so on a touch-only device before it starts, unless a keyboard or controller is in use. */
+function noteMissingControls(){
+ if(keyboardSeen||!matchMedia('(any-pointer: coarse)').matches||matchMedia('(any-pointer: fine)').matches)return;
+ if(Array.from(navigator.getGamepads?.()||[]).some(Boolean))return;
+ hubToast('Keyboard or controller needed',' There are no touch controls yet. Connect one to this device to fight.');
+}
 let controllerAudioHinted=false;
 /**
  * Browsers start Web Audio only after a key press, click or tap: a controller button is not one, so a player who
@@ -528,10 +540,9 @@ function updateStage(stage:StageId) {
     $('stage-title').textContent=location.name.toUpperCase();
     $('stage-subtitle').textContent=stage==='ranch'?' / BONUS STAGE':' / '+location.theme.toUpperCase();
 }
-/** Bumped when the player goes back to the fighter select: a launch still loading then gives up instead of starting. */
+/** Bumped by each launch, by an online search and by Main menu: an older launch still loading then gives up instead of starting. */
 let leaveGeneration=0;
 async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{skill:number;assisted:boolean},startWithCountdown=false) {
-    const generation=leaveGeneration;
     // Best of 3 is the menu's Rules choice; `?matchDepth` still forces it for every CPU and local versus round.
     let requestedMatchDepthOptions = (depthEnabled || setup.rules === 'bo3') && !isStory && (setup.mode === 'cpu' || setup.mode === 'versus') ? { rounds: true, modifier: depthModifier } : null;
     if(!isStory&&(setup.mode==='online'||setup.mode==='online-wager')){void queueOnline(setup);return true;}
@@ -541,6 +552,7 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
         $('selection-announcement').textContent=`${ROSTER[setup.fighter]?.name??'This fighter'} is not recruited for P1 yet. ${lockedFighter(setup.fighter)} Or choose an unlocked P1 fighter.`;
         return false;
     }
+    const generation=++leaveGeneration;
     const encounter=isStory?STORY_ENCOUNTERS.find(e=>e.opponents.includes(setup.opponent)):undefined;
     // Standard chapter-end encounters carry their chapter's rule and a 60-second clock (see storyChapterRule).
     const chapterRule=encounter?storyChapterRule(setup.opponent,id=>!!storyAnimationPlan(id,true).form):null;
@@ -564,8 +576,9 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
         return bossArt;
     })().then(bossArt=>({bossArt}),(error:unknown)=>({error}));
     const [sceneryLoaded]=await Promise.all([sceneryLoad,stageLoad,fightersLoad,storyLoad]);
-    // The player left (Main menu) while this loaded: the run it was for is gone.
-    if(generation!==leaveGeneration){audio.prepareBed(null);return false;}
+    // The player left (Main menu), chose another fight or went online while this loaded: it must not replace
+    // what is on screen, nor drop the theme a newer fight prepared (leaving clears its own).
+    if(generation!==leaveGeneration||online)return false;
     if(!sceneryLoaded){
         scenery=null;
         if(getStageArtStatus().errors[setup.stage]){
@@ -594,7 +607,11 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
     started=false;restart();
     delete state.fighters[0].partner;
     if(selectedPartner&&selectedPartner!==ROSTER[chosen].partner)state.fighters[0].partner=selectedPartner;
+    // This fight's own art is in, whatever the overlay's button was waiting for.
+    ($('start') as HTMLButtonElement).disabled=false;$('reset').hidden=false;
     start();
+    // start() refuses while Settings or the story map is open over the loading fight: closing it starts the round.
+    if(!started){started=true;resumeAfterSettings=dialog.open;resumeAfterJourney=story.isOpen;}
     if(startWithCountdown)versus.skip();
     $('mode-label').textContent=isStory?'STORY / WORLD '+STAGES.find(s=>s.id===setup.stage)!.chapter:mode==='cpu'?'CPU SPARRING':mode==='versus'?'LOCAL VERSUS':mode==='guard'?'GUARD PRACTICE':trainingRound?'TRAINING':tutorialRound?'TUTORIAL':'COMBO PRACTICE';
     if(encounter&&encounter.opponents.length>1){
@@ -639,8 +656,11 @@ function goToMainMenu(){
 for(const id of ['settings-main-menu','journey-main-menu','partner-main-menu'])$(id).onclick=goToMainMenu;
 const KEY_SYMBOLS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', BracketLeft: '[', BracketRight: ']', Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`', Minus: '-', Equal: '=', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl', AltLeft: 'L-Alt', AltRight: 'R-Alt', Space: 'Space', Enter: 'Enter' };
 function keyName(code: string) { return KEY_SYMBOLS[code] ?? code.replace('Key', '').replace('Digit', '').replace('Numpad', 'Num '); }
-function save() {
-    saveControls(controlsStore, { keys, padKeys, keys2, padKeys2, stickDeadzone });
+/** Key names can come from saved bindings, so they are escaped wherever they go in as HTML. */
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+/** `restored` is the player whose defaults were just restored. */
+function save(restored?: 1 | 2) {
+    saveControls(controlsStore, { keys, padKeys, keys2, padKeys2, stickDeadzone }, restored);
 }
 /** Player 1's control for `action` in the current prompt device (keyboard key or controller button). */
 function controlPrompt(action: Action): string {
@@ -654,12 +674,14 @@ function dashPrompt(direction = '← / →'): string {
     const button = lastDevice === 'key' ? (keys.dash === UNBOUND ? '' : keyName(keys.dash)) : (padKeys.dash === undefined ? '' : padButtonName(padKeys.dash));
     return `double-tap ${direction}${button ? ' or ' + button : ''}`;
 }
+/** Whether R restarts in a boss form: not when the player has put an action on it. */
+const bossRetryKey = () => !Object.values(keys).includes('KeyR');
 /** The fight screen's prompts, which follow the device the player last used. */
 function updatePrompts() {
     const p = controlPrompt;
     $('directional-help').textContent = `${p('up')} + ${p('light')}: Rising strike · ${p('up')} + forward + ${p('medium')}: Diagonal · ${p('down')} + ${p('medium')}/${p('heavy')}: Low / dive · ${p('bolt')}: Horizontal spit (${p('down')}: crouch low / ${p('up')}: jump high) / aim other powers · ${p('block')} or hold away: Block · ${dashPrompt()}: Dash (${dashPrompt('forward')} after a hit: Dash cancel)`;
 
-    $('controls-strip').innerHTML = `<span class="control"><kbd>${lastDevice === 'pad' ? 'Stick / D-pad' : keyName(keys.left) + ' ' + keyName(keys.right)}</kbd> Move · double-tap: Dash</span>` + (['up', 'down', 'light', 'medium', 'heavy', 'launcher', 'bolt', 'grab', 'special', 'block'] as Action[]).map(a => `<span class="control"><kbd>${lastDevice === 'pad' && (a === 'up' || a === 'down') ? 'Stick ' + p(a) : p(a)}</kbd>${labels[a]}</span>`).join('') + (lastDevice === 'pad' ? '<span class="control"><kbd>Start</kbd>Pause</span>' : '');
+    $('controls-strip').innerHTML = `<span class="control"><kbd>${lastDevice === 'pad' ? 'Stick / D-pad' : escapeHtml(keyName(keys.left) + ' ' + keyName(keys.right))}</kbd> Move · double-tap: Dash</span>` + (['up', 'down', 'light', 'medium', 'heavy', 'launcher', 'bolt', 'grab', 'special', 'block'] as Action[]).map(a => `<span class="control"><kbd>${lastDevice === 'pad' && (a === 'up' || a === 'down') ? 'Stick ' + p(a) : escapeHtml(p(a))}</kbd>${labels[a]}</span>`).join('') + (lastDevice === 'pad' ? '<span class="control"><kbd>Start</kbd>Pause</span>' : '');
     $('controls-strip').setAttribute('aria-label', lastDevice === 'pad' ? 'Current controller bindings' : 'Current keyboard bindings');
     $('pause').innerHTML = `Pause <kbd>${lastDevice === 'pad' ? 'Start' : 'Esc'}</kbd>`;
 }
@@ -674,7 +696,7 @@ function updateControls() {
     const pending = (a: string, device: 'key' | 'pad') => remapping?.player === controlsPlayer && remapping.action === a && remapping.device === device;
     // Rebuilding the rows must not drop keyboard or controller focus from the binding being changed.
     const focused = document.activeElement instanceof HTMLElement && document.activeElement.dataset.map ? document.activeElement : null;
-    $('bindings').innerHTML = Object.entries(labels).map(([a, label]) => `<div class="binding-row ${remapping?.player === controlsPlayer && remapping.action === a ? 'pending' : ''}"><span>${label}</span><button class="quiet" data-map="${a}" data-device="key">${pending(a, 'key') ? 'Press a key…' : playerKeys[a as Action] === UNBOUND ? '—' : keyName(playerKeys[a as Action])}</button>${PAD_ACTIONS.includes(a as Action) ? `<button class="quiet" data-map="${a}" data-device="pad">${pending(a, 'pad') ? 'Press a button…' : padButtonName(playerPad[a as Action])}</button>` : '<span class="micro">D-pad / left stick</span>'}</div>`).join('');
+    $('bindings').innerHTML = Object.entries(labels).map(([a, label]) => `<div class="binding-row ${remapping?.player === controlsPlayer && remapping.action === a ? 'pending' : ''}"><span>${label}</span><button class="quiet" data-map="${a}" data-device="key">${pending(a, 'key') ? 'Press a key…' : playerKeys[a as Action] === UNBOUND ? '—' : escapeHtml(keyName(playerKeys[a as Action]))}</button>${PAD_ACTIONS.includes(a as Action) ? `<button class="quiet" data-map="${a}" data-device="pad">${pending(a, 'pad') ? 'Press a button…' : padButtonName(playerPad[a as Action])}</button>` : '<span class="micro">D-pad / left stick</span>'}</div>`).join('');
     document.querySelectorAll<HTMLButtonElement>('[data-map]').forEach(b => b.onclick = () => { remapping = { action: b.dataset.map as Action, device: b.dataset.device as 'key' | 'pad', player: controlsPlayer }; $('binding-status').textContent = b.dataset.device === 'pad' ? 'Start cancels. A button another action uses is swapped.' : 'Escape cancels. A key another action or player uses is swapped.'; updateControls(); });
     if (focused) document.querySelector<HTMLButtonElement>(`[data-map="${focused.dataset.map}"][data-device="${focused.dataset.device}"]`)?.focus();
 }
@@ -711,18 +733,21 @@ function showOverlay(title: string, copy: string, button: string, kicker = 'COMB
     // A special action (online queue, tutorial replay) belongs to the overlay that set it; callers set theirs after this.
     overlayAction = null;
     running = false; versus.suspend(true);countdown.suspend(true);held.clear(); queued = 0;queued2=0; $('overlay').hidden = false; $('overlay-title').textContent = title; $('overlay-copy').textContent = copy; $('start').textContent = button; $('overlay-kicker').textContent = kicker; $('overlay-hint').textContent = state.matchDepth ? (state.matchDepth.rounds ? 'First to two round wins · 60-second combat clock' : 'Chapter rule · 60-second combat clock') : 'Play your way · No round timer'; if(!selection.isOpen)$('start').focus(); }
-/** The pause / result overlay's buttons that can be used right now, top to bottom. */
-function overlayChoices(): HTMLButtonElement[] {
+/** The pause / result overlay's controls that can be used right now, top to bottom. */
+function overlayChoices(): HTMLElement[] {
     const menu = ['start', 'overlay-restart', 'overlay-select', 'overlay-story', 'overlay-settings', 'overlay-controls', 'overlay-fullscreen', 'overlay-feedback', 'overlay-hub'].map(id => $<HTMLButtonElement>(id)).filter(b => b && !b.hidden && !b.disabled);
     const songGroup = document.getElementById('overlay-songs');
     const songButtons = songGroup && !songGroup.hidden ? Array.from(songGroup.querySelectorAll<HTMLButtonElement>('button')).filter(b => !b.hidden && !b.disabled) : [];
     const restartAt = menu.findIndex(button => button.id === 'overlay-restart');
-    const choices = restartAt >= 0 ? [...menu.slice(0, restartAt + 1), ...songButtons, ...menu.slice(restartAt + 1)] : [...menu.slice(0, 1), ...songButtons, ...menu.slice(1)];
+    const choices: HTMLElement[] = restartAt >= 0 ? [...menu.slice(0, restartAt + 1), ...songButtons, ...menu.slice(restartAt + 1)] : [...menu.slice(0, 1), ...songButtons, ...menu.slice(1)];
+    // The move list comes last: up and down scroll it (scrollMoveList).
+    const moves = document.getElementById('overlay-moves'); if (moves && !moves.hidden) choices.push(moves);
     // While an unsettled online match is up, Main menu and the hub would forfeit through a browser confirm; the controller skips them.
     return onlineUnsettled() ? choices.filter(b => b.id !== 'overlay-select' && b.id !== 'overlay-hub') : choices;
 }
 /** Menu-style focus movement between the overlay's buttons (keyboard arrows / W S, controller D-pad / stick). */
 function moveOverlayFocus(direction: MenuDirection) {
+    if (scrollMoveList(direction)) return;
     const choices = overlayChoices();
     if (!direction || !choices.length) return;
     const index = choices.indexOf(document.activeElement as HTMLButtonElement), step = direction === 'up' || direction === 'left' ? -1 : 1;
@@ -730,6 +755,10 @@ function moveOverlayFocus(direction: MenuDirection) {
 }
 function start() {
     if (selection.isOpen || story.isOpen || dialog.open || ($('start') as HTMLButtonElement).disabled) return;
+    // A finished online match has its own overlay; closing Settings over it must not begin a local round.
+    if (online && presentation.phase === 'result') return;
+    // A story bout that is over cannot be played on: another round of it would not count.
+    if (story.roundOver) { offerStoryFight(); return; }
     // Resuming a paused round (not a new round, a rematch or a result screen).
     const resuming = started && !running && !resultShowing();
     if (presentation.phase === 'result'&&!storyAnimation.active)
@@ -839,19 +868,36 @@ const story = createStoryMode({
     godMode:()=>testingGodMode||(storyProgress.snapshot().godModeUnlocked&&!!selection.getSetup().godMode),
     ready: () => !($('start') as HTMLButtonElement).disabled,
     pause: () => { resumeAfterJourney = running; showOverlay('Choose your next destination.', 'Your current round is paused while you browse worlds and levels.', 'Resume', 'COMBAT LAB / PAUSED', false, true); },
-    resume: () => { if (resumeAfterJourney && started && (presentation.phase !== 'result'||storyAnimation.active)) start(); },
-    launch: (stage, isStory, storyOpponent, difficulty, startWithCountdown) => {
+    resume: () => { if (started && story.roundOver) offerStoryFight(); else if (resumeAfterJourney && started && (presentation.phase !== 'result'||storyAnimation.active)) start(); },
+    launch: async (stage, isStory, storyOpponent, difficulty, startWithCountdown) => {
+        noteMissingControls();
         if(isStory)freePlayMode??=selection.getSetup().mode;
         const setup=selection.getSetup();
         if(storyOpponent)setup.opponent=storyOpponent;
         setup.stage=stage;setup.mode=isStory?'cpu':freePlayMode??setup.mode;
         if(!isStory)freePlayMode=null;
-        return launchSelection(setup,isStory,difficulty,startWithCountdown);
+        let launched=false;
+        try{return launched=await launchSelection(setup,isStory,difficulty,startWithCountdown);}
+        // Restart disabled the overlay's button while this loaded.
+        finally{if(!launched&&!online)($('start') as HTMLButtonElement).disabled=!bootArtReady;}
     },
 },storyProgress);
+/** The bout on screen is over and the player left its result: offer the next countable fight in place of Resume. */
+function offerStoryFight() {
+    const lost = story.roundOver === 'retry';
+    showOverlay('This story fight is over.', lost ? 'Retry the encounter, or go back to the main menu.' : 'Your win is saved. Choose the next fight on the story map.', lost ? 'Retry encounter' : 'Story map', 'STORY');
+    overlayAction = () => { if (lost) story.retryMatch(); else story.openMap(); };
+}
 $('start').onclick = () => overlayAction ? overlayAction() : start();
 $('pause').onclick = pause;
-$('reset').onclick = ()=>{storyAnimation.cancel();if(training===tutorialCoach&&tutorialCoach.complete)tutorialCoach.begin();if(!story.retryMatch())restart();};
+$('reset').onclick = ()=>{
+    // An online match cannot be restarted: a local round here would hide the live one.
+    if(online)return;
+    storyAnimation.cancel();if(training===tutorialCoach&&tutorialCoach.complete)tutorialCoach.begin();
+    if(!story.retryMatch()){restart();return;}
+    // The abandoned bout stops while its replacement loads, so a win in it cannot be shown and then not count.
+    if(story.isLaunching){showOverlay('Restarting the encounter…','Loading the first opponent.','Loading…','STORY');($('start') as HTMLButtonElement).disabled=true;}
+};
 $('overlay-restart').onclick = () => $('reset').click();
 const songList = document.getElementById('overlay-song-list');
 if (songList) {
@@ -945,7 +991,7 @@ $('defaults').onclick = () => {
     [keys, keys2] = sets;
     if (controlsPlayer === 1) padKeys = { ...padDefaults }; else padKeys2 = { ...padDefaults };
     stickDeadzone = LEFT_STICK_DEADZONE; syncDeadzone();
-    resolveKeyConflicts(keys, keys2); remapping = null; save(); updateControls();
+    resolveKeyConflicts(keys, keys2); remapping = null; save(controlsPlayer); updateControls();
 };
 // ---- Controller settings: left-stick dead zone (both players and the menus) and the fixed keys and buttons ----
 const deadzoneSlider = $<HTMLInputElement>('stick-deadzone');
@@ -997,6 +1043,7 @@ window.addEventListener('keydown', e => {
         return;
     }
     if (!running) {
+        if (keepTabInOverlay(e)) return;
         // Paused and result screens: arrows or W/S move between the buttons; Enter or Space presses one.
         const direction = menuKeyDirection(e.code);
         if (direction && !$('overlay').hidden && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); moveOverlayFocus(direction); }
@@ -1007,7 +1054,8 @@ window.addEventListener('keydown', e => {
         e.preventDefault();if(e.code==='Enter'&&!e.repeat){blockedKeys.add(e.code);versus.skip();}return;
     }
     if(storyBoss){
-        if(e.code==='KeyR'&&!e.repeat){e.preventDefault();$('reset').click();return;}
+        // R retries only while it is not one of the player's own controls.
+        if(bossRetryKey()&&e.code==='KeyR'&&!e.repeat){e.preventDefault();$('reset').click();return;}
         const action=bossKeyInput(e.code,keys);
         if(action){
             e.preventDefault();
@@ -1081,6 +1129,8 @@ function pollPad(): number {
     selection.pollPad(pad);
     if (!pad) {
         if (!online) $('device').textContent = 'KEYBOARD READY';
+        // No controller is left: the prompts go back to keys.
+        if (!second) noteDevice('key');
         previousPad = [];
         return 0;
     }
@@ -1198,7 +1248,7 @@ function noteDevice(device: 'key' | 'pad') {
     lastDevice = device;
     updatePrompts();
 }
-window.addEventListener('keydown', () => noteDevice('key'));
+window.addEventListener('keydown', () => { keyboardSeen = true; noteDevice('key'); });
 // Optional, visible read-only diagnostics for manual QA; never changes combat state.
 /**
  * QA URL switches (`?qa` diagnostics with freeze and single-step, `?autoplay`) exist only in the dev server and tests.
@@ -1262,6 +1312,8 @@ function onlineCue(match: OnlineMatch, id: UiSoundId) {
     played.add(id); uiCue(id);
 }
 async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
+    // A local fight still loading must not land on top of the online match, and Restart is for local rounds.
+    leaveGeneration++; story.leaveStory(); $('reset').hidden = true;
     storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;confirmedKoInfo=null;
     if (online) { await online.leave(); online = null; }
     const wager = setup.mode === 'online-wager';
@@ -1458,7 +1510,6 @@ function advanceRoundFrame(input: number, p2Input?: number) {
             enterBoss(scene==='mecha'?'mecha':storyAnimation.bossForm!);
             return;
         }
-        if(storyBoss?.form==='vmu')story.finishMatch(state.winner!);
         reportRound();story.onRoundEnd(state.winner!);return;
     }
     if(countdown.advance()){
@@ -1520,7 +1571,8 @@ function advanceRoundFrame(input: number, p2Input?: number) {
     if (state.winner !== null) {
         const nextPhase=state.winner===0&&storyAnimation.bossForm?
             (!storyBoss?'boss':storyBoss.form==='giant'?'mecha':null):null;
-        if(!nextPhase&&(storyBoss?.form!=='vmu'||state.winner!==0)&&story.finishMatch(state.winner)&&state.winner===0)reportRound();
+        // Saved at the KO, before any closing scene: a reload or Main menu during the scenes keeps the win.
+        if(!nextPhase&&story.finishMatch(state.winner)&&state.winner===0)reportRound();
         const losers = state.fighters.filter((_, i) => state.winner === 2 || i !== state.winner);
         const fromFloor = losers.every(f => f.reaction?.kind === 'knockdown' && f.reaction.phase === 'down');
         beginRoundOutro(presentation, state.winner as 0 | 1 | 2, fromFloor);
@@ -1578,6 +1630,11 @@ function stepTo(now: number): number | null {
             if (!running || (presentation.phase === 'result'&&!storyAnimation.active)) break;
         }
         return steps;
+    }
+    // The result can show before the hub has this side's last inputs: keep both streams flowing until its verdict (E10).
+    if (online && presentation.phase === 'result' && !online.outcome) {
+        accumulator += elapsed;
+        while (accumulator >= 1 / 60) { accumulator -= 1 / 60; online.linger(); }
     }
     return null;
 }
@@ -1661,7 +1718,7 @@ function frameTick(now: number): boolean {
     if (showTraining) trainingPanel.textContent = 'TRAINING · looping requires Standing dummy\nGreen: hurtbox · red: active hitbox · blue: projectile · gray: strike invulnerability\n' + trainingReadout(state) + `\nRecording ${trainingRecorder.recording ? 'ON' : 'off'} · ${trainingRecorder.frames.length} frames · playback ${trainingRecorder.playing ? 'ON' : 'off'}`;
     if(qaPanel)qaPanel.textContent=`MANUAL QA · frame ${state.frame} · ${qaFrozen?'QA frozen':running?'running':'paused'}\n`+state.fighters.map((f,i)=>`P${i+1} ${f.id}: x=${f.x.toFixed(1)} y=${f.y.toFixed(1)} vx=${f.vx.toFixed(2)} vy=${f.vy.toFixed(2)} ${f.move?.id??'neutral'} t=${f.move?.t??0} input=${f.input} hp=${f.hp} combo=${f.combo} best=${f.best} pips=${f.pips} reaction=${f.reaction?.kind??'-'}/${f.reaction?.phase??'-'}:${f.reaction?.t??0}`).join('\n')+'\nPresentation: '+JSON.stringify(presentation)+'\nReplay frames: '+frames.length+'\nThrow: '+JSON.stringify(state.throwState)+'\nProjectiles: '+state.projectiles.map(p=>`${p.shape} x=${p.x.toFixed(1)} y=${p.y.toFixed(1)} vx=${p.vx.toFixed(2)} vy=${p.vy.toFixed(2)}`).join('; ')+'\n'+qaEvents.join('\n');
     const padName = (a: Action) => padButtonName(padKeys[a]);
-    $('coach').textContent = storyBoss ? (lastDevice === 'pad' ? `Auto-fire · stick / D-pad move · ↑ or ${padName('launcher')} double-jump · double-tap ← / → dash · ${padName('light')} beam · ${padName('medium')} ball · ${padName('heavy')} or ${padName('block')} shield · Start pauses (Restart is in the menu)` : `Auto-fire · A/D or arrows move · W or ↑ double-jump · double-tap ← / → dash · ${keyName(keys.light)} or C beam · ${keyName(keys.medium)} or V ball · ${keyName(keys.heavy)}, ${keyName(keys.block)} or X shield · R retry`) : mode === 'versus' && lastDevice === 'pad' ? `Controller 1 plays P1, controller 2 plays P2 · ${padName('light')} ${padName('medium')} ${padName('heavy')} attack · ${padName('block')} block · double-tap to dash · either Start pauses. Remap both in Settings.` : mode === 'versus' ? `P1: ${keyName(keys.left)}/${keyName(keys.right)} move, ${keyName(keys.light)} ${keyName(keys.medium)} ${keyName(keys.heavy)} attack, ${keyName(keys.block)} block · P2: ${keyName(keys2.left)}/${keyName(keys2.right)} move, ${keyName(keys2.light)} ${keyName(keys2.medium)} ${keyName(keys2.heavy)} attack, ${keyName(keys2.block)} block · double-tap a direction to dash. A second controller plays P2. Remap both in Settings.` : state.fighters[0].pips === 3 ? `Relay ready — press ${controlPrompt('special')} for your Team Special.` : mode === 'guard' ? 'Throws beat guard. Crouch bolts. Air attacks beat low guard.' : 'Light → Medium → Finisher earns one charge.';
+    $('coach').textContent = storyBoss ? (lastDevice === 'pad' ? `Auto-fire · stick / D-pad move · ↑ or ${padName('launcher')} double-jump · double-tap ← / → dash · ${padName('light')} beam · ${padName('medium')} ball · ${padName('heavy')} or ${padName('block')} shield · Start pauses (Restart is in the menu)` : `Auto-fire · A/D or arrows move · W or ↑ double-jump · double-tap ← / → dash · ${keyName(keys.light)} or C beam · ${keyName(keys.medium)} or V ball · ${keyName(keys.heavy)}, ${keyName(keys.block)} or X shield${bossRetryKey() ? ' · R retry' : ''}`) : mode === 'versus' && lastDevice === 'pad' ? `Controller 1 plays P1, controller 2 plays P2 · ${padName('light')} ${padName('medium')} ${padName('heavy')} attack · ${padName('block')} block · double-tap to dash · either Start pauses. Remap both in Settings.` : mode === 'versus' ? `P1: ${keyName(keys.left)}/${keyName(keys.right)} move, ${keyName(keys.light)} ${keyName(keys.medium)} ${keyName(keys.heavy)} attack, ${keyName(keys.block)} block · P2: ${keyName(keys2.left)}/${keyName(keys2.right)} move, ${keyName(keys2.light)} ${keyName(keys2.medium)} ${keyName(keys2.heavy)} attack, ${keyName(keys2.block)} block · double-tap a direction to dash. A second controller plays P2. Remap both in Settings.` : state.fighters[0].pips === 3 ? `Relay ready — press ${controlPrompt('special')} for your Team Special.` : mode === 'guard' ? 'Throws beat guard. Crouch bolts. Air attacks beat low guard.' : 'Light → Medium → Finisher earns one charge.';
     return frameJudged(steps);
 }
 /** Always reschedules, even when a frame throws; a throw ends that frame's fixed steps.

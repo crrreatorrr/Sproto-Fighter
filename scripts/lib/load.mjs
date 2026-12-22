@@ -2,6 +2,7 @@
 // The game source is TypeScript with no build step for tests, so each check
 // transpiles the modules it needs and imports them from data: URLs.
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import * as esbuild from 'esbuild';
 
@@ -25,7 +26,7 @@ let coreBundle;
 export function bundledCore() {
   if (coreBundle === undefined) {
     const result = esbuild.buildSync({
-      entryPoints: [new URL('src/core.ts', root).pathname],
+      entryPoints: [fileURLToPath(new URL('src/core.ts', root))],
       bundle: true, write: false, format: 'esm', platform: 'neutral', target: 'es2022', logLevel: 'silent',
     });
     coreBundle = result.outputFiles[0].text;
@@ -72,7 +73,7 @@ export async function loadPoses() {
 export async function bundle(path, options = {}) {
   const { build } = await import('esbuild');
   const result = await build({
-    entryPoints: [new URL(path, root).pathname],
+    entryPoints: [fileURLToPath(new URL(path, root))],
     bundle: true, write: false, format: 'esm', platform: 'neutral', target: 'es2022',
     logLevel: 'silent', ...options,
   });

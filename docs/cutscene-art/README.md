@@ -42,7 +42,7 @@ The writer draft still opens on Halloween 2008 in the trenches and meets Sprotel
 
 Checked in `src/storyProgress.ts` (`STORY_ENCOUNTERS`, 248 encounters, 251 rival slots) and `src/storyMode.ts`:
 
-- Encounter 1 is Yannix (`story-v1-mox`) in the trenches. The opening cutscene and the first-wake cutscene already hook there. Halloween 2008 is Hatchery encounter 223 (`story-v1-zephyr`). His lantern beat and the Tidebreaker Belt both sit on that win. The belt wire is `BELT_OPPONENT = 'zephyr'` in `src/hub/config.ts`, fired from `src/main.ts`. The trenches-clear dialogue still has Halloween handing over the belt. The still follows the live trigger. The slate text is unchanged until Ken says otherwise.
+- Encounter 1 is Yannix (`story-v1-mox`) in the trenches. The opening cutscene and the first-wake cutscene already hook there. Halloween 2008 is Hatchery encounter 223 (`story-v1-zephyr`). His lantern beat sits on that win. The Tidebreaker Belt is won at encounter 1 (Ken's decision, 2026-12-22): the belt wire is `BELT_OPPONENT = 'mox'` in `src/hub/config.ts`, fired from `src/main.ts`, and its two lines moved from the trenches-clear slate to Yannix's win. The belt in CS-24's third still is now only a keepsake.
 - Sprotel closes the Bar, encounter 217, not a trenches fight.
 - Captain Green is Marina 83, Sun God is Throne 156, Pissing Sproto is Bar 192. They are not the last fight of those chapters. Chapter-arrival stills use the first fight of the new stage. Guardian stills use the guardian’s own win.
 - Michael, Buddha Shadow, Theo, Satoshi, Xalt, and Poto sit in the Bar (193–198), before Sprotel. The Hatchery holds the late singles, Schizos (229), H.E. ZEPUMP (241), Golden Sproto (245), and the art gauntlet (246).

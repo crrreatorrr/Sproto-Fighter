@@ -5,17 +5,34 @@ const route = ART.route;
 const END = (route.length - 1) * STRIDE + W;
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d', { alpha: false });
-const ui = Object.fromEntries(['hearts','count','location','boss','notice','eyebrow','title','description','start'].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['hearts','count','location','boss','notice','eyebrow','title','description','start','fresh'].map(id => [id, document.getElementById(id)]));
 const hud = document.querySelector('.hud'), overlay = document.querySelector('.overlay');
 const pictures = new Map(), keys = new Set(), pressed = new Set();
 const bossAt = new Map(['bront','zephyr','bigswole','rune'].map((id,i) => [Math.floor((route.length-1)*(i+1)/4),id]));
 const platforms = route.flatMap((_,i) => i % 3 === 1 && !bossAt.has(i) ? [{x:i*STRIDE+545,y:FLOOR-116,w:228}] : []);
-const names = {bront:'Bront',zephyr:'Zephyr',bigswole:'Big Swole',rune:'Rune'};
+// The names Box Barrage and the main game use (src/sim/roster.ts).
+const names = {bront:'Fat Head Dave',zephyr:'Halloween 2008',bigswole:'Big Swole',rune:'Bongraker'};
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const active = (...codes) => codes.some(code => keys.has(code));
 const tapped = (...codes) => codes.some(code => pressed.has(code));
 const controls = new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','Space','KeyZ','ShiftLeft','ShiftRight','Escape']);
 let mode = 'loading', player, enemies, bullets, sparks, camera, checkpoint, scene, time, banner, gate, audio;
+
+// The last checkpoint survives a reload. A missing, damaged or out-of-range save means a new run.
+const SAVE_KEY = 'sproto-long-way-home-v1';
+function savedCheckpoint() {
+  try {
+    const save = JSON.parse(localStorage.getItem(SAVE_KEY));
+    const at = save?.version === 1 ? save.checkpoint : 0;
+    return Number.isInteger(at) && at > 0 && at < route.length ? at : 0;
+  } catch { return 0; }
+}
+function saveCheckpoint(at) {
+  try {
+    if (at) localStorage.setItem(SAVE_KEY, JSON.stringify({version:1,checkpoint:at}));
+    else localStorage.removeItem(SAVE_KEY);
+  } catch { /* storage may be unavailable */ }
+}
 
 function picture(path) {
   if (!pictures.has(path)) {
@@ -95,6 +112,15 @@ function announce(message, frames = 110) {
   ui.notice.hidden = false;
 }
 
+// A jump press as a knockout or win screen opens would press its focused button. Key presses of that
+// button wait 0.7 s, and 0.35 s more after each ignored one, as in Sproto Arcade. Clicks work at once.
+let keyWait = 0;
+function tooSoon(event) {
+  if (event.detail || performance.now() >= keyWait) return false;
+  keyWait = performance.now() + 350;
+  return true;
+}
+
 function setOverlay(next, label, title, description, button) {
   mode = next;
   overlay.hidden = next === 'play';
@@ -102,6 +128,8 @@ function setOverlay(next, label, title, description, button) {
   ui.title.textContent = title;
   ui.description.textContent = description;
   ui.start.textContent = button;
+  ui.fresh.hidden = true;
+  keyWait = next === 'lost' || next === 'won' ? performance.now() + 700 : 0;
   if (!overlay.hidden) ui.start.focus();
 }
 
@@ -309,6 +337,7 @@ function updateBullets() {
       gate = null;
       sound(280,940,.3,.075);
       if (target.home >= (route.length-1)*STRIDE) {
+        if (p.hp > 0) saveCheckpoint(0);
         if (p.hp > 0) setOverlay('won','All ' + route.length + ' backdrops cleared','That’s all, Sproto!','The Long Way Home is complete.', 'Play again');
       } else {
         p.hp = 4;
@@ -327,6 +356,7 @@ function update() {
     scene = next;
     if (next > checkpoint && next%4 === 0 && !gate) {
       checkpoint = next;
+      saveCheckpoint(next);
       player.hp = 4;
       announce('Checkpoint  •  HP restored');
     }
@@ -425,17 +455,25 @@ window.addEventListener('blur',() => {
   pressed.clear();
   if (mode === 'play') pause();
 });
-ui.start.addEventListener('click',() => {
+ui.start.addEventListener('click',event => {
+  if (tooSoon(event)) return;
   if (!audio && window.AudioContext) audio = new AudioContext();
   audio?.resume().catch(() => {});
   if (mode === 'paused') setOverlay('play','','','','');
-  else begin(mode === 'lost' ? checkpoint : 0);
+  else begin(mode === 'lost' ? checkpoint : mode === 'title' ? savedCheckpoint() : 0);
+  canvas.focus();
+});
+ui.fresh.addEventListener('click',() => {
+  if (!audio && window.AudioContext) audio = new AudioContext();
+  audio?.resume().catch(() => {});
+  begin(0);
   canvas.focus();
 });
 
 let last = 0, carry = 0;
 function loop(now) {
-  const dt = Math.min(now-last,66);
+  // Full speed down to 8 frames a second; a longer stall is dropped instead of played in one burst.
+  const dt = Math.min(now-last,125);
   last = now;
   if (mode === 'play') {
     carry += dt;
@@ -462,7 +500,9 @@ Promise.all(initial.map(img => img.decode())).then(() => {
   mode = 'title';
   ui.start.disabled = false;
   ui.description.textContent = route.length + ' backdrops. One continuous run. One shot to fight with.';
-  ui.start.textContent = 'Start run';
+  const saved = savedCheckpoint();
+  ui.start.textContent = saved ? 'Continue at backdrop ' + (saved + 1) : 'Start run';
+  ui.fresh.hidden = !saved;
   requestAnimationFrame(loop);
 }).catch(() => {
   ui.start.textContent = 'Art could not load';

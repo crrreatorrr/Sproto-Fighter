@@ -75,7 +75,7 @@ describe('story animation ordering and lifecycle',()=>{
         await a.load(storyAnimationPlan('guest07',true));expect(a.start('intro')).toBe(false);
         a.clear();expect(a.start('outro')).toBe(false);
     });
-    it('starts VMU directly, then plays defeat dialogue and the portal pull before saving victory',async()=>{
+    it('starts VMU directly, saves the victory at the KO, then plays defeat dialogue and the portal pull',async()=>{
         const t=await harness('vaudream');
         t.run(0);
         for(let i=0;i<89;i++)t.run(0);
@@ -94,10 +94,11 @@ describe('story animation ordering and lifecycle',()=>{
         expect(t.calls).toEqual([]);
         t.run(0);
         expect(t.animation.active).toBeNull();
-        expect(t.calls).toEqual(['dialogue']);
+        // Saved before the scenes: a reload or Main menu during them used to lose the final win.
+        expect(t.calls).toEqual(['save','report','dialogue']);
         t.advanceDefeatDialogue();
         expect(t.animation.snapshot().clip).toBe('vmu-shield');
-        expect(t.calls).toEqual(['dialogue']);
+        expect(t.calls).toEqual(['save','report','dialogue']);
         let sawPull=false;
         while(t.animation.active){
             const pull=t.animation.portalPull();
@@ -106,7 +107,7 @@ describe('story animation ordering and lifecycle',()=>{
         }
         expect(sawPull).toBe(true);
         expect(t.animation.portalPull()?.progress).toBe(1);
-        expect(t.calls).toEqual(['dialogue','save','report','result']);
+        expect(t.calls).toEqual(['save','report','dialogue','result']);
         expect(t.frames).toHaveLength(2);
     });
     it('requires both Morelight forms to be cleared before saving or playing the final scenes',async()=>{
@@ -153,8 +154,8 @@ describe('story animation ordering and lifecycle',()=>{
         });
     it('skip completes the result once without leaking input or replay frames',async()=>{
         const t=await harness('vaudream');t.run(0);t.endBlackout();t.run(0);t.advanceDefeatDialogue();t.animation.skip();t.run(255);
-        expect(t.calls).toEqual(['dialogue','save','report','result']);expect(t.frames).toHaveLength(2);
-        t.run(255);expect(t.calls).toEqual(['dialogue','save','report','result']);
+        expect(t.calls).toEqual(['save','report','dialogue','result']);expect(t.frames).toHaveLength(2);
+        t.run(255);expect(t.calls).toEqual(['save','report','dialogue','result']);
     });
     it.each([1,2])('loss/draw %s keeps normal outro and never plays boss scenes',async winner=>{
         const t=await harness('nick',winner);t.run(0);expect(t.animation.active).toBe(null);
@@ -168,7 +169,7 @@ describe('story animation ordering and lifecycle',()=>{
     });
     it('cancels a result scene during retry without delivering another result',async()=>{
         const t=await harness('vaudream');t.run(0);t.endBlackout();t.run(0);t.advanceDefeatDialogue();t.animation.cancel();t.run(0);
-        expect(t.animation.active).toBe(null);expect(t.calls).toEqual(['dialogue']);
+        expect(t.animation.active).toBe(null);expect(t.calls).toEqual(['save','report','dialogue']);
         t.animation.reset();expect(t.animation.start('outro')).toBe(true);
     });
     it('holds the last sprite after completion instead of flashing the death pose',async()=>{

@@ -8,7 +8,7 @@ import { BALANCE_KITS } from './roster';
 import { specialContactDamage } from './balance';
 import { HITBOX_DATA } from './geometry';
 export const THROW_BREAK_FRAMES = 7;
-export const makeFighter = (id: FighterId, x: number, facing: number): Fighter => ({ id, x, y: FLOOR, vx: 0, vy: 0, facing, hp: 1000, slow:0, reaction:null, throwInvuln:0, strikeInvuln:0, stun: 0, blockstun: 0, move: null, prev: 0, input: 0, buffer: 0, bufferLife: 0, bufferInput:0, usedMoves:{}, dashCanceled:false, jumpBuffer: 0, jumpDelay: 0, airJumps: 0, dash: 0, dashLock: 0, dashBuffer:0, dashDirection:facing, runDirection:0, riseDelay:0, pips: 0, combo: 0, comboDamage: 0, lastFinisher: false, chargeEligible: true, best: 0, flash: 0 });
+export const makeFighter = (id: FighterId, x: number, facing: number): Fighter => ({ id, x, y: FLOOR, vx: 0, vy: 0, facing, hp: 1000, slow:0, reaction:null, throwInvuln:0, strikeInvuln:0, stun: 0, blockstun: 0, move: null, prev: 0, input: 0, buffer: 0, bufferLife: 0, bufferInput:0, usedMoves:{}, dashCanceled:false, jumpBuffer: 0, jumpDelay: 0, airJumps: 0, dash: 0, dashLock: 0, dashBuffer:0, dashDirection:facing, runDirection:0, riseDelay:0, pips: 0, combo: 0, comboDamage: 0, lastFinisher: false, routeHits: 0, routeLife: 0, chargeEligible: true, best: 0, flash: 0 });
 export function createState(id: PlayableFighterId = 'rivet', mode: Mode = 'cpu', opponent?: PlayableFighterId): CombatState { if (!PLAYABLE_FIGHTERS.includes(id) || (opponent && !PLAYABLE_FIGHTERS.includes(opponent)))
     throw new Error('Unknown roster selection.'); return { cpu:[createCpuMemory(104729),createCpuMemory(130363)], throwState:null, frame: 0, fighters: [makeFighter(id, 380, 1), makeFighter(opponent ?? (id === 'rivet' ? 'vela' : 'rivet'), 900, -1)], projectiles: [], effects: [], freeze: 0, mode, winner: null, notice: 'LIGHT → MEDIUM → FINISHER', noticeLife: 220 }; }
 export const grounded = (f: Fighter) => f.y >= FLOOR;
@@ -131,7 +131,7 @@ export function canGuard(s: CombatState, index: number, m: Move, kind: MoveId): 
     const b=s.fighters[1-index],back=b.facing===1?A.left:A.right;
     return s.throwState?.attacker!==1-index && kind!=='grab' && b.stun===0 && !b.move && b.dash===0 && (b.input&(back|A.block))!==0 && (!m.low || (b.input&A.down)!==0) && (!m.air || (b.input&A.down)===0);
 }
-export function damage(s: CombatState, index: number, m: Move, kind: MoveId, projectile = false): boolean {
+export function damage(s: CombatState, index: number, m: Move, kind: MoveId, projectile = false, attackerVy = s.fighters[index].vy): boolean {
     const a = s.fighters[index], b = s.fighters[1 - index];
     if (s.matchDepth && s.matchDepth.juggles[1-index] >= 8 && !grounded(b)) return false;
     if (b.hp <= 0 || (kind !== 'grab' && b.strikeInvuln > 0) || (kind!=='special'&&isDown(b)))
@@ -160,7 +160,8 @@ export function damage(s: CombatState, index: number, m: Move, kind: MoveId, pro
     }
     if(heldAttacker)interruptThrow(s);
     const counterHit = !!s.matchDepth && !!b.move && b.move.t < getMove(b, b.move.id).startup;
-    const scaling = Math.max(.45, 1 - a.combo * .08), amount = Math.round(m.damage * scaling * (counterHit ? 1.25 : 1));
+    // A snapshot from before routeHits existed has none.
+    const scaling = Math.max(.45, 1 - (a.combo + (a.routeHits ?? 0)) * .08), amount = Math.round(m.damage * scaling * (counterHit ? 1.25 : 1));
     const beforeHp = b.hp;
     b.hp = Math.max(0, b.hp - (s.godMode && index === 1 ? 0 : amount));
     if (s.matchDepth) {
@@ -183,13 +184,13 @@ export function damage(s: CombatState, index: number, m: Move, kind: MoveId, pro
     else if (!grounded(b)) {
         // Keep confirmed aerial chains together instead of leaving the victim below
         // an ascending attacker. Finishers still knock downward; route limits remain.
-        b.vy = kind === 'airHeavy' ? 10 : m.air && !grounded(a) ? Math.min(-4.5,a.vy) : -4.5;
+        b.vy = kind === 'airHeavy' ? 10 : m.air && !grounded(a) ? Math.min(-4.5,attackerVy) : -4.5;
     }
     if(kind==='special'&&PARTNER_ATTACKS[fighterPartner(a)]?.kind==='frost')b.slow=90;
     const power=COMBAT_STYLES[a.id].power;
     if(kind==='special'||(projectile&&(a.id==='vamp'||a.id==='crapto'))){
       if(power==='slow')b.slow=90;
-      if(power==='drain'&&a.hp>0)a.hp=Math.min(1000,a.hp+Math.round(amount*.2));
+      if(power==='drain'&&a.hp>0)a.hp=Math.min(s.matchDepth?.startHp[index]??1000,a.hp+Math.round(amount*.2));
       if(kind==='special'&&power==='pull'&&a.move?.wave===COMBAT_STYLES[a.id].specialFrames.length-1)b.vx=a.facing*18;
       if(kind==='special'&&power==='slam'&&a.move?.wave===COMBAT_STYLES[a.id].specialFrames.length-1)b.vy=16;
     }
@@ -219,9 +220,11 @@ export function damage(s: CombatState, index: number, m: Move, kind: MoveId, pro
     return true;
 }
 export function chooseMove(f: Fighter, buttons: number, directions=f.input): MoveId | null {
-    if (buttons & A.special)
+    // A Special without the meter or a grab in the air cannot come out, so it must not hide an attack pressed with it.
+    const attacks = A.light | A.medium | A.heavy | A.launcher | A.bolt;
+    if (buttons & A.special && (f.pips === 3 || !(buttons & (attacks | A.grab))))
         return 'special';
-    if (buttons & A.grab)
+    if (buttons & A.grab && (grounded(f) || !(buttons & attacks)))
         return 'grab';
     if (buttons & A.launcher)
         return 'launcher';
@@ -298,7 +301,10 @@ export function act(s: CombatState, f: Fighter) {
             if (!ownShot && withinRoute && (!f.move || canCancel) && f.dash <= 8 && (id !== 'grab' || grounded(f)) && (id !== 'special' || f.pips === 3)) {
                 if (id === 'special') {
                     f.pips = 0;
-                    f.chargeEligible = false;
+                    // Spending the meter mid-combo forfeits that combo's pip. With no combo open there is nothing
+                    // to forfeit: a Special that then hits clears this in damage(), and one that misses or is
+                    // guarded must not cost the next combo its pip.
+                    if (f.combo > 0) f.chargeEligible = false;
                     s.notice = ROSTER[f.id].special + ' / TEAM RELAY';
                     s.noticeLife = 100;
                 }

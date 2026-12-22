@@ -564,7 +564,9 @@ const regionOrder:Partial<Record<StageId,readonly number[]>>={
 };
 /** Session-only scenery choice never changes the encounter, combat stage or save. */
 const sceneryChoices=new Map<StageId,string>();
-export const storySceneryChoices=(stage:StageId)=>STORY_LOCATIONS.filter(location=>location.stage===stage);
+/** Neon Tomorrow and Moonkeep Castle pictures belong to the City and Castle zones, as in stageZone (stageGroups.ts). */
+const sceneryZone=(stage:StageId):StageId=>stage==='retro'?'circuit':stage==='castle'?'throne':stage;
+export const storySceneryChoices=(stage:StageId)=>STORY_LOCATIONS.filter(location=>sceneryZone(location.stage)===stage);
 export function setStorySceneryChoice(stage:StageId,id:string){
  if(!id){sceneryChoices.delete(stage);return;}
  if(!storySceneryChoices(stage).some(location=>location.id===id))throw new Error('Scenery does not belong to this story zone');
@@ -596,11 +598,21 @@ export function storyLocationForEncounter(
 }
 
 const images=new Map<string,HTMLImageElement>();
+/** Decoded sceneries kept at once, like STAGE_IMAGE_CACHE in stage.ts. The active one is never released. */
+export const STORY_IMAGE_CACHE=6;
+function rememberStoryImage(id:string,image:HTMLImageElement){
+ images.delete(id);images.set(id,image);
+ // Map order is least recently loaded first.
+ for(const key of images.keys()){
+  if(images.size<=STORY_IMAGE_CACHE)break;
+  if(key!==activeStoryLocation?.id&&key!==id)images.delete(key);
+ }
+}
 const pending=new Map<string,Promise<void>>();
 export function loadStoryLocation(location:StoryLocation):Promise<void>{
- if(images.has(location.id))return Promise.resolve();
+ const ready=images.get(location.id);if(ready){rememberStoryImage(location.id,ready);return Promise.resolve();}
  let load=pending.get(location.id);if(load)return load;
- load=new Promise<void>((resolve,reject)=>{const image=new Image();image.onload=()=>{images.set(location.id,image);resolve();};image.onerror=()=>reject(new Error(`Could not load story scenery: ${location.title}`));image.src=asset(webpCopy(location.image));}).finally(()=>pending.delete(location.id));
+ load=new Promise<void>((resolve,reject)=>{const image=new Image();image.onload=()=>{rememberStoryImage(location.id,image);resolve();};image.onerror=()=>reject(new Error(`Could not load story scenery: ${location.title}`));image.src=asset(webpCopy(location.image));}).finally(()=>pending.delete(location.id));
  pending.set(location.id,load);return load;
 }
 /** All variants have a full-width floor around y=578. Reviewed in the lane lab.

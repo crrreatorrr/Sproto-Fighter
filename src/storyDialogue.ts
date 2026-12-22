@@ -1,10 +1,14 @@
+import {PLAYABLE_FIGHTERS, ROSTER, type PlayableFighterId} from './core';
 import {storyDialogueData} from './storyDialogueData';
+import {FREED_RIVAL, correctStoryDialogue} from './storyDialogueCorrections';
+import {STORY_ENCOUNTERS} from './storyProgress';
+import type {StageId} from './stage';
 import type {BeatScript, BoutScript, EncounterScript, SpokenLine} from './storyDialogueTypes';
 
 export type {SpokenLine, EncounterScript, BoutScript, BeatScript};
 export {STORY_DIALOGUE_SAVE_KEY, createDialogueJournal, gameDialogueJournal} from './storyDialogueSave';
 
-const data = storyDialogueData;
+const data = correctStoryDialogue(storyDialogueData);
 const byId = new Map(data.encounters.map(encounter => [encounter.id, encounter]));
 const beats = new Map(data.beats.map(beat => [beat.id, beat]));
 const lastPick = new Map<string, number>();
@@ -150,7 +154,19 @@ function voiceQuiet(line: SpokenLine): SpokenLine {
     return /no attribution/i.test(line.aside ?? '') ? {speaker: '', text: line.text} : line;
 }
 
-export function arrivalDialogue(stage: string, kind: 'opening' | 'arrival' | 'return', playerId?: string): {lines: SpokenLine[]; onScreen: string[]} {
+/** Names the "Freed rival" lines after the last rival beaten before `before` on the route. */
+function nameFreedRival(lines: SpokenLine[], before: number): SpokenLine[] {
+    const rival = STORY_ENCOUNTERS[before - 1]?.opponents.at(-1);
+    return lines.flatMap(line => line.speaker !== FREED_RIVAL ? [line] : rival ? [{...line, speaker: ROSTER[rival].name}] : []);
+}
+
+/** Lines marked "if recruited" stay out unless their speaker has joined. */
+function speakerPresent(line: SpokenLine, recruited: (id: PlayableFighterId) => boolean): boolean {
+    if (!/recruited/i.test(line.aside ?? '')) return true;
+    return PLAYABLE_FIGHTERS.some(id => ROSTER[id].name === line.speaker && recruited(id));
+}
+
+export function arrivalDialogue(stage: string, kind: 'opening' | 'arrival' | 'return', playerId?: string, recruited: (id: PlayableFighterId) => boolean = () => false): {lines: SpokenLine[]; onScreen: string[]} {
     if (stage === 'trenches' && kind === 'opening') {
         const opening = beats.get('opening');
         const lines = isFatHeadDave(playerId) ? (opening?.dave ?? []) : (opening?.lines ?? []);
@@ -159,13 +175,15 @@ export function arrivalDialogue(stage: string, kind: 'opening' | 'arrival' | 're
     const beat = beats.get(kind === 'return' ? `arrival:${stage}` : kind === 'opening' ? 'opening' : `arrival:${stage}`);
     if (!beat) return {lines: [], onScreen: []};
     const source = kind === 'return' && beat.returnLines.length ? beat.returnLines : beat.lines;
-    return {lines: source.map(voiceQuiet), onScreen: kind === 'return' ? [] : [...beat.onScreen]};
+    const lines = nameFreedRival(source.filter(line => speakerPresent(line, recruited)), STORY_ENCOUNTERS.findIndex(encounter => encounter.stage === stage));
+    return {lines: lines.map(voiceQuiet), onScreen: kind === 'return' ? [] : [...beat.onScreen]};
 }
 
 export function clearDialogue(stage: string): {lines: SpokenLine[]; onScreen: string[]; pickups: string[]} {
     const beat = beats.get(`clear:${stage}`);
     if (!beat) return {lines: [], onScreen: [], pickups: []};
-    return {lines: beat.lines.map(voiceQuiet), onScreen: [...beat.onScreen], pickups: [...(beat.pickups ?? [])]};
+    const lines = nameFreedRival(beat.lines, STORY_ENCOUNTERS.map(encounter => encounter.stage).lastIndexOf(stage as StageId) + 1);
+    return {lines: lines.map(voiceQuiet), onScreen: [...beat.onScreen], pickups: [...(beat.pickups ?? [])]};
 }
 
 export function endingDialogue(playerIsDave: boolean): {lines: SpokenLine[]; onScreen: string[]; pickups: string[]} {

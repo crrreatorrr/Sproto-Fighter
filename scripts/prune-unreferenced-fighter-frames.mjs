@@ -21,10 +21,11 @@
 // Team Special partner) is still in the manifest with all of its frames on disk.
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync, rmdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { loadCore, read } from './lib/load.mjs';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const DIRS = ['poses', 'events', 'motion', 'identity', 'walk', 'assist'];
 const manifest = JSON.parse(read('public/fighters/pose-atlas.json'));
 

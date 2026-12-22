@@ -155,7 +155,8 @@ describe('combat events: specials and projectiles', () => {
 });
 
 describe('combat events: legacy stream, rollback and coverage', () => {
-    // The original collect() (HEAD 2800ad4e) over these four CPU matches gave 116 cues with this hash.
+    // The original collect() (HEAD 2800ad4e) over these four CPU matches gave 116 cues with hash 2496876616.
+    // The CPU's jump-in answer and the SIM-01 to SIM-12 fixes changed those matches, not the event code: 118 cues since.
     const golden = (interleave: (t: SoundTracker, s: CombatState) => void) => {
         const lines: string[] = [];
         const scenarios: [PlayableFighterId, PlayableFighterId, boolean][] = [['rivet', 'vela', false], ['mox', 'guest10', true], ['captain', 'sproto1414', true], ['nick', 'crapto', false]];
@@ -173,7 +174,7 @@ describe('combat events: legacy stream, rollback and coverage', () => {
         return { count: lines.length, hash: hashText(lines.join('\n')) };
     };
     it('leaves collect() byte-identical, with or without collectEvents on the same frame', () => {
-        const expected = { count: 116, hash: 2496876616 };
+        const expected = { count: 118, hash: 3421370862 };
         expect(golden(() => {})).toEqual(expected);
         expect(golden((t, s) => { t.collectEvents(s, 0); })).toEqual(expected);
     });
@@ -265,7 +266,7 @@ describe('combat events: legacy stream, rollback and coverage', () => {
 
 describe('combat events: allocation-free refactor and odd input', () => {
     // collectEvents() at HEAD e35a5484 over these seven CPU matches (both K.O. options, three listeners) gave 2224
-    // events with this hash. The allocation work in CombatEventTracker must not change a single event.
+    // events with hash 3546017263; the same matches after the SIM-01 to SIM-12 fixes, with the event code unchanged, give 2234. The allocation work in CombatEventTracker must not change a single event.
     it('leaves collectEvents() output identical', () => {
         const lines: string[] = [];
         const scenarios: [PlayableFighterId, PlayableFighterId, boolean][] = [['rivet', 'vela', false], ['mox', 'guest10', true], ['captain', 'sproto1414', true], ['nick', 'crapto', false], ['sprotopia', 'lestrange', true], ['vamp', 'crapto', true], ['d86', 'razz', false]];
@@ -280,7 +281,7 @@ describe('combat events: allocation-free refactor and odd input', () => {
                 for (const e of tracker.collectEvents(s, n % 3 === 2 ? null : n % 2, { ko })) lines.push(n + ' ' + JSON.stringify(e));
             }
         }
-        expect({ count: lines.length, hash: hashText(lines.join('\n')) }).toEqual({ count: 2224, hash: 3546017263 });
+        expect({ count: lines.length, hash: hashText(lines.join('\n')) }).toEqual({ count: 2234, hash: 17925156 });
     }, 60_000);
     it('returns one shared frozen empty array on quiet frames', () => {
         const s = createState('rivet', 'versus', 'vela'), tracker = new SoundTracker();

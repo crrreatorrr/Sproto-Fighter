@@ -16,6 +16,10 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     const modal=$<HTMLDialogElement>('journey-dialog');
     const worlds=STORY_STAGE_IDS.map(id=>STAGES.find(s=>s.id===id)!);
     let active:Encounter|null=null,wave=0,settled:number|null=null,launching=false;
+    /** The story encounter whose bout is on the arena screen, kept after that bout ends, and whether it was won outright. */
+    let onScreen:Encounter|null=null,onScreenWon=false;
+    /** This win cleared the last open encounter, so its result is the campaign's ending. A replay's is not. */
+    let completedRoute=false;
     /** Bumped by leaveStory: a launch still loading when the player left must not start its run afterwards. */
     let runGeneration=0;
     let view:'worlds'|'levels'|'cutscenes'|'scene'|'result'='worlds';
@@ -46,6 +50,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         const save=progress.snapshot();
         if(save.owner==='pending')return 'Connecting to the hub. Your account\'s progress loads in a moment.';
         if(!save.persistent)return 'Browser saving is unavailable. Progress lasts only while this page stays open.';
+        if(save.setAside)return 'The story save on this browser could not be read: it is damaged or from a newer version of the game. It is kept, and progress starts fresh.';
         if(save.owner==='account')return save.cloud==='offline'||save.cloud==='error'?'Progress saves to your hub account. It will sync when the hub is reachable.':'Progress saves to your hub account and loads on any device.';
         return 'Progress saves on this browser. Play from the hub to save it to your account.';
     };
@@ -62,8 +67,13 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     function nextFightStage(encounter:Encounter,result:number,finishedWave:number):StageId|null{
         if(result!==0||finishedWave+1<encounter.opponents.length)return encounter.stage;
         if(encounter.opponents[finishedWave]==='vaudream')return null;
-        const save=progress.snapshot(),next=save.openRoute?STORY_ENCOUNTERS[encounter.index+1]??null:save.nextIndex===null?null:STORY_ENCOUNTERS[save.nextIndex];
-        return next?.stage??null;
+        return nextEncounter(encounter)?.stage??null;
+    }
+    /** The fight that follows a won encounter: the next uncleared one, or the next on the route in God Mode or a replay. */
+    function nextEncounter(encounter:Encounter):Encounter|null{
+        const save=progress.snapshot();
+        if(completedRoute)return null;
+        return STORY_ENCOUNTERS[save.openRoute||save.nextIndex===null?encounter.index+1:save.nextIndex]??null;
     }
     // Holding Enter must not activate a newly focused action on the next screen.
     const preventRepeatedEnter=(event:KeyboardEvent)=>{
@@ -105,15 +115,16 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             const launched=await hooks.launch(id,!!encounter,encounter?.opponents[nextWave],encounter?{skill:storyDifficulty(encounter,STORY_ENCOUNTERS,assist),assisted:assist}:undefined,startWithCountdown);
             if(generation!==runGeneration)return;
             if(!launched)throw new Error('Fighter art could not load.');
-            active=encounter??null;wave=nextWave;settled=null;assisted=assist;carryStage=null;status();
+            active=encounter??null;onScreen=active;onScreenWon=false;wave=nextWave;settled=null;assisted=assist;carryStage=null;status();
         }catch(error){
-            progress.abandonRun();active=null;settled=null;wave=0;carryStage=null;
+            // Superseded: the run on screen now is not this one's to clear.
             if(generation!==runGeneration)return;
+            progress.abandonRun();active=null;settled=null;wave=0;carryStage=null;
             $('journey-title').textContent='This match could not load.';
             $('journey-copy').textContent=`Your earned progress is unchanged. ${encounter&&encounter.opponents.length>1?'The two-bout encounter restarts from its first opponent. ':''}Try again or choose another destination.`;
             buttons([{label:encounter?'Retry encounter':'Retry match',run:()=>{void launch(id,encounter,{startWithCountdown});}},{label:'Story route',run:()=>selector(true)}]);
             back=()=>selector(true);open();console.warn(error);
-        }finally{launching=false;}
+        }finally{if(generation===runGeneration)launching=false;}
     }
     function sceneryPicker(encounter:Encounter,parent=$('journey-content')){
         const label=document.createElement('label');label.textContent='Story scenery ';label.className='story-scenery-choice';
@@ -132,7 +143,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     function scene(encounter:Encounter,between=false,from?:Encounter){
         const player=playerId();
         const kind=encounter.index===0&&encounter.stage==='trenches'&&!between?'opening':between?'arrival':'return';
-        const arrival=arrivalDialogue(encounter.stage,kind,player);
+        const arrival=arrivalDialogue(encounter.stage,kind,player,progress.isUnlocked);
         const cleared=between&&from?clearDialogue(from.stage):undefined;
         const prior=between&&from?resultDialogue(from.id,from.opponents.length-1,from.stage,'win',player,from.opponents.length>1):undefined;
         const remembered=from ? rememberedAtKO.splice(0) : [];
@@ -257,7 +268,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         const opponent=active.opponents[wave];
         let cutscene:Cutscene;
         if(form==='mecha'&&opponent==='vela'&&settled===0)cutscene=cutscenes.morelightAfter;
-        else if(form==='vmu'&&opponent==='vaudream'&&settled===null)cutscene=cutscenes.vmuAfter;
+        else if(form==='vmu'&&opponent==='vaudream'&&settled===0)cutscene=cutscenes.vmuAfter;
         else return false;
         const finish=()=>{
             if(!modal.open)return;
@@ -270,7 +281,9 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     function finishMatch(winner:number){
         if(!active||launching||settled!==null||![0,1,2].includes(winner))return false;
         if(winner===0){
+            const completedBefore=progress.snapshot().completed;
             if(!progress.win(active.index,wave))return false;
+            completedRoute=!completedBefore&&progress.snapshot().completed;
             // Persist keepsakes with the route clear even if the player reloads during the art.
             const won=resultDialogue(active.id,wave,active.stage,'win',playerId(),active.opponents.length>1);
             const nextStage=nextFightStage(active,winner,wave);
@@ -285,6 +298,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         if(!active||launching)return false;
         if(settled===null&&!finishMatch(winner))return false;
         const encounter=active,result=settled!,finishedWave=wave;active=null;settled=null;
+        onScreenWon=result===0&&finishedWave+1===encounter.opponents.length;
         carryStage=nextFightStage(encounter,result,finishedWave);
         if(result===0){
             const nextWave=finishedWave+1;
@@ -328,8 +342,8 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     function showResult(encounter:Encounter,result:number,finishedWave:number){
         view='result';$('journey-content').replaceChildren();$('journey-kicker').textContent=`STORY / ENCOUNTER ${encounter.index+1} OF ${total}`;
         if(result===0){
-            const save=progress.snapshot(),next=save.openRoute?STORY_ENCOUNTERS[encounter.index+1]??null:save.nextIndex===null?null:STORY_ENCOUNTERS[save.nextIndex];
-            const finaleWon=encounter.opponents[finishedWave]==='vaudream';
+            const save=progress.snapshot(),next=nextEncounter(encounter);
+            const finaleWon=encounter.opponents[finishedWave]==='vaudream',ended=finaleWon||completedRoute;
             if(!finaleWon&&next&&(next.stage!==encounter.stage||next.gauntlet==='nick-juicy')){scene(next,true,encounter);return;}
             const spoken=resultDialogue(encounter.id,finishedWave,encounter.stage,'win',playerId(),encounter.opponents.length>1);
             const ending=finaleWon?endingDialogue(isFatHeadDave(playerId())):undefined;
@@ -348,8 +362,8 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             uiSound('ui_result_tally');
             if(finaleWon){uiSound('mus_stinger_chapter_clear');uiSound('ui_reward_chime',{delay:1.2});}
             else if(progress.lastBonus())uiSound('ui_reward_chime',{delay:.35});
-            $('journey-title').textContent=save.completed||finaleWon?CAMPAIGN_WIN_TITLE:`${names(encounter)} ${encounter.opponents.every(isStoryRecruitable)?'recruited':'defeated'}!`;
-            $('journey-copy').textContent=save.completed?`All ${STORY_OPPONENTS.length} installed rivals defeated. God Mode is unlocked and stays unlocked as the roster grows. ${storageNote()}`:`${save.cleared.length} of ${total} encounters cleared. ${bonusNote()}${recruitNote(encounter)} ${storageNote()}`;
+            $('journey-title').textContent=ended?CAMPAIGN_WIN_TITLE:`${names(encounter)} ${encounter.opponents.every(isStoryRecruitable)?'recruited':'defeated'}!`;
+            $('journey-copy').textContent=ended&&save.completed?`All ${STORY_OPPONENTS.length} installed rivals defeated. God Mode is unlocked and stays unlocked as the roster grows. ${storageNote()}`:`${save.cleared.length} of ${total} encounters cleared. ${bonusNote()}${recruitNote(encounter)} ${storageNote()}`;
             buttons(next?[{label:`Next: ${ROSTER[next.opponent].name}`,run:()=>{if(openingFor(next))scene(next);else void launch(next.stage,next);}},{label:'Story route',run:()=>selector(true)}]:[{label:'Story route',run:()=>selector(true)},{label:'Free-play levels',run:()=>selector(false)}]);
         }else{
             const spoken=resultDialogue(encounter.id,finishedWave,encounter.stage,result===2?'draw':'lose',playerId(),encounter.opponents.length>1);
@@ -376,7 +390,10 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     modal.addEventListener('close',()=>{if(!modal.open){stopCutscene?.();stopCutscene=null;}});
     modal.addEventListener('cancel',e=>{e.preventDefault();if(typeof document.dispatchEvent==='function'&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('sproto-menu-ui',{bubbles:true}));back();});progress.subscribe(status);status();
     return {
-        get isOpen(){return modal.open;},get isActive(){return !!active;},finishMatch,onRoundEnd,beforeBossOutro,
+        get isOpen(){return modal.open;},get isActive(){return !!active;},get isLaunching(){return launching;},
+        /** The bout on screen has ended and nothing replaced it: 'retry' after a loss or a broken-off gauntlet, 'won' after a clear. */
+        get roundOver():'retry'|'won'|null{return onScreen&&!active&&!launching?onScreenWon?'won':'retry':null;},
+        openMap:()=>selector(true),finishMatch,onRoundEnd,beforeBossOutro,
         /** Rival line for the versus card. A gauntlet handoff can add the bout that just ended. */
         versusLine(rivalId:string){
             if(card?.rival===rivalId)return card.text;
@@ -387,10 +404,12 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         get musicCarry():StageId|null{return active&&settled!==null?nextFightStage(active,settled,wave):carryStage;},
         retryMatch(){
             if(launching)return true;
-            if(active){const encounter=active;progress.abandonRun();settled=null;void launch(encounter.stage,encounter);return true;}
+            // Also a bout that already ended: an uncounted round of it must never start.
+            const encounter=active??onScreen;
+            if(encounter){progress.abandonRun();settled=null;void launch(encounter.stage,encounter);return true;}
             settled=null;progress.abandonRun();return false;
         },
-        leaveStory(){runGeneration++;progress.abandonRun();active=null;settled=null;wave=0;carryStage=null;status();},
+        leaveStory(){runGeneration++;launching=false;progress.abandonRun();active=null;onScreen=null;settled=null;wave=0;carryStage=null;status();},
         snapshot:()=>({active:active?.stage??null,encounter:active?{...active,opponents:[...active.opponents]}:null,wave,assisted,cpuSkill:active?storyDifficulty(active,STORY_ENCOUNTERS,assisted):null,opponent:active?.opponents[wave]??null,view,launching,...progress.snapshot()}),
     };
 }

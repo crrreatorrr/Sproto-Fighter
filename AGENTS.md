@@ -17,7 +17,7 @@ npm run test:fast
 npm run build
 ```
 
-`npm run test:all` adds the three slow roster-wide audits. CI runs the full set.
+`npm run test:all` adds the four slow roster-wide audits. CI runs the full set.
 
 ## Art generation
 

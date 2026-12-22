@@ -375,7 +375,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 **Act 1. Must. New.**
 
-**Story beat.** Halloween 2008, `story-v1-zephyr`. Dialogue: stuck in the same Halloween; the lantern is out; he can see past it; a Voice was in all of them and now it is quiet. Pickups in data: Burnt Lantern, Dimmed Glow Shard. The hub grants the Tidebreaker Belt on this win (`BELT_OPPONENT` `zephyr`, `src/main.ts`, `src/hub/report.ts`), even though `clear:trenches` still has Halloween say the belt came off in the trench. This still follows the live wire. The slate is not edited here.
+**Story beat.** Halloween 2008, `story-v1-zephyr`. Dialogue: stuck in the same Halloween; the lantern is out; he can see past it; a Voice was in all of them and now it is quiet. Pickups in data: Burnt Lantern, Dimmed Glow Shard. The hub grants the Tidebreaker Belt at encounter 1 (`BELT_OPPONENT` `mox`), not on this win, so the belt in shot 3 is only a keepsake.
 
 **Where it is implemented.** New. `onRoundEnd` win on encounter 223, stage `hatchery`, id `story-v1-zephyr`, before `showResult`. He is recruitable. Before: Hatchery fight. After: result, then encounter 224. Not the opening. Not EX-02.
 
