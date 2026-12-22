@@ -63,6 +63,16 @@ export const DIST_EXCLUDE = [
   // campaign-map-smoke keeps the originals in the repository.
   'story/campaign-map.webp',
   'story/campaign-map-expanded.webp',
+  // Story panels no cutscene in src/storyCutsceneCatalog.ts shows any more. docs/cutscene-art/ uses them as
+  // style references. tests/dist-exclude.test.ts keeps this list equal to the unused panels.
+  'story/artchick/01-witness.webp', 'story/artchick/02-price.webp', 'story/artchick/03-aftershock.webp', 'story/artchick/04-makers.webp', 'story/artchick/07-over-the-switch.webp', 'story/artchick/08-eggshell-confession.webp',
+  'story/morelight/01-the-horizon.webp', 'story/morelight/02-the-truth.webp', 'story/morelight/04-stand-your-ground.webp',
+  'story/morelight-mecha/01-disabled.webp', 'story/morelight-mecha/02-the-maker.webp', 'story/morelight-mecha/04-core-failing.webp',
+  'story/nick-juicy/01-projections.webp', 'story/nick-juicy/02-choice.webp', 'story/nick-juicy/03-after-the-fight.webp', 'story/nick-juicy/04-morelight.webp', 'story/nick-juicy/07-red-glove.webp', 'story/nick-juicy/08-observatory-from-above.webp',
+  'story/trenches/01-wake.webp', 'story/trenches/02-reflection.webp', 'story/trenches/03-march.webp', 'story/trenches/05-choice.webp', 'story/trenches/06-signal-under-the-relay.webp',
+  'story/vmu/01-the-guard.webp', 'story/vmu/02-the-creator.webp', 'story/vmu/03-the-last-order.webp',
+  'story/vmu-after/01-the-silence.webp', 'story/vmu-after/02-the-look.webp', 'story/vmu-after/03-the-gate.webp',
+  'story/yannix/01-awake.webp', 'story/yannix/03-makers.webp', 'story/yannix/04-rigged-market.webp',
   // Shipped but never played (src/combatSfx.ts), and the clip inventory tests read.
   'audio/sfx/combat/ko_02.mp3',
   'audio/sfx/combat/manifest.csv',
