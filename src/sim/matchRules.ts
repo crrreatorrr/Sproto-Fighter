@@ -41,7 +41,8 @@ export function tickMatchDepth(s: CombatState): void {
         const [a, b] = s.fighters;
         const left = a.hp * m.startHp[1], right = b.hp * m.startHp[0];
         s.winner = left === right ? 2 : left > right ? 0 : 1;
-        s.notice = 'TIME'; s.noticeLife = 120;
+        // A KO whose victim is still falling when the clock ends is a KO, not a time-out.
+        if (a.hp > 0 && b.hp > 0) { s.notice = 'TIME'; s.noticeLife = 120; }
     }
     if (s.winner !== null && !m.roundRecorded) {
         m.roundRecorded = true;
@@ -59,6 +60,8 @@ export function nextMatchRound(s: CombatState): boolean {
     const [a, b] = s.fighters;
     const fresh = createState(a.id as PlayableFighterId, s.mode, b.id as PlayableFighterId);
     fresh.fighters[0].partner = a.partner; fresh.fighters[1].partner = b.partner;
+    // The best combo is a match statistic. A combo the clock cut off has not been counted yet.
+    fresh.fighters[0].best = Math.max(a.best, a.combo); fresh.fighters[1].best = Math.max(b.best, b.combo);
     const frame = s.frame, godMode = s.godMode;
     // Keep unrelated serialized controller/rules state in the containing object.
     s.fighters = fresh.fighters; s.projectiles = []; s.effects = []; s.freeze = 0;

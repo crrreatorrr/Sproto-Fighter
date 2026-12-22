@@ -1,7 +1,7 @@
 import { matchGravity, matchInput, nextMatchRound, tickMatchDepth } from './matchRules';
 // Deterministic math, state checksum and the per-frame step.
 import { act, beginThrow, breakThrow, canGuard, clamp, damage, effect, finishCombo, getMove, grounded, isDown, updateThrow } from './combat';
-import { clashProjectiles, getHitbox, getHurtbox, getProjectileHitbox, rectanglesOverlap } from './geometry';
+import { HITBOX_DATA, clashProjectiles, getHitbox, getHurtbox, getProjectileHitbox, rectanglesOverlap } from './geometry';
 import { A, FLOOR, GRAVITY, WIDTH } from './constants';
 import { BACK_THROW_LIFT_FRAMES, COMBAT_STYLES, GETUP_FRAMES, KNOCKDOWN_FRAMES, MOVES, Move, MoveId, ROSTER, THROW_RECOVERY_FRAMES, bodySpread, fighterWall, isCrouchingSpit, isHorizontalSpit, isPairedFighter, isPracticeMode, shotOrigin } from './roster';
 import { CombatState, Fighter } from './types';
@@ -248,7 +248,10 @@ export function step(s: CombatState, inputs: [
         // front instead of slipping behind, which turned a guarded corner jump-in into a side switch.
         // Knocked-down bodies keep the rules above, so a back throw in the corner still switches sides.
         const knockdown=a.reaction?.kind==='knockdown'||b.reaction?.kind==='knockdown';
-        const pa=knockdown?0:pinnedWall(a),pb=knockdown?0:pinnedWall(b);
+        let pa=knockdown?0:pinnedWall(a),pb=knockdown?0:pinnedWall(b);
+        // A single body's wall is closer to the edge than a pair's, so a jump-in can be stopped by its own
+        // wall behind a cornered pair. The one on the floor holds the corner.
+        if(pa&&pa===pb&&grounded(a)!==grounded(b)){if(grounded(a))pb=0;else pa=0;}
         const d = pa&&!pb ? -pa : pb&&!pa ? pb : Math.abs(a.x-b.x)<.001 ? tieDirection : a.x<b.x?1:-1;
         // Expand the floor contact over several ticks; a full-width correction
         // on touchdown would jerk a stationary holder sideways in one frame.
@@ -329,7 +332,9 @@ export function step(s: CombatState, inputs: [
         s.freeze=Math.max(s.freeze,3);
     }else{
         // A same-frame damaging strike interrupts a grab before it can latch.
-        for(const hit of hits.filter(h=>h.id!=='grab'))damage(s,hit.i,hit.m,hit.id);
+        // In a trade the first strike changes its victim's vy; both strikes use the speeds from before either.
+        const strikeVy=s.fighters.map(f=>f.vy);
+        for(const hit of hits.filter(h=>h.id!=='grab'))damage(s,hit.i,hit.m,hit.id,false,strikeVy[hit.i]);
         for(const hit of hits.filter(h=>h.id==='grab'))beginThrow(s,hit.i);
     }
     for (const p of s.projectiles) {
@@ -355,7 +360,14 @@ export function step(s: CombatState, inputs: [
         if (p.life <= 0 || p.beamHit) continue;
         const target = s.fighters[1 - p.owner];
         const targetMove = target.move ? getMove(target, target.move.id) : undefined;
-        if (!endingKO && !specialImmune[1-p.owner] && !isDown(target) && target.strikeInvuln === 0 && rectanglesOverlap(getProjectileHitbox(p), getHurtbox(target, targetMove))) {
+        const shotBox = getProjectileHitbox(p);
+        // Many casts release past a rival standing at body contact. On its first tick the shot has covered
+        // the space from its owner's body to that emitter, so nobody inside it is skipped.
+        if (p.age === 1) {
+            const owner = s.fighters[p.owner], edge = owner.x + owner.facing * (HITBOX_DATA.body.halfWidth + bodySpread(owner.id));
+            if (owner.facing === 1) shotBox.left = Math.min(shotBox.left, edge); else shotBox.right = Math.max(shotBox.right, edge);
+        }
+        if (!endingKO && !specialImmune[1-p.owner] && !isDown(target) && target.strikeInvuln === 0 && rectanglesOverlap(shotBox, getHurtbox(target, targetMove))) {
             if(s.matchDepth?.modifier==='reflect-projectiles' && canGuard(s,p.owner,getMove(s.fighters[p.owner],'bolt'),'bolt') && !p.beamLength){
                 p.owner=1-p.owner;p.vx=-p.vx;p.vy=-p.vy;p.x=target.x+target.facing*(bodySpread(target.id)+40);continue;
             }
@@ -374,8 +386,15 @@ export function step(s: CombatState, inputs: [
     s.projectiles = s.projectiles.filter(p => p.life > 0 && p.x > -40 && p.x < WIDTH + 40 && p.y > -120 && p.y < FLOOR + 25);
     for (let i = 0; i < 2; i++) {
         const target = s.fighters[1 - i], attacker = s.fighters[i];
-        if (target.stun === 0)
+        if (target.stun === 0) {
+            // A combo that drops for a frame or two and starts again is one repeated route: its hits keep
+            // scaling the damage until the rival has been free for as long as the quickest jab takes to come
+            // out. Getting up from a knockdown (the only source of strike protection) ends it at once.
+            if (target.strikeInvuln > 0) { attacker.routeHits = 0; attacker.routeLife = 0; }
+            else if (attacker.combo) { attacker.routeHits = (attacker.routeHits ?? 0) + attacker.combo; attacker.routeLife = MOVES.light.startup; }
+            else if (attacker.routeLife > 0 && --attacker.routeLife === 0) attacker.routeHits = 0;
             finishCombo(s, attacker);
+        }
         // A blockstring's route (counted in damage()) ends once the rival is free again.
         if (target.stun === 0 && target.blockstun === 0 && attacker.combo === 0 && Object.keys(attacker.usedMoves).length)
             attacker.usedMoves = {};

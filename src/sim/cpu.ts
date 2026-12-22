@@ -4,10 +4,11 @@ import { A, FLOOR } from './constants';
 import { HITBOX_DATA } from './geometry';
 import { COMBAT_STYLES, MOVES, bodySpread, shotOrigin } from './roster';
 import { cpuRandom, ensureCpuMemory } from './cpuState';
+import { matchGravity } from './matchRules';
 import type { CombatState, CpuMemory, Fighter, Projectile } from './types';
 
 export const CPU_SKILLS = [1, 4, 7, 10] as const;
-export const CPU_SKILL_VERSION = 5;
+export const CPU_SKILL_VERSION = 6;
 export const CPU_DIFFICULTIES = [
     { name: 'Easy', skill: 1 }, { name: 'Normal', skill: 4 },
     { name: 'Hard', skill: 7 }, { name: 'Expert', skill: 10 },
@@ -55,6 +56,20 @@ const REPEAT_WINDOW = 180;
  * skill): Easy 60 wins before and 48 after, skill 2.5 (story chapter 1) 51 and 28, Normal 1 and 0.
  */
 const LOW_SPAM_FROM = 2, LOW_SPAM_SPAN = 6, LOW_SPAM_GUARD = .7, LOW_SPAM_LOW = .9, LOW_SPAM_PUNISH = .6;
+/**
+ * Jump-ins (see `antiAir` in `decide`). A rival who keeps jumping in is felt like the repeated lows: by the
+ * second jump the CPU answers at least this share of them and spots them as early as Expert does, at every
+ * difficulty. Win rates over 192 matches, Easy/Normal/Hard/Expert, before and after: the jumping bot in
+ * tests/cpu-exploits.test.ts 99/92/80/72% and 73/39/34/25%, a bot that only repeats one dive 99/90/12/4% and
+ * 66/17/1/0%.
+ */
+const JUMP_HABIT_SPAN = 2, JUMP_HABIT_ANSWER = .8;
+/** How close a rival in the air has to be, now or when the launcher comes out, to be treated as a jump-in. */
+const JUMP_IN_GAP = 170;
+/** A rival's jump covers about 200 px and their air attack 100 more, so a cast inside this lands them on it. */
+const JUMP_CAST_GAP = 300;
+/** Frames after a guarded dive in which the rival's follow-up, a sweep as they land, is guarded low. */
+const DIVE_FOLLOW_UP = 30;
 
 /**
  * Where the nearest rival projectile is in time: `eta` frames until it reaches this fighter (-1 when
@@ -112,9 +127,10 @@ export function advanceCpuState(s: CombatState): void {
             memory.attackRoll = cpuRandom(memory); memory.lowRoll = cpuRandom(memory);
             memory.habits.attacks++; memory.habits.lows += Number(!!move?.low);
             memory.habits.projectiles += Number(!!move?.projectile);
+            if (!grounded(p) && p.move!.aim === 'down') memory.habits.dives = (memory.habits.dives ?? 0) + 1;
         }
         memory.attackKey = p.move ? newAttack ? `${p.move.id}:${s.frame}` : memory.attackKey : '';
-        if (!grounded(p) && !memory.airborne) { memory.jumpRoll = cpuRandom(memory); memory.habits.jumps++; }
+        if (!grounded(p) && !memory.airborne) { memory.jumpRoll = cpuRandom(memory); if (!p.stun) memory.habits.jumps++; }
         memory.airborne = !grounded(p);
         const hold = s.throwState;
         const caught = hold?.phase === 'hold' && hold.victim === slot;
@@ -218,7 +234,8 @@ function decide(s: CombatState, slot: 0 | 1, skill: number): number {
     const outJabbed = rivalJab.range - bodySpread(current.id) > light.range - bodySpread(f.id) || rivalJab.startup < light.startup;
     // It is for a rival walking in on the ground: a crouching jab passes under a jump-in, so a rival
     // who keeps jumping is met with the standing jab as before.
-    const jumpy = memory.habits.jumps * 4 > memory.habits.attacks;
+    // One jump-in brings an air attack and a string of three, and there is the odd poke in between.
+    const jumpy = memory.habits.jumps * 6 > memory.habits.attacks;
     // Up close the same holds for speed alone: a kit whose crouching jab is its faster one uses it more.
     const outSped = tuning.skill >= 4 && rivalJab.startup < light.startup && lowJab.startup < light.startup;
     const pokeGap = tuning.skill >= 4 && outJabbed && closing > 2 && !jumpy && memory.readRoll >= 1 - LONG_POKE_SHARE
@@ -283,6 +300,10 @@ function decide(s: CombatState, slot: 0 | 1, skill: number): number {
     }
     // Finishing our own guard stun is a tactile opportunity, not a peek at the
     // rival's future input. Buffer a short punish only at the end of that stun.
+    // A guarded dive leaves the rival first to act, and crouching: the guard stays down for what follows.
+    const guarded = memory.blocks.at(-1);
+    if (guarded?.move === 'airHeavy' && memory.combatTicks - guarded.tick < DIVE_FOLLOW_UP && grounded(f) && grounded(current) &&
+        !current.stun && !current.blockstun && seen.lowRoll < Math.max(tuning.low, JUMP_HABIT_ANSWER * Number(jumpy))) return away | A.down;
     if (f.blockstun) {
         if (f.blockstun > 2) return guard;
         // The same move guarded twice in three seconds is a habit: punish it reliably.
@@ -304,6 +325,36 @@ function decide(s: CombatState, slot: 0 | 1, skill: number): number {
         if (reach < meleeGap(heavy.range) && open > heavy.startup + 1) return A.heavy;
         if (reach < meleeGap(medium.range) && open > medium.startup + 1) return A.medium;
         return lightReaches ? low ? A.down | A.light : A.light : 0;
+    }
+    /**
+     * The answer to a rival jumping in: a launcher timed to meet them on the way down, a guard until then,
+     * and only the guard when their attack will be out first. Null when nobody is jumping in, or when this
+     * jump was not read (one seeded roll per jump, the published anti-air chance).
+     */
+    function antiAir(): number | null {
+        const habit = jumpy ? Math.min(1, memory!.habits.jumps / JUMP_HABIT_SPAN) : 0;
+        // A jump is a change of position, so it is tracked like range is; an expected one is spotted sooner.
+        const delay = Math.round(tuning.track + (Math.min(anchors[3].track, tuning.track) - tuning.track) * habit);
+        const sight = memory!.observations.find(o => o.frame >= s.frame - delay);
+        if (!sight || sight.y >= FLOOR || current.stun || current.reaction) return null;
+        const elapsed = memory!.combatTicks - sight.combatTick, launcher = getMove(f, 'launcher'), gravity = matchGravity(s);
+        let x = sight.x, y = sight.y, vy = sight.vy;
+        const fall = (frames: number) => { for (let i = 0; i < frames && y < FLOOR; i++) { vy += gravity; y += vy; x += sight.vx; } };
+        const gap = () => Math.abs(x - f.x) - spread;
+        fall(elapsed);
+        if (y >= FLOOR) return null;
+        const near = gap() < JUMP_IN_GAP;
+        fall(launcher.startup);
+        const answered = Math.max(tuning.antiAir, JUMP_HABIT_ANSWER * habit);
+        // A dive drops under the launcher before it is active, and so does an attack that is already out.
+        const diver = (memory!.habits.dives ?? 0) * 2 > memory!.habits.jumps;
+        const beaten = !!sight.move && sight.startup - sight.age - elapsed <= launcher.startup;
+        if (sight.jumpRoll < answered && !diver && !beaten) {
+            const inFront = (x - f.x) * (sight.x - f.x) >= 0;
+            if (inFront && vy > 0 && y < FLOOR && gap() < meleeGap(launcher.range)) return A.launcher;
+            return gap() < JUMP_IN_GAP ? A.block : null;
+        }
+        return near && sight.jumpRoll < Math.max(tuning.guard, answered) ? A.block : null;
     }
     function castSafe(): boolean {
         // Only a rival who has been seen to cast can answer with one.
@@ -334,6 +385,8 @@ function decide(s: CombatState, slot: 0 | 1, skill: number): number {
         if (rank === 2) return approach | (settled < Math.min(meleeGap(heavy.range), meleeGap(medium.range) + 30) + 10 ? A.heavy : 0);
     }
     if (f.move) return 0;
+    const answer = grounded(f) && !shotDue ? antiAir() : null;
+    if (answer !== null) return answer;
     const incoming = seen.move && projectedAge < seen.startup + seen.active;
     // A cast is answered below, by its arrival time: backing off from the wind-up only hands over space.
     if (incoming && !casting && distance < 220 && seen.attackRoll < guardChance) {
@@ -392,7 +445,8 @@ function decide(s: CombatState, slot: 0 | 1, skill: number): number {
     if (f.pips === 3 && pulse && (tuning.skill >= 7 || (tuning.skill >= 4 && memory.choice < .5)) &&
         (!incoming || unsafe) && Math.abs(seen.x - f.x) - bodySpread(current.id) < getMove(f, 'special').range) return A.special;
     if (grounded(f) && memory.readRoll < tuning.read) {
-        if (closing > 2 && !tracked.move) {
+        // Against a rival who jumps in, the medium swings under them: hold it and answer the jump.
+        if (closing > 2 && !tracked.move && !jumpy) {
             // Stop-hit: a rival walking into range without attacking runs into a medium. Once
             // they are close enough to jab first, the swing is too late and a guard in place is not.
             const jabbed = getMove(current, 'light').range - bodySpread(current.id) + closing * 3;
@@ -427,7 +481,7 @@ function decide(s: CombatState, slot: 0 | 1, skill: number): number {
     // at which a rival casting at the same moment would land theirs before ours has recovered. That
     // depends on both kits: how long our cast commits us, how early theirs releases, how fast it
     // flies and where it starts. Two level shots at the same height cancel each other and are safe.
-    if (distance > 240 && castSafe() && !projectileActive && !shotKnown && memory.choice < .65) return A.bolt | (f.hp > seen.hp && distance < 340 && !shell ? away : 0);
+    if (distance > (jumpy ? JUMP_CAST_GAP : 240) && castSafe() && !projectileActive && !shotKnown && memory.choice < .65) return A.bolt | (f.hp > seen.hp && distance < 340 && !shell ? away : 0);
     if (distance > 200 && memory.choice > .65 && f.dashLock === 0) return dashIn;
     return approach;
 }

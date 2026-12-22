@@ -12,11 +12,11 @@ let checks=0;
 // 87-unit crouched hurtbox and 10-unit projectile half-height mean standing
 // mouth centers below 97 units intersect it. Pin the reviewed lane outcomes
 // here rather than computing expectations from the runtime collision helper. In pairs,
-// which body leads makes the lane facing-dependent. These are explicit expected
-// collision outcomes, independent of the runtime overlap calculation.
+// which body leads differs by facing, but both sides fire from the lower mouth, so a
+// crouching rival is hit from either side (SIM-05; it was the right side only). These are
+// explicit expected collision outcomes, independent of the runtime overlap calculation.
 const lowStandingFaces=new Set([
- 'zepump/1','peterpan/1','solanadelray/1',
- ...['guest07','guest13','crapto','reverend','willuminati','prim','benjamin','maxbiggums','xav','rainman','fiatfudder','godether','cyberviber','realityarchitect','mrgoldrobe'].flatMap(id=>[`${id}/1`,`${id}/-1`]),
+ ...['zepump','peterpan','solanadelray','guest07','guest13','crapto','reverend','willuminati','prim','benjamin','maxbiggums','xav','rainman','fiatfudder','godether','cyberviber','realityarchitect','mrgoldrobe'].flatMap(id=>[`${id}/1`,`${id}/-1`]),
 ]);
 const check=(name,fn)=>{fn();checks++;console.log('PASS:',name);};
 function fresh(id='rivet',face=1){const s=createState(id,'cpu');s.fighters[0].x=face===1?200:1080;s.fighters[1].x=face===1?1100:180;s.fighters[0].facing=face;return s;}

@@ -1178,7 +1178,12 @@ export const isCrouchingSpit = (f:Fighter) => isHorizontalSpit(f.id) && f.y>=FLO
 /** Where a cast leaves its fighter, relative to the root. Combat data shared by the step and by the CPU's guard timing. */
 export const shotOrigin = (f:Fighter):{forward:number;height:number} => {
     const style=COMBAT_STYLES[f.id].projectile;
-    return isCrouchingSpit(f)?CROUCH_SPIT_ORIGINS[f.id]!:style.originByFacing?.[f.facing===1?'right':'left']??style.origin??(f.id==='rivet'?{forward:44,height:109}:f.id==='vela'?{forward:59,height:103}:isPairedFighter(f.id)?{forward:bodySpread(f.id)+65,height:75}:{forward:34,height:95});
+    if(isCrouchingSpit(f))return CROUCH_SPIT_ORIGINS[f.id]!;
+    // These pairs swap front members by facing. Both sides fire at one height, or a crouching rival is
+    // hit from one side only; it is the lower mouth, so the shot meets a crouch like every other pair's.
+    const sides=style.originByFacing;
+    if(sides)return {forward:sides[f.facing===1?'right':'left'].forward,height:Math.min(sides.left.height,sides.right.height)};
+    return style.origin??(f.id==='rivet'?{forward:44,height:109}:f.id==='vela'?{forward:59,height:103}:isPairedFighter(f.id)?{forward:bodySpread(f.id)+65,height:75}:{forward:34,height:95});
 };
 
 /** Effective kits are independent of generated intake-list tuning values. */
