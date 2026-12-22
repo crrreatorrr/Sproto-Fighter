@@ -52,10 +52,13 @@ function poseAtlasSplit(): Plugin {
  * Files under public/ that checks and authoring scripts read but the game never
  * requests. They stay in the repository; this keeps Vite's public-folder copy
  * from shipping them in dist/. Paths are relative to public/; a trailing `*.ext`
- * matches every file with that extension directly in the folder.
+ * matches every file with that extension directly in the folder. A folder's path
+ * leaves out the whole folder.
  * scripts/dist-content-check.mjs proves the build still has every runtime file.
  */
 export const DIST_EXCLUDE = [
+  // Early versions of the separate Sproto Arcade game. Nothing in the game links to them.
+  'arcade',
   // Superseded campaign maps; src/campaignMap.ts loads only campaign-map-250.webp.
   // campaign-map-smoke keeps the originals in the repository.
   'story/campaign-map.webp',
@@ -107,7 +110,7 @@ function distExclude(patterns: readonly string[]): Plugin {
     closeBundle() {
       const root = fileURLToPath(new URL('.', import.meta.url));
       const out = isAbsolute(outDir) ? outDir : join(root, outDir);
-      for (const pattern of patterns) for (const target of expandPattern(out, pattern)) rmSync(join(out, target), {force: true});
+      for (const pattern of patterns) for (const target of expandPattern(out, pattern)) rmSync(join(out, target), {recursive: true, force: true});
     },
   };
 }

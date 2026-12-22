@@ -128,6 +128,10 @@ const fallbackOnly = new Set(['fighters/pose-atlas.json']);
 const stripped = !existsSync(join(dist, 'fighters', 'poses'));
 for (const path of literal) if (!(stripped && fallbackOnly.has(path)) && !existsSync(file('/' + path)) && !existsSync(file('/' + webpCopy(path)))) missing.push(`path in built code: /${path}`);
 
+// --- Left out on purpose --------------------------------------------------
+// The old arcade games stay in public/arcade/ but never ship (vite.config.ts DIST_EXCLUDE).
+if (existsSync(join(dist, 'arcade'))) missing.push('old arcade games still shipped: arcade/');
+
 // --- Release build -------------------------------------------------------
 // 700 → 710 MB for the audio overhaul's new clips, stingers, layers and ambience (about 8–12 MB).
 const budgetMb = Number(process.env.DIST_BUDGET_MB ?? 710);
