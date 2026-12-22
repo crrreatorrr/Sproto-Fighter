@@ -450,6 +450,6 @@ Run `npm run dev` and open `/arcade/index.html` to choose between three games.
 For offline play, open `public/arcade/index.html` in a browser.
 These are early versions of the separate Sproto Arcade game. The build leaves them out of `dist/`.
 
-- **Box Barrage** is the four-boss rush ending with Bot Sales. Horizontal fire is automatic. Press C for a tracking missile (2-second cooldown) and V for a tracking bomb (3-second cooldown). Colored boxes mark projectiles and rising floor hazards.
+- **Box Barrage** is the four-boss rush ending with Sproto Sales. Horizontal fire is automatic. Press C for a tracking missile (2-second cooldown) and V for a tracking bomb (3-second cooldown). Colored boxes mark projectiles and rising floor hazards.
 - **The Long Way Home** is the original 99-backdrop run-and-gun campaign.
 - **Tidebreak Marina** is an endless pier run with a checkpoint each lap.
