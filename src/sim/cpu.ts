@@ -8,7 +8,7 @@ import { matchGravity } from './matchRules';
 import type { CombatState, CpuMemory, Fighter, Projectile } from './types';
 
 export const CPU_SKILLS = [1, 4, 7, 10] as const;
-export const CPU_SKILL_VERSION = 6;
+export const CPU_SKILL_VERSION = 7;
 export const CPU_DIFFICULTIES = [
     { name: 'Easy', skill: 1 }, { name: 'Normal', skill: 4 },
     { name: 'Hard', skill: 7 }, { name: 'Expert', skill: 10 },
@@ -58,12 +58,14 @@ const REPEAT_WINDOW = 180;
 const LOW_SPAM_FROM = 2, LOW_SPAM_SPAN = 6, LOW_SPAM_GUARD = .7, LOW_SPAM_LOW = .9, LOW_SPAM_PUNISH = .6;
 /**
  * Jump-ins (see `antiAir` in `decide`). A rival who keeps jumping in is felt like the repeated lows: by the
- * second jump the CPU answers at least this share of them and spots them as early as Expert does, at every
- * difficulty. Win rates over 192 matches, Easy/Normal/Hard/Expert, before and after: the jumping bot in
- * tests/cpu-exploits.test.ts 99/92/80/72% and 73/39/34/25%, a bot that only repeats one dive 99/90/12/4% and
- * 66/17/1/0%.
+ * second jump the CPU answers at least this share of them and spots them as early as Expert does. The
+ * share is the full one from Normal up and softer below it (`jumpAnswer`). Win rates over 192 matches,
+ * Normal/Hard/Expert, before and after: the jumping bot in tests/cpu-exploits.test.ts 92/80/72% and
+ * 39/34/25%, a bot that only repeats one dive 90/12/4% and 17/1/0%. Easy stays easy: 99% and 90% for both.
  */
-const JUMP_HABIT_SPAN = 2, JUMP_HABIT_ANSWER = .8;
+const JUMP_HABIT_SPAN = 2, JUMP_HABIT_ANSWER = .8, JUMP_HABIT_BEGINNER = .45;
+/** The full answer from Normal (4) up, and a softer one up to skill 2, where the story's first fight is. */
+const jumpAnswer = (skill: number) => JUMP_HABIT_ANSWER - (JUMP_HABIT_ANSWER - JUMP_HABIT_BEGINNER) * Math.min(1, Math.max(0, 4 - skill) / 2);
 /** How close a rival in the air has to be, now or when the launcher comes out, to be treated as a jump-in. */
 const JUMP_IN_GAP = 170;
 /** A rival's jump covers about 200 px and their air attack 100 more, so a cast inside this lands them on it. */
@@ -303,7 +305,7 @@ function decide(s: CombatState, slot: 0 | 1, skill: number): number {
     // A guarded dive leaves the rival first to act, and crouching: the guard stays down for what follows.
     const guarded = memory.blocks.at(-1);
     if (guarded?.move === 'airHeavy' && memory.combatTicks - guarded.tick < DIVE_FOLLOW_UP && grounded(f) && grounded(current) &&
-        !current.stun && !current.blockstun && seen.lowRoll < Math.max(tuning.low, JUMP_HABIT_ANSWER * Number(jumpy))) return away | A.down;
+        !current.stun && !current.blockstun && seen.lowRoll < Math.max(tuning.low, jumpAnswer(tuning.skill) * Number(jumpy))) return away | A.down;
     if (f.blockstun) {
         if (f.blockstun > 2) return guard;
         // The same move guarded twice in three seconds is a habit: punish it reliably.
@@ -345,7 +347,7 @@ function decide(s: CombatState, slot: 0 | 1, skill: number): number {
         if (y >= FLOOR) return null;
         const near = gap() < JUMP_IN_GAP;
         fall(launcher.startup);
-        const answered = Math.max(tuning.antiAir, JUMP_HABIT_ANSWER * habit);
+        const answered = Math.max(tuning.antiAir, jumpAnswer(tuning.skill) * habit);
         // A dive drops under the launcher before it is active, and so does an attack that is already out.
         const diver = (memory!.habits.dives ?? 0) * 2 > memory!.habits.jumps;
         const beaten = !!sight.move && sight.startup - sight.age - elapsed <= launcher.startup;
