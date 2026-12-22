@@ -41,12 +41,16 @@ cannot be P1 until recruited; CPU rival selection is unrestricted.
 The first rival plays at CPU skill 2 and the regular fights rise to 3.83. Each
 chapter's closing fight and every gauntlet has its own calibrated skill, from 4.0
 to 7.0, and the finale plays at 3.95 (`STORY_START_SKILL`, `STORY_ROUTE_END`,
-`STORY_BOSS_OFFSETS` and `STORY_FINAL_SKILL` in `src/difficulty.ts`). Every third cleared encounter also recruits one fighter
+`STORY_BOSS_OFFSETS` and `STORY_FINAL_SKILL` in `src/difficulty.ts`). The higher number
+on a closing fight is deliberate: rivals differ in strength at the same skill, so each was
+set by measuring. The finale, two bouts in a row, is still the fight the reference bot wins
+least (`node scripts/difficulty-curve.mjs --repeats 20`). Every third cleared encounter also recruits one fighter
 from far down the route (never from the last two chapters, a gauntlet or a
 Relic-only fighter), so the roster opens faster than one fighter per win; that
 fighter still has to be beaten to clear their own encounter. On a campaign played in
-order that gives 52 bonus recruits, the last with encounter 156; after that every
-fighter the bonus can pick has been recruited. The bonus comes
+order that gives 52 bonus recruits, the last with encounter 156. The bonus works back
+from the end of chapter 6 while the player works forward, so by then the two have met and
+every fighter it can pick has been recruited. The bonus comes
 with the win itself, so loading an existing save recruits nobody. The last standard rival of each chapter fights with a 60-second clock under
 that chapter's rule (double meter, low gravity, sudden death or reflected
 projectiles; chapter 3 keeps standard rules); the transformed bosses keep their
@@ -321,7 +325,7 @@ bands that must fall as difficulty rises.
   sheets, menu frames, buttons and power sprites load lossless WebP copies; the
   font is WOFF2. The PNG/TTF originals stay in `public/` for the checks and are
   left out of `dist/` (`DIST_EXCLUDE` in `vite.config.ts`, which also drops
-  check-only manifests). After adding or changing a portrait, stage, animation
+  check-only manifests and story panels no cutscene shows). After adding or changing a portrait, stage, animation
   sheet, menu image or power sprite, run `python3 scripts/build-images.py`
   (needs Pillow, and fontTools with brotli for the font); `portraits-smoke`,
   `stage-previews-smoke` and `media-copies-smoke` catch stale copies.
