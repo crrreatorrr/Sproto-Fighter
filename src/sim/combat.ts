@@ -8,6 +8,12 @@ import { BALANCE_KITS } from './roster';
 import { specialContactDamage } from './balance';
 import { HITBOX_DATA } from './geometry';
 export const THROW_BREAK_FRAMES = 7;
+/** A combo that dropped and restarted before the rival could answer knocks down at this many hits, counted over all its restarts. */
+export const ROUTE_KNOCKDOWN_HITS = 8;
+/** Free frames after which a dropped combo is forgotten: the quickest jab's startup, plus the two frames a jump waits before it leaves the floor. */
+export const ROUTE_MEMORY_FRAMES = MOVES.light.startup + 2;
+/** Free frames (one second) before a route that ended in that knockdown deals full damage again. */
+export const ROUTE_SPENT_FRAMES = 60;
 export const makeFighter = (id: FighterId, x: number, facing: number): Fighter => ({ id, x, y: FLOOR, vx: 0, vy: 0, facing, hp: 1000, slow:0, reaction:null, throwInvuln:0, strikeInvuln:0, stun: 0, blockstun: 0, move: null, prev: 0, input: 0, buffer: 0, bufferLife: 0, bufferInput:0, usedMoves:{}, dashCanceled:false, jumpBuffer: 0, jumpDelay: 0, airJumps: 0, dash: 0, dashLock: 0, dashBuffer:0, dashDirection:facing, runDirection:0, riseDelay:0, pips: 0, combo: 0, comboDamage: 0, lastFinisher: false, routeHits: 0, routeLife: 0, chargeEligible: true, best: 0, flash: 0 });
 export function createState(id: PlayableFighterId = 'rivet', mode: Mode = 'cpu', opponent?: PlayableFighterId): CombatState { if (!PLAYABLE_FIGHTERS.includes(id) || (opponent && !PLAYABLE_FIGHTERS.includes(opponent)))
     throw new Error('Unknown roster selection.'); return { cpu:[createCpuMemory(104729),createCpuMemory(130363)], throwState:null, frame: 0, fighters: [makeFighter(id, 380, 1), makeFighter(opponent ?? (id === 'rivet' ? 'vela' : 'rivet'), 900, -1)], projectiles: [], effects: [], freeze: 0, mode, winner: null, notice: 'LIGHT → MEDIUM → FINISHER', noticeLife: 220 }; }
@@ -197,7 +203,9 @@ export function damage(s: CombatState, index: number, m: Move, kind: MoveId, pro
     const finalSpecial=kind==='special' && a.move?.wave===COMBAT_STYLES[a.id].specialFrames.length-1;
     const juggleEnd=!!s.matchDepth && s.matchDepth.juggles[1-index]>=8;
     if(juggleEnd){b.vy=10;b.stun=Math.max(b.stun,20);}
-    const hard=juggleEnd||!!m.finisher||finalSpecial||b.hp===0||b.reaction?.kind==='knockdown';
+    // Scaling alone still let a frame-perfect corner route run to the KO. An unbroken combo never gets here with routeHits.
+    const routeEnd=(a.routeHits??0)>0&&a.routeHits+a.combo+1>=ROUTE_KNOCKDOWN_HITS;
+    const hard=juggleEnd||routeEnd||!!m.finisher||finalSpecial||b.hp===0||b.reaction?.kind==='knockdown';
     if(hard && grounded(b) && !m.launch){
         b.y=FLOOR-1;b.vy=kind==='sweep'?-5:kind==='airHeavy'?6:-8;
     }
