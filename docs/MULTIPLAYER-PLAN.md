@@ -1,8 +1,9 @@
 # Online multiplayer plan
 
 Status: implemented (3 November 2026). Phases A–G are built and tested
-end to end against a local hub. The hub side lives on the metaverse-hub branch
-`claude/sproto-online-duels` and is **not merged or deployed**. Goal: online
+end to end against a local hub. The hub side (`server/modules/src/sproto_duel.ts`)
+has since been merged into metaverse-hub's `main`; online play has not been tested
+against a deployed hub. Goal: online
 1v1 that feels as good as playing on one machine. That means rollback netcode,
 no visible stutter, fast matchmaking, and results the server can trust.
 

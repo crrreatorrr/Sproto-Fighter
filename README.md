@@ -1,12 +1,13 @@
 # Sproto Arena
 
-A local TypeScript / Canvas 2D fighting game with **255 installed fighters**,
-CPU/practice opponents, 70 selectable arenas and a campaign that grows with the installed roster.
-No game engine, multiplayer transport or deployment.
+A TypeScript / Canvas 2D fighting game with **255 installed fighters**,
+CPU/practice opponents, local versus, [online duels](#online-play), **121 selectable arenas**
+and a campaign that grows with the installed roster. No game engine. Everything except online
+play and hub rewards works without the hub.
 
-**Satoshi Sprototo, Xalt and Poto Cai Cai** are campaign opponents with 104 drawings each, including custom entrance8, mouth-spit8 and death16 sequences. Defeat each in the Verse to recruit them for play. [Animation and combat QA](docs/LATE-NAMED-NOV02-QA.md).
+**Satoshi Sprototo, Xalt and Poto Cai Cai** are campaign opponents with 104 drawings each, including custom entrance8, mouth-spit8 and death16 sequences. Defeat each in the Bar chapter (encounters 196 to 198) to recruit them for play. [Animation and combat QA](docs/LATE-NAMED-NOV02-QA.md).
 
-**Three new Ranch maps:** Dawn Orchard, Stormwind Mill and Moonlit Creek Crossing are selectable under The Ranch and appear in its story chapter. The Ranch now has seven stage choices. Artwork and prompts: `art/ranch-nov02/`.
+**Three new Ranch maps:** Dawn Orchard, Stormwind Mill and Moonlit Creek Crossing are selectable under The Ranch and appear in its story chapter. The Ranch now has 13 stage choices. Artwork and prompts: `art/ranch-nov02/`.
 
 ## Play locally
 
@@ -37,13 +38,15 @@ is a late rival. Every story win, including a God Mode win, recruits the defeate
 fighter and opens the next encounter. Locked fighters can be previewed but
 cannot be P1 until recruited; CPU rival selection is unrestricted.
 
-The first rival plays at CPU skill 2 and the route rises to 3.83, with each
-chapter's closing fight and every gauntlet a step above it and the finale at
-3.95 (`STORY_START_SKILL`, `STORY_ROUTE_END` and `STORY_FINAL_SKILL` in
-`src/difficulty.ts`). Every third cleared encounter also recruits one fighter
+The first rival plays at CPU skill 2 and the regular fights rise to 3.83. Each
+chapter's closing fight and every gauntlet has its own calibrated skill, from 4.0
+to 7.0, and the finale plays at 3.95 (`STORY_START_SKILL`, `STORY_ROUTE_END`,
+`STORY_BOSS_OFFSETS` and `STORY_FINAL_SKILL` in `src/difficulty.ts`). Every third cleared encounter also recruits one fighter
 from far down the route (never from the last two chapters, a gauntlet or a
 Relic-only fighter), so the roster opens faster than one fighter per win; that
-fighter still has to be beaten to clear their own encounter. The bonus comes
+fighter still has to be beaten to clear their own encounter. On a campaign played in
+order that gives 52 bonus recruits, the last with encounter 156; after that every
+fighter the bonus can pick has been recruited. The bonus comes
 with the win itself, so loading an existing save recruits nobody. The last standard rival of each chapter fights with a 60-second clock under
 that chapter's rule (double meter, low gravity, sudden death or reflected
 projectiles; chapter 3 keeps standard rules); the transformed bosses keep their
@@ -88,11 +91,11 @@ assets are retained. Boss animation sequences and the Nick/Juicy pre-fight scene
 remain in their established order.
 
 The non-story selector groups all **121 installed backgrounds** into eight zones,
-including every approved story panorama and 48 new Higgsfield variations (six per zone). Story encounter previews offer a scenery chooser; the default follows contiguous regional scenery blocks. Choices are session-only and leave opponent order, combat rules and saves unchanged. Ranch has its original arena plus the
-lantern-lit barn, green paddock and dusty farmhouse yard. Story scenery advances
+including every approved story panorama and 48 new Higgsfield variations (six per zone). Story encounter previews offer a scenery chooser; the default follows contiguous regional scenery blocks. Choices are session-only and leave opponent order, combat rules and saves unchanged. Ranch has its original arena plus 12
+variations, among them the lantern-lit barn, green paddock and dusty farmhouse yard. Story scenery advances
 between sequential boss bouts while preserving their order and saves. The current
-route uses 60 of 61 story locations; Pearl Incubation Chamber is available in free
-play, with only four Hatchery bouts currently installed.
+route uses 102 of 112 story locations. The other 10 are Verse scenes, which that
+chapter's two encounters do not reach by default. The Hatchery chapter has 29 encounters.
 
 See the [stage catalogue checkpoint](docs/STAGE-CATALOGUE-20261102.md) for exact
 counts, file mappings, checks and browser-verification limits.
@@ -106,7 +109,9 @@ Every fight opens with both fighters' original profile pictures and names,
 including twins and each bout of the sequential story bosses. The versus preview
 waits for Enter, the Continue button or gamepad A. Space and gamepad Start do not dismiss it.
 A **3, 2, 1, FIGHT!** countdown follows. Entrances play during the countdown;
-combat starts on FIGHT. Escape pauses either introduction. Rounds have no time limit.
+combat starts on FIGHT. Escape pauses either introduction. Rounds have no
+time limit, except the 60-second clock in **Best of 3** and in the story fights
+that carry a chapter rule.
 
 ## Controls
 
@@ -211,7 +216,7 @@ Try J → K → L close to a standing dummy, or U → W → J → K → L for an
 Attacks buffer for 8 simulation frames, with hit/block cancels and bounded
 juggles. Organic spit travels horizontally even when crouching or airborne.
 Yannix emits a horizontal forehead mind beam. Other projectiles retain their
-own trajectories. All rounds are untimed.
+own trajectories.
 
 Gameplay changes are being evaluated in staged drafts described in
 [the gameplay plan](docs/GAMEPLAY-PLAN-20261105.md) and [measurement notes](docs/balance/README.md).
@@ -302,7 +307,8 @@ bands that must fall as difficulty rises.
   match being played are pinned; other bodies are
   released past 16 bodies or 160 MB. See [loading measurements](docs/perf/README.md).
 - `src/storyProgress.ts`, `storyMode.ts`, `campaignMap.ts`: saves, progression,
-  placeholder scenes and a real 100-node map. `stageVariants.ts` maps approved
+  28 illustrated cutscenes (`storyCutsceneCatalog.ts`) and a map with one marker for
+  each of the 248 encounters. `stageVariants.ts` maps approved
   scenes without changing opponent/save identities.
 - `src/selectionMenu.ts`, `arcadeSelection.css`: original portraits, stats,
   full-height twin previews, random choices and stage selection.
@@ -328,7 +334,7 @@ bands that must fall as difficulty rises.
 npm run check      # TypeScript
 npm run test:all   # vitest, then every check under scripts/ in parallel
 npm run test:fast  # the same without the four slow roster-wide audits
-node scripts/run-all.mjs throw duo   # only checks whose name matches
+node scripts/run-all.mjs throw duo   # only checks whose name matches; a check that skips itself says SKIP
 QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   # one fixed dev-server port per worker
 ```
 
@@ -372,7 +378,7 @@ a result the server verified. Tickets have no real-money value.
 
 - Settings → Online sets the input delay (2 frames by default; raise it on
   unstable connections).
-- The status line shows the link (DIRECT or RELAY), ping and rollback frames.
+- The status line shows the link (DIRECT or RELAYED), ping and rollback frames.
 - After a match, **Rematch →** pairs you with the same opponent if they choose
   it too.
 - Online rounds cannot pause. Leaving a live online match forfeits it after a
@@ -415,13 +421,13 @@ NAKAMA_URL=http://127.0.0.1:7350 HUB_DATABASE_URL=postgres://... node scripts/on
 
 ## Metaverse Hub integration
 
-The optional hub adapter uses the vendored `@metaverse/hub-sdk` 0.12.0 (see `vendor/hub-sdk/VENDOR.md`). A hub that never answers no longer holds a visit open: the SDK gives up after 15 seconds, and story progress made meanwhile stays in this browser. Story progress (cleared encounters, recruited fighters, God Mode) belongs to whoever plays: a visit from the hub saves it to that hub account, in this browser and in the account's cloud save, so it loads on any device and never shows up in another account. Play without a hub session keeps its own progress in this browser, and so does progress saved before accounts did; it never moves into an account. `src/storyProgress.ts` advances progress only through the SDK's `createProgressStore`. A linked visit can return to the hub, earn Tickets for defeating a story boss, and earn the Tidebreaker Belt after defeating Halloween 2008 (encounter 223, in the Hatchery chapter). That report still sends `world: 1`, the server's Belt rule from when Halloween 2008 was the first rival; it is a fixed wire value, not the chapter. The client reports `fighter.boss_defeated` for the ten bosses the hub lists (`STORY_BOSSES` in `src/hub/config.ts`: the three Relic guardians, Golden Sproto, the art duo, Nick, Juicy, Morelight and VMU); the server pays 20 Tickets once per boss per day and the toast shows what it credited. Ordinary CPU wins report nothing, because the hub has no rule that pays them (its `fighter_win` ceiling is 0). CPU difficulty and first-clear travel as event data for a future per-difficulty rule. Losses, draws, practice and God Mode award no hub rewards: an assisted round reports nothing, so the SDK's `godMode` option is not needed (sending the event with it would still grant the Belt, and a hub without `trust_godmode_tickets` would pay it). God Mode still saves local story progression normally.
+The optional hub adapter uses the vendored `@metaverse/hub-sdk` 0.13.0 (see `vendor/hub-sdk/VENDOR.md`). A hub that never answers no longer holds a visit open: the SDK gives up after 15 seconds, and story progress made meanwhile stays in this browser. Story progress (cleared encounters, recruited fighters, God Mode) belongs to whoever plays: a visit from the hub saves it to that hub account, in this browser and in the account's cloud save, so it loads on any device and never shows up in another account. Play without a hub session keeps its own progress in this browser, and so does progress saved before accounts did; it never moves into an account. `src/storyProgress.ts` advances progress only through the SDK's `createProgressStore`. A linked visit can return to the hub, earn Tickets for defeating a story boss, and earn the Tidebreaker Belt after defeating Halloween 2008 (encounter 223, in the Hatchery chapter). That report still sends `world: 1`, the server's Belt rule from when Halloween 2008 was the first rival; it is a fixed wire value, not the chapter. The client reports `fighter.boss_defeated` for the ten bosses the hub lists (`STORY_BOSSES` in `src/hub/config.ts`: the three Relic guardians, Golden Sproto, the art duo, Nick, Juicy, Morelight and VMU); the server pays 20 Tickets once per boss per day and the toast shows what it credited. Ordinary CPU wins report nothing, because the hub has no rule that pays them (its `fighter_win` ceiling is 0). CPU difficulty and first-clear travel as event data for a future per-difficulty rule. Losses, draws, practice and God Mode award no hub rewards: an assisted round reports nothing, so the SDK's `godMode` option is not needed (sending the event with it would still grant the Belt, and a hub without `trust_godmode_tickets` would pay it). God Mode still saves local story progression normally.
 
 Five fighters require Hub Relics for new player recruitment:
 
 | Relic (game) | Unlocks |
 | --- | --- |
-| Tinubu's Crown (Sproto Duel) | Captain Sproto |
+| Tinubu's Crown (Sproto Duel) | Yelnacio Globulous |
 | Cone's Tip (NOBU: Saviour Dog) or Breakwater Coin (Sproto Arcade) | Pissing Sproto |
 | HPOS10I Core (HPOS10I) | Sun God |
 | Genesis Block Shard (The People's Bitcoin) | Captain Green |
