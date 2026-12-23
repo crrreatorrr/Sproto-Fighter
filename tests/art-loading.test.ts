@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 class HandImage {
   static all: HandImage[] = [];
   onload: (() => void) | null = null; onerror: (() => void) | null = null;
-  naturalWidth = 0; naturalHeight = 0; width = 0; height = 0;
+  naturalWidth = 0; naturalHeight = 0; width = 0; height = 0; complete = true;
   private url = '';
   constructor() { HandImage.all.push(this); }
   get src() { return this.url; }
@@ -106,6 +106,27 @@ describe('the fighter cache in packed builds (E7)', () => {
     for (const id of pinned) expect(released.has(id)).toBe(false);
   });
 
+  it('keeps the finished match in the picture until the next one is drawn, then releases it', async () => {
+    const { released, PLAYABLE_FIGHTERS, bodyAtlasIds, expand, ensurePoseAtlases, getPoseAtlasLoadStatus, setPoseAtlasCache, setPoseAtlasPresentation, drawPoseAtlas, POSE_ATLAS_CACHE_SMALL } = await packedBodies();
+    const { createState } = await import('../src/core');
+    const ctx = new Proxy({}, { get: () => () => undefined, set: () => true }) as unknown as CanvasRenderingContext2D;
+    // As render.ts draws a frame. True when both fighters could be drawn.
+    const draw = (state: ReturnType<typeof createState>) => { setPoseAtlasPresentation(null, state.fighters); return state.fighters.every(f => drawPoseAtlas(ctx, f, state.frame)); };
+    setPoseAtlasCache(POSE_ATLAS_CACHE_SMALL);
+    const [me, beaten, ...next] = PLAYABLE_FIGHTERS.slice(40, 45), finished = createState(me, 'cpu', beaten);
+    await ensurePoseAtlases([me, beaten], { pin: true });
+    expect(draw(finished)).toBe(true);
+    // The next bouts' bodies are in and pinned, but their scenery is not: the finished fight is still what the player sees.
+    await ensurePoseAtlases([me, ...next], { pin: true });
+    expect(getPoseAtlasLoadStatus().ids.length).toBeGreaterThan(expand([me, ...next]).size);
+    expect(draw(finished)).toBe(true);
+    // Its partners are not in the picture, so only the fighters are held on to.
+    expect(new Set(getPoseAtlasLoadStatus().ids)).toEqual(new Set([...expand([me, ...next]), ...bodyAtlasIds(beaten)]));
+    expect(draw(createState(me, 'cpu', next[0]))).toBe(true);
+    expect(new Set(getPoseAtlasLoadStatus().ids)).toEqual(expand([me, ...next]));
+    for (const id of bodyAtlasIds(beaten)) expect(released.has(id)).toBe(true);
+  });
+
   it('loads a standing pose for the picks only, and the Team Special partner with the full bodies', async () => {
     const { PLAYABLE_FIGHTERS, bodyAtlasIds, expand, ensurePoseAtlases, ensurePosePreviews, getPoseAtlasLoadStatus } = await packedBodies();
     const pick = PLAYABLE_FIGHTERS.find(id => expand([id]).size > bodyAtlasIds(id).length)!;
@@ -150,6 +171,10 @@ describe('backgrounds on a device short of memory', () => {
     expect(drawn(second)).toBe(canvases[0]);
     await variants.loadStoryLocation(third);
     expect([first, second, third].map(location => !!drawn(location))).toEqual([false, true, true]);
+    // The scenery being fought in stays, however many are loaded for the fights after it.
+    variants.setActiveStoryLocation(second);
+    for (const next of variants.STORY_LOCATIONS.slice(3, 6)) await variants.loadStoryLocation(next);
+    expect([second, third].map(location => !!drawn(location))).toEqual([true, false]);
   });
 });
 
@@ -168,6 +193,49 @@ describe('projectile sprites', () => {
     expect(new Set(files()).size).toBe(8);
     expect(files()).toHaveLength(8);
   });
+
+  it('covers whatever any fighter draws in a fight: shots, Team Specials with a chosen partner, and the KO', async () => {
+    const { PLAYABLE_FIGHTERS, COMBAT_STYLES, A, createState, step } = await import('../src/core');
+    // What a launch loads for each shape, from a fresh module every time.
+    const loadedFor = new Map<string, string[]>();
+    for (const shape of new Set(PLAYABLE_FIGHTERS.map(id => COMBAT_STYLES[id].projectile.shape))) {
+      vi.resetModules(); HandImage.all = [];
+      await (await import('../src/powerArt')).ensurePowerArt([shape]);
+      loadedFor.set(shape, files() as string[]);
+    }
+    // The fights themselves run with every sprite in, noting which ones are drawn.
+    const { ensurePoseAtlases } = await packedBodies();
+    await (await import('../src/powerArt')).ensurePowerArt();
+    const { render } = await import('../src/render');
+    const drawn = new Set<string>(), nothing = () => undefined;
+    const context: CanvasRenderingContext2D = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (kept, key) => key === 'drawImage' ? (image: HandImage) => { if (image.src?.includes('/fighters/powers/')) drawn.add(image.src.split('/').at(-1)!); }
+        : key === 'measureText' ? () => ({ width: 10 }) : /^create/.test(String(key)) ? () => ({ addColorStop: nothing }) : kept[key] ?? nothing,
+      set: (kept, key, value) => { kept[key] = value; return true; },
+    }) as unknown as CanvasRenderingContext2D;
+    // The arena behind them is painted on a canvas of its own.
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
+    const everything = new Set<string>();
+    for (const [i, id] of PLAYABLE_FIGHTERS.entries()) {
+      const at = (n: number) => PLAYABLE_FIGHTERS[(i + n) % PLAYABLE_FIGHTERS.length], rival = at(1);
+      await ensurePoseAtlases([id, rival, at(7)]);
+      drawn.clear();
+      const play = (setUp: (state: ReturnType<typeof createState>) => void, inputs: [number, number], frames: number) => {
+        const state = createState(id, 'versus', rival), [p1, p2] = state.fighters;
+        p1.x = 460; p2.x = 760; setUp(state);
+        for (let frame = 0; frame < frames; frame++) { step(state, frame ? [0, 0] : inputs); render(context, state); }
+      };
+      play(() => undefined, [A.bolt, 0], 60);
+      play(() => undefined, [0, A.bolt], 60);
+      play(state => { state.fighters[0].pips = 3; state.fighters[0].partner = at(7); state.fighters[1].hp = 1; }, [A.special, 0], 150);
+      play(state => { state.fighters[1].pips = 3; state.fighters[0].hp = 1; }, [0, A.special], 150);
+      const loaded = new Set([id, rival].flatMap(fighter => loadedFor.get(COMBAT_STYLES[fighter].projectile.shape)!));
+      expect([...drawn].filter(file => !loaded.has(file)), `${id} against ${rival}`).toEqual([]);
+      for (const file of drawn) everything.add(file);
+    }
+    // Every sprite was really drawn by some fight, so the check above saw them all.
+    expect(everything.size).toBe(8);
+  }, 120000);
 
   it('gives every shape that render.ts draws from the shared atlas that atlas', async () => {
     const generic = [.../genericRanged=new Set\(\[([^\]]+)\]/.exec(readFileSync('src/render.ts', 'utf8'))![1].matchAll(/'(\w+)'/g)].map(match => match[1]);

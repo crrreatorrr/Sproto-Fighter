@@ -161,15 +161,16 @@ buttons read Beam, Ball, Shield and Jump. A pause, a round change, a cancelled
 touch, a lost window or a turned phone lets go of everything; losing the window
 also pauses a local round, turning the phone does not. *Controller settings → Touch
 controls* sets when they show (automatic: while touch is the last input used), their
-size and opacity, and a left-handed mirror, saved under `sproto-arena-touch`. The
-controls play player 1 only: in local versus a controller or keyboard plays player 2.
+size and opacity, and a left-handed mirror, saved under `sproto-arena-touch`. On a
+phone the pause button stays even when the rest is switched off. The controls play
+player 1 only: in local versus a controller or keyboard plays player 2.
 They sit inside the notch and home-bar insets, beside the picture in landscape and
 under it in portrait. `src/touchInput.ts` turns fingers into action bits (no DOM),
 `src/touchControls.ts` draws them, and `stepTo` in `src/main.ts` adds them to the
 keyboard and controller mask, so the simulation and its hashes never see touch.
 
 **Graphics.** *Settings → Graphics* draws the same 1280 × 720 scene on a full
-(High), 960 × 540 (Balanced) or 640 × 360 (Low, fewer effects) canvas. Automatic is
+(High), 960 × 540 (Balanced) or 640 × 360 (Low, with a cheaper hit flash) canvas. Automatic is
 High on every computer, Balanced on phones and tablets and Low on very weak ones,
 and on a touch device it steps down once more if a fight stays slow
 (`src/graphics.ts`, `src/deviceProfile.ts`). It is presentation only.

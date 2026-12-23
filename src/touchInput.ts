@@ -45,8 +45,11 @@ export function padDirection(dx: number, dy: number, r: number, held = 0): numbe
 const overDirection = (mask: number, bits: number) => mask & ~((bits & HORIZONTAL ? HORIZONTAL : 0) | (bits & VERTICAL ? VERTICAL : 0)) | bits;
 
 interface Finger {
-    /** `resting` was steering when releaseAll dropped it and steers again on its next move; `spent` does nothing until it lifts. */
-    role: 'pad' | 'resting' | 'slide' | 'sticky' | 'spent';
+    /**
+     * `resting` was steering when releaseAll dropped it and steers again on its next move. `waiting` does so from the
+     * pad's centre once it moves over the pad: the pad went elsewhere, or came after the finger. `spent` does nothing until it lifts.
+     */
+    role: 'pad' | 'resting' | 'waiting' | 'slide' | 'sticky' | 'spent';
     /** The pad centre this finger steers from (see PAD_FOLLOW). */
     originX: number; originY: number;
     /** Index of the button it holds, or -1. */
@@ -64,10 +67,16 @@ export class TouchInput {
     /** Pressed since the last take(), even if already released. */
     private pressed = 0;
 
-    /** Use these controls from now on. Every finger is dropped: where it rests means something else now. */
+    /**
+     * Use these controls from now on. Nothing stays held, for where a finger rests may mean something else now, but a
+     * thumb that was steering does so again on its next move over the pad. Any other finger has to lift and press again.
+     */
     setLayout(layout: TouchLayout): void {
+        const before = this.layout?.pad, { x, y, r } = layout.pad;
         this.releaseAll();
-        this.fingers.clear();
+        // Where only the buttons changed (a boss form), the thumb goes on from the centre it had.
+        const moved = !before || Math.hypot(before.x - x, before.y - y) + Math.abs(before.r - r) >= 1;
+        if (moved) for (const finger of this.fingers.values()) if (finger.role === 'resting') finger.role = 'waiting';
         this.layout = layout;
     }
 
@@ -95,10 +104,24 @@ export class TouchInput {
         return true;
     }
 
+    /**
+     * A moving finger that came down before the controls were there to hear it. True when it is over a free pad and
+     * steers from now on. A button never takes one: an attack needs a press of its own.
+     */
+    adopt(id: number, x: number, y: number): boolean {
+        if (this.fingers.has(id) || this.padFinger !== null || this.hit(x, y) !== 'pad') return false;
+        this.fingers.set(id, { role: 'waiting', originX: 0, originY: 0, button: -1 });
+        this.move(id, x, y);
+        return true;
+    }
+
     move(id: number, x: number, y: number): void {
         const finger = this.fingers.get(id);
         if (!finger || !this.layout) return;
-        if (finger.role === 'resting' && this.padFinger === null) { finger.role = 'pad'; this.padFinger = id; }
+        if (this.padFinger === null && (finger.role === 'resting' || (finger.role === 'waiting' && this.hit(x, y) === 'pad'))) {
+            if (finger.role === 'waiting') { finger.originX = this.layout.pad.x; finger.originY = this.layout.pad.y; }
+            finger.role = 'pad'; this.padFinger = id;
+        }
         if (finger.role === 'pad') this.steer(finger, x, y);
         else if (finger.role === 'slide') {
             const next = this.slideTarget(finger.button, x, y);
@@ -128,7 +151,8 @@ export class TouchInput {
      */
     releaseAll(): void {
         for (const finger of this.fingers.values()) {
-            finger.role = finger.role === 'pad' || finger.role === 'resting' ? 'resting' : 'spent';
+            if (finger.role === 'pad') finger.role = 'resting';
+            else if (finger.role !== 'resting' && finger.role !== 'waiting') finger.role = 'spent';
             finger.button = -1;
         }
         this.centre();

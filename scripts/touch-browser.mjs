@@ -15,6 +15,13 @@ try {
   await page.waitForFunction(() => !document.getElementById('partner-picker').hidden, null, { timeout: 60000 });
   await tap('#partner-confirm');
   await page.waitForFunction(() => !!document.querySelector('.versus-screen:not([hidden])'), null, { timeout: 120000 });
+  // The versus card can be paused by finger too; nothing but the pause button lies over it.
+  const pausable = () => page.waitForFunction(() => { const r = document.querySelector('.tc-pause').getBoundingClientRect(); return r.width >= 44 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.tc-pause') && !document.querySelector('.tc-pad').getClientRects().length; }, null, { timeout: 5000 });
+  const paused = () => page.waitForFunction(() => !document.getElementById('overlay').hidden, null, { timeout: 5000 });
+  await pausable();
+  await tap('.tc-pause');
+  await paused();
+  await tap('#start');
   await tap('.versus-screen:not([hidden]) button');
   await page.waitForFunction(() => window.neonRelay.presentationSnapshot().phase === 'fight' && window.neonRelay.snapshot().frame > 0, null, { timeout: 60000 });
 
@@ -111,6 +118,18 @@ try {
   await page.waitForFunction(() => { const el = document.querySelector('.touch-controls'); return el.hidden || getComputedStyle(el).display === 'none'; }, null, { timeout: 5000 });
   await page.touchscreen.tap(422, 200);
   await page.waitForFunction(() => { const el = document.querySelector('.touch-controls'); return !el.hidden && getComputedStyle(el).display !== 'none'; }, null, { timeout: 5000 });
+
+  // Switched off, the controls go but a phone keeps its pause button: nothing else there can stop a practice fight.
+  const mode = value => page.evaluate(value => { const select = document.getElementById('touch-mode'); select.value = value; select.dispatchEvent(new Event('change')); }, value);
+  await mode('off');
+  await pausable();
+  await tap('.tc-pause');
+  await paused();
+  await tap('#start');
+  await mode('auto');
+  await page.touchscreen.tap(422, 200);
+  await page.waitForFunction(() => document.querySelector('.tc-pad').getClientRects().length > 0, null, { timeout: 5000 });
+  await steps(3);
 
   // Two fingers moving apart must not zoom the page, and nothing scrolls it.
   await down(1, { x: 380, y: 200 }); await down(2, { x: 460, y: 200 });

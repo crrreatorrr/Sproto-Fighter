@@ -135,7 +135,7 @@ export function pictureBox(canvas: Box, objectPosition = '50% 50%'): Box {
 export interface TouchControlsOptions {
     /** The pause button was pressed. */
     onPause(): void;
-    /** A finger landed on a control: the player is using touch (switches the prompts over). */
+    /** A finger landed on the pad or a button, or a thumb that was there before them began to steer: the player fights by touch. */
     onTouch?(): void;
     settings?: Partial<TouchSettings>;
 }
@@ -147,9 +147,11 @@ export interface TouchControlsView {
     readonly specialReady: boolean;
     /** False online, where nobody can pause. */
     readonly canPause: boolean;
+    /** Show the pause button alone: no pad, no buttons, no input. For controls that are switched off, the versus card and story scenes. */
+    readonly pauseOnly?: boolean;
 }
 export interface TouchControls {
-    /** The action bits for one simulation step (see TouchInput.take); 0 while hidden. */
+    /** The action bits for one simulation step (see TouchInput.take); 0 while the pad and buttons are not there. */
     take(): number;
     /** Let go of everything. A thumb still on the pad steers again on its next move; a held button must be pressed again. */
     release(): void;
@@ -169,7 +171,9 @@ const LIT_FRAMES = 4;
 export function createTouchControls(host: HTMLElement, options: TouchControlsOptions): TouchControls {
     const touch = new TouchInput();
     let settings = cleanTouchSettings(options.settings);
-    let view: TouchControlsView = { visible: false, boss: false, specialReady: false, canPause: true };
+    let view: Required<TouchControlsView> = { visible: false, boss: false, specialReady: false, canPause: true, pauseOnly: false };
+    /** The pad and the buttons are there, not just the pause button. */
+    const playing = () => view.visible && !view.pauseOnly;
     /** The controls have to be measured again before the next frame. */
     let stale = true;
     let measured: readonly number[] = [];
@@ -183,6 +187,7 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
         parent.append(element);
         return element;
     };
+    const name = (label: HTMLElement, text: string): void => { label.textContent = text; label.classList.toggle('is-long', text.length > 7); };
     const root = document.createElement('div');
     root.className = 'touch-controls'; root.hidden = true;
     root.setAttribute('role', 'group'); root.setAttribute('aria-label', 'Touch fight controls');
@@ -198,7 +203,7 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
     const knob = part('tc-knob', padFace);
     const spots = (Object.keys(BUTTON_SPOTS) as TouchAction[]).map(action => {
         const element = part('tc-button', buttons), face = part('tc-face', element), label = part('tc-label', face, 'span'), { x, y, r } = BUTTON_SPOTS[action];
-        element.dataset.action = action; label.textContent = touchPrompt(action);
+        element.dataset.action = action; name(label, touchPrompt(action));
         for (const [name, value] of [['--x', x], ['--y', y], ['--r', r]] as const) element.style.setProperty(name, String(value));
         lights.set(A[action], { element, frames: 0 });
         return { action, element, label };
@@ -238,6 +243,7 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
         const pauseTop = inHud ? Math.max(safe.top, picture.top) + 2 : Math.min(pictureEnd + 6, safe.bottom - pauseSize);
         pause.style.width = pause.style.height = px(pauseSize);
         pause.style.left = px(pauseRight - pauseSize - outer.left); pause.style.top = px(pauseTop - outer.top);
+        if (!playing()) return;
 
         const circle = (element: HTMLElement): Circle => {
             const { left, top, width, height } = element.getBoundingClientRect();
@@ -245,7 +251,7 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
         };
         const layout: TouchLayout = { pad: circle(pad), buttons: spots.filter(s => !s.element.hidden).map(s => ({ action: s.action, ...circle(s.element) })) };
         const numbers = [layout.pad, ...layout.buttons].flatMap(c => [c.x, c.y, c.r]);
-        // A text line that wrapped somewhere else must not make the player let go.
+        // A text line that wrapped somewhere else must not make the player let go of a button.
         if (numbers.length === measured.length && numbers.every((n, i) => Math.abs(n - measured[i]) < .5)) return;
         measured = numbers;
         touch.setLayout(layout);
@@ -263,9 +269,11 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
     }
 
     const release = () => touch.releaseAll();
-    const fingers = new Set<number>();
+    /** The fingers TouchInput knows, and those of them that landed before the controls were there. */
+    const fingers = new Set<number>(), early = new Set<number>();
     let pauseFinger: number | null = null, pausedAt = -Infinity;
-    const lose = (id: number) => { touch.cancel(id); fingers.delete(id); if (id === pauseFinger) pauseFinger = null; };
+    const forget = (id: number) => { fingers.delete(id); early.delete(id); };
+    const lose = (id: number) => { touch.cancel(id); forget(id); if (id === pauseFinger) pauseFinger = null; };
     /** The window went away or turned: no lift may ever arrive for the fingers on it, so they are forgotten altogether. */
     const drop = () => { release(); for (const id of [...fingers]) lose(id); pauseFinger = null; stale = true; };
     const onHidden = () => { if (document.hidden) drop(); };
@@ -276,7 +284,7 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
         if (!view.visible) return;
         // Pause works on release, like any button. A mouse or a screen reader presses it with a click instead.
         if (onPauseButton(event.target)) { if (event.pointerType !== 'mouse') pauseFinger = event.pointerId; return; }
-        if (!plays(event) || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        if (view.pauseOnly || !plays(event) || (event.pointerType === 'mouse' && event.button !== 0)) return;
         event.preventDefault();
         if (!touch.down(event.pointerId, event.clientX, event.clientY)) return;
         fingers.add(event.pointerId);
@@ -284,14 +292,23 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
         try { root.setPointerCapture(event.pointerId); } catch { /* The finger already lifted; its pointerup follows. */ }
         options.onTouch?.();
     });
-    root.addEventListener('pointermove', event => {
-        if (!view.visible) return;
-        touch.move(event.pointerId, event.clientX, event.clientY);
-        if (fingers.has(event.pointerId)) seen |= touch.held() & ~(A.up | A.down | A.left | A.right);
-    });
-    // Lifts are heard on the window, so a finger is forgotten even when the controls were hidden under it.
+    // Moves and lifts are heard on the window. A finger belongs to whatever it touched first, so one laid down on the
+    // versus card is never heard here on the overlay, and a lift has to count even while the controls are hidden.
+    const onMove = (event: PointerEvent) => {
+        if (!playing()) return;
+        const { pointerId: id, clientX: x, clientY: y } = event;
+        if (fingers.has(id)) touch.move(id, x, y);
+        else {
+            if (event.pointerType !== 'touch' || id === pauseFinger || !touch.adopt(id, x, y)) return;
+            fingers.add(id); early.add(id);
+            options.onTouch?.();
+        }
+        seen |= touch.held() & ~(A.up | A.down | A.left | A.right);
+    };
+    /** What an early thumb landed on may scroll; the browser would then take the finger away as soon as it steers. */
+    const onTouchMove = (event: TouchEvent) => { if (early.size && playing() && event.cancelable) event.preventDefault(); };
     const onUp = (event: PointerEvent) => {
-        touch.up(event.pointerId); fingers.delete(event.pointerId);
+        touch.up(event.pointerId); forget(event.pointerId);
         if (event.pointerId !== pauseFinger) return;
         pauseFinger = null;
         const { left, top, right, bottom } = pause.getBoundingClientRect();
@@ -314,11 +331,11 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
     pause.addEventListener('click', event => { if (view.visible && view.canPause && !(event.timeStamp - pausedAt < 700)) options.onPause(); });
 
     let armed = false, observer: ResizeObserver | null = null;
-    /** Listen outside the overlay only once the controls have been shown. None of these stop an event. */
+    /** Listen outside the overlay only once the controls have been shown. */
     function arm(): void {
         if (armed) return;
         armed = true;
-        window.addEventListener('pointerup', onUp, true); window.addEventListener('pointercancel', onCancel, true);
+        window.addEventListener('pointermove', onMove, true); window.addEventListener('pointerup', onUp, true); window.addEventListener('pointercancel', onCancel, true);
         window.addEventListener('blur', drop); window.addEventListener('pagehide', drop);
         window.addEventListener('orientationchange', drop); window.addEventListener('resize', remeasure);
         document.addEventListener('visibilitychange', onHidden);
@@ -328,7 +345,7 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
         const canvas = host.querySelector('canvas');
         if (canvas) observer.observe(canvas);
     }
-    /** Measured on the next frame. If a control really moved, that lets go of every finger. */
+    /** Measured on the next frame. If a control really moved, nothing stays held (see TouchInput.setLayout). */
     function remeasure(): void { stale = true; }
 
     function style(): void {
@@ -339,22 +356,29 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
     style();
 
     return {
-        take: () => view.visible ? touch.take() : 0,
+        take: () => playing() ? touch.take() : 0,
         release,
         update(next) {
-            const { visible, boss, specialReady, canPause } = next, before = view;
+            const { visible, boss, specialReady, canPause, pauseOnly = false } = next, before = view, played = playing();
             // main.ts may pass the same object each frame, so keep a copy, and only when something changed.
-            if (visible !== before.visible || boss !== before.boss || specialReady !== before.specialReady || canPause !== before.canPause) view = { visible, boss, specialReady, canPause };
+            if (visible !== before.visible || boss !== before.boss || specialReady !== before.specialReady || canPause !== before.canPause || pauseOnly !== before.pauseOnly) view = { visible, boss, specialReady, canPause, pauseOnly };
             if (visible !== before.visible) {
                 root.hidden = !visible;
                 host.classList.toggle('touch-controls-on', visible);
-                if (visible) { arm(); stale = true; }
-                else { release(); pauseFinger = null; seen = 0; for (const light of lights.values()) { light.frames = 0; light.element.classList.remove('is-down'); } }
+                // Only while they show, so that nothing else on the page scrolls less smoothly for it.
+                if (visible) { arm(); stale = true; window.addEventListener('touchmove', onTouchMove, active); }
+                else { pauseFinger = null; window.removeEventListener('touchmove', onTouchMove); }
             }
+            if (view !== before) {
+                host.classList.toggle('touch-pause-only', visible && pauseOnly);
+                pad.hidden = buttons.hidden = pauseOnly;
+            }
+            if (playing()) stale ||= !played;
+            else if (played) { release(); seen = 0; for (const light of lights.values()) { light.frames = 0; light.element.classList.remove('is-down'); } }
             if (boss !== before.boss) {
                 for (const { action, element, label } of spots) {
                     element.hidden = boss && BOSS_LABELS[action] === null;
-                    if (!element.hidden) label.textContent = touchPrompt(action, boss);
+                    if (!element.hidden) name(label, touchPrompt(action, boss));
                 }
                 root.classList.toggle('is-boss', boss);
                 stale = true;
@@ -366,16 +390,17 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
             paint();
         },
         setSettings(next) { settings = cleanTouchSettings(next, settings); style(); },
-        get touched() { return touch.touched; },
+        get touched() { return playing() && touch.touched; },
         element: root,
         destroy() {
             release();
             observer?.disconnect();
+            window.removeEventListener('pointermove', onMove, true); window.removeEventListener('touchmove', onTouchMove);
             window.removeEventListener('pointerup', onUp, true); window.removeEventListener('pointercancel', onCancel, true);
             window.removeEventListener('blur', drop); window.removeEventListener('pagehide', drop);
             window.removeEventListener('orientationchange', drop); window.removeEventListener('resize', remeasure);
             document.removeEventListener('visibilitychange', onHidden);
-            host.classList.remove('touch-controls-on', 'touch-controls-tall');
+            host.classList.remove('touch-controls-on', 'touch-controls-tall', 'touch-pause-only');
             root.remove();
         },
     };

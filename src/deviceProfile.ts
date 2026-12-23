@@ -16,7 +16,7 @@ export interface DeviceHints {
     /** navigator.deviceMemory in GB, or null where the browser hides it (Safari, Firefox). */
     readonly memory: number | null;
     readonly cores: number | null;
-    /** The player asked the browser to use less data, or the connection is 2G / 3G. */
+    /** The player asked the browser to use less data; on a touch device a 2G / 3G connection counts too. */
     readonly saveData: boolean;
 }
 
@@ -38,12 +38,14 @@ export function readDeviceHints(source: HintSource = globalThis as HintSource): 
     try {
         const nav = (source.navigator ?? {}) as { deviceMemory?: unknown; hardwareConcurrency?: unknown; connection?: { saveData?: unknown; effectiveType?: unknown } };
         const width = positive(source.screen?.width), height = positive(source.screen?.height);
+        const touchFirst = !!source.matchMedia?.('(pointer: coarse)').matches;
         return {
-            touchFirst: !!source.matchMedia?.('(pointer: coarse)').matches,
+            touchFirst,
             shortSide: width !== null && height !== null ? Math.min(width, height) : Infinity,
             memory: positive(nav.deviceMemory),
             cores: positive(nav.hardwareConcurrency),
-            saveData: nav.connection?.saveData === true || /^(slow-2g|2g|3g)$/.test(String(nav.connection?.effectiveType ?? '')),
+            // A computer on a distant connection may be reported as 3G as well, and there it says little.
+            saveData: nav.connection?.saveData === true || (touchFirst && /^(slow-2g|2g|3g)$/.test(String(nav.connection?.effectiveType ?? ''))),
         };
     } catch {
         return { touchFirst: false, shortSide: Infinity, memory: null, cores: null, saveData: false };

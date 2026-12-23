@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { A, FLOOR, createState, hashState, step, type Action, type CombatState } from '../src/core';
 import { DOUBLE_TAP_FRAMES, DoubleTapDash } from '../src/localInput';
 import { BUTTON_SPOTS, PAD_RADIUS } from '../src/touchControls';
-import { ANGLE_HYSTERESIS, HORIZONTAL_MAX_DEGREES, PAD_FOLLOW, SLIDE_ACTIONS, TouchInput, VERTICAL_MIN_DEGREES, padDirection, type TouchAction, type TouchLayout } from '../src/touchInput';
+import { ANGLE_HYSTERESIS, HORIZONTAL_MAX_DEGREES, PAD_FOLLOW, PAD_REACH, SLIDE_ACTIONS, TouchInput, VERTICAL_MIN_DEGREES, padDirection, type TouchAction, type TouchLayout } from '../src/touchInput';
 
 /** The real button spots at 30px a unit, with the pad on the left. */
 const UNIT = 30, PAD = { x: 100, y: 250, r: PAD_RADIUS * UNIT }, MIDDLE = { x: 700, y: 250 };
@@ -163,14 +163,14 @@ describe('short taps', () => {
     touch.up(2); touch.down(3, ...toward(A.up)); touch.up(3); touch.down(4, ...toward(A.down)); touch.up(4);
     expect(touch.take()).toBe(A.down);
     // A long random mash with four fingers, some lost without a lift.
+    const clashes: number[] = [], clash = (mask: number) => (mask & (A.left | A.right)) === (A.left | A.right) || (mask & (A.up | A.down)) === (A.up | A.down);
     let seed = 7; const random = (n: number) => (seed = seed * 48271 % 2147483647) % n;
     for (let i = 0; i < 4000; i++) {
       const id = random(4), x = random(260), y = 120 + random(260);
       [() => touch.down(id, x, y), () => touch.move(id, x, y), () => touch.move(id, x, y), () => touch.up(id), () => touch.cancel(id), () => { if (!random(9)) touch.releaseAll(); }][random(6)]();
-      for (const mask of random(3) ? [touch.held()] : [touch.held(), touch.take()]) {
-        expect(mask & (A.left | A.right)).not.toBe(A.left | A.right); expect(mask & (A.up | A.down)).not.toBe(A.up | A.down);
-      }
+      clashes.push(...(random(3) ? [touch.held()] : [touch.held(), touch.take()]).filter(clash));
     }
+    expect(clashes).toEqual([]);
     for (let id = 0; id < 4; id++) touch.up(id);
     touch.take(); expect(touch.take()).toBe(0); expect(touch.touched).toBe(false);
   });
@@ -191,10 +191,9 @@ describe('movement pad', () => {
     touch.move(1, ...degrees(edge - ANGLE_HYSTERESIS + 1)); expect(touch.take()).toBe(A.right | A.up);
     touch.move(1, ...degrees(edge - ANGLE_HYSTERESIS - 1)); expect(touch.take()).toBe(A.right);
     touch.move(1, ...degrees(edge - 1)); expect(touch.take()).toBe(A.right);
-    for (let angle = 0; angle < 360; angle++) for (let held = 0; held < 16; held++) {
-      const bits = padDirection(Math.cos(angle * Math.PI / 180), Math.sin(angle * Math.PI / 180), 1, held);
-      expect(bits).toBeGreaterThan(0); expect(bits & 3).not.toBe(3); expect(bits & 12).not.toBe(12);
-    }
+    const given = new Set<number>();
+    for (let angle = 0; angle < 360; angle++) for (let held = 0; held < 16; held++) given.add(padDirection(Math.cos(angle * Math.PI / 180), Math.sin(angle * Math.PI / 180), 1, held));
+    expect([...given].sort((a, b) => a - b)).toEqual([...DIRECTIONS].sort((a, b) => a - b));
   });
 
   it('follows a thumb that drifts away, so turning back is a short move, and starts from the middle again next time', () => {
@@ -256,12 +255,42 @@ describe('letting go', () => {
     touch.up(1); expect(touch.take()).toBe(0);
   });
 
-  it('lets go of everything when the layout changes', () => {
+  it('lets go of everything when the layout changes, and gives the pad back to the thumb that moves on it but no button to its finger', () => {
+    // A boss form: other buttons, the same pad.
     const touch = make();
-    touch.down(1, ...toward(A.right)); touch.down(2, ...at('light')); touch.setLayout({ ...LAYOUT, buttons: LAYOUT.buttons.slice(1) });
-    touch.move(1, ...toward(A.left)); touch.move(2, ...at('medium'));
+    touch.down(1, ...toward(A.right)); touch.down(2, ...at('light')); touch.down(3, ...at('block')); touch.setLayout({ ...LAYOUT, buttons: LAYOUT.buttons.slice(1) });
     expect(touch.held()).toBe(0); expect(touch.take()).toBe(0);
-    touch.down(3, ...toward(A.left)); expect(touch.take()).toBe(A.left);
+    touch.move(2, ...at('medium')); touch.move(3, ...at('block')); expect(touch.take()).toBe(0);
+    touch.move(1, ...toward(A.right, .75)); expect(touch.take()).toBe(A.right);
+    touch.up(2); touch.down(2, ...at('medium')); expect(touch.take()).toBe(A.right | A.medium);
+    touch.up(1); touch.up(2); touch.up(3); expect(touch.take()).toBe(0); expect(touch.touched).toBe(false);
+  });
+
+  it('steers from the middle of a pad that went elsewhere, once the thumb is over it', () => {
+    const touch = make(), away = { x: PAD.x + PAD.r * 1.2, y: PAD.y, r: PAD.r };
+    // Dragged far to the right, so the old centre came along; the new pad has its own.
+    touch.down(1, ...toward(A.right)); touch.move(1, PAD.x + PAD.r * 2.4, PAD.y); touch.setLayout({ ...LAYOUT, pad: away });
+    touch.move(1, away.x - PAD.r * .6, away.y); expect(touch.take()).toBe(A.left);
+    touch.setLayout({ ...LAYOUT, pad: { ...PAD, x: PAD.x + 9999 } }); touch.releaseAll();
+    touch.move(1, ...toward(A.left)); expect(touch.take()).toBe(0);
+    touch.setLayout(LAYOUT); touch.move(1, ...toward(A.up)); expect(touch.take()).toBe(A.up);
+  });
+});
+
+describe('a finger that was there before the controls', () => {
+  it('steers as soon as it moves over the pad, until it lifts', () => {
+    const touch = make();
+    expect(touch.adopt(1, PAD.x + PAD.r * PAD_REACH + 1, PAD.y)).toBe(false); expect(touch.touched).toBe(false);
+    expect(touch.adopt(1, ...toward(A.right))).toBe(true); expect(touch.take()).toBe(A.right);
+    touch.move(1, ...toward(A.down)); expect(touch.take()).toBe(A.down); touch.up(1); expect(touch.take()).toBe(0); expect(touch.touched).toBe(false);
+  });
+
+  it('never presses a button, never takes the pad from another thumb and never changes what a known finger does', () => {
+    const touch = make();
+    for (const action of BUTTONS) expect(touch.adopt(1, ...at(action)), action).toBe(false);
+    touch.down(1, ...toward(A.left)); expect(touch.adopt(2, ...toward(A.right))).toBe(false); expect(touch.take()).toBe(A.left); touch.up(1);
+    touch.down(3, ...at('light')); touch.releaseAll(); expect(touch.adopt(3, ...toward(A.right))).toBe(false); expect(touch.take()).toBe(0);
+    expect(new TouchInput().adopt(1, ...toward(A.right))).toBe(false);
   });
 });
 
@@ -291,7 +320,7 @@ describe('touch in a real fight', () => {
   });
 
   it('brings out the moves that need a direction: low jab, low medium, sweep, launcher and diagonal', () => {
-    const chord = (bits: number, action: TouchAction) => { const p = new Player(); if (bits) p.touch.down(1, ...toward(bits)); p.touch.down(2, ...at(action)); return p.run(2).me; };
+    const chord = (bits: number, action: TouchAction, state = fight()) => { const p = new Player(state); if (bits) p.touch.down(1, ...toward(bits)); p.touch.down(2, ...at(action)); return p.run(2).me; };
     expect(chord(0, 'light').move?.id).toBe('light');
     expect(chord(A.down, 'light').move?.id).toBe('low');
     expect(chord(A.down, 'medium').move).toMatchObject({ id: 'medium', aim: 'down' });
@@ -300,8 +329,12 @@ describe('touch in a real fight', () => {
     expect(chord(0, 'launcher').move?.id).toBe('launcher');
     expect(chord(A.up, 'light').move?.id).toBe('launcher');
     expect(chord(A.up | A.right, 'medium').move).toMatchObject({ id: 'medium', aim: 'upForward' });
-    expect(chord(A.up, 'bolt').move).toMatchObject({ id: 'bolt', aim: 'up' });
-    expect(chord(A.down, 'bolt').move).toMatchObject({ id: 'bolt', aim: 'down' });
+    // An aimed ranged power follows the pad; one that travels level is fired from a jump instead.
+    const aimed = () => createState('bront', 'versus', 'rivet');
+    expect(chord(A.up, 'bolt', aimed()).move).toMatchObject({ id: 'bolt', aim: 'up' });
+    expect(chord(A.down, 'bolt', aimed()).move).toMatchObject({ id: 'bolt', aim: 'down' });
+    const level = new Player(); level.touch.down(1, ...toward(A.up)); level.touch.down(2, ...at('bolt')); level.run(6);
+    expect(level.me.y).toBeLessThan(FLOOR); expect(level.me.move?.id).toBe('bolt');
   });
 
   it('allows the thumbs of an up chord to land a frame apart', () => {
@@ -311,7 +344,7 @@ describe('touch in a real fight', () => {
 
   it('throws in all four directions', () => {
     for (const [bits, direction] of [[0, 'forward'], [A.right, 'forward'], [A.left, 'back'], [A.up, 'up'], [A.down, 'down']] as const) {
-      const p = new Player(); p.state.fighters[1].x = p.me.x + 90;
+      const p = new Player(); p.state.fighters[1].x = p.me.x + 60;
       if (bits) p.touch.down(1, ...toward(bits)); p.touch.down(2, ...at('grab')); p.run(12);
       expect(p.state.throwState?.direction, direction).toBe(direction);
     }
@@ -336,7 +369,7 @@ describe('touch in a real fight', () => {
 
   it('blocks standing and crouching with the Block button', () => {
     const attack = (rival: number, bits: number, block: boolean) => {
-      const p = new Player(fight(), 0); p.state.fighters[1].x = p.me.x + 100;
+      const p = new Player(fight(), 0); p.state.fighters[1].x = p.me.x + 60;
       if (bits) p.touch.down(1, ...toward(bits)); if (block) p.touch.down(2, ...at('block'));
       p.run(2); step(p.state, [p.touch.take(), rival]); let blocked = false;
       for (let i = 0; i < 20; i++) { step(p.state, [p.touch.take(), rival]); blocked ||= p.me.blockstun > 0; }
@@ -348,8 +381,44 @@ describe('touch in a real fight', () => {
     expect(attack(A.down | A.light, A.down, true)).toEqual({ blocked: true, hurt: false });
   });
 
+  /** Run until `done`, for at most two seconds. */
+  const until = (p: Player, done: () => boolean) => { for (let i = 0; i < 120 && !done(); i++) p.run(); expect(done()).toBe(true); };
+  const near = (rival = 0) => { const p = new Player(fight(), rival); p.state.fighters[1].x = p.me.x + 60; return p; };
+
+  it('earns a relay charge with one thumb sweep: Light, Medium, Finisher', () => {
+    const p = near();
+    p.touch.down(2, ...at('light')); until(p, () => p.me.combo === 1);
+    p.touch.move(2, ...at('medium')); until(p, () => p.me.combo === 2);
+    p.touch.move(2, ...at('heavy')); until(p, () => p.me.combo === 3);
+    p.touch.up(2); until(p, () => p.me.combo === 0); expect(p.me.pips).toBe(1);
+  });
+
+  it('cancels a hit into a dash, by double-tap or by the button, and a launcher or medium into a jump', () => {
+    const tapped = near(); tapped.touch.down(2, ...at('medium')); until(tapped, () => tapped.me.combo === 1); tapped.touch.up(2);
+    tapped.touch.down(1, ...toward(A.right)); tapped.run(3); tapped.touch.up(1); tapped.run(2); tapped.touch.down(1, ...toward(A.right)); until(tapped, () => tapped.me.dashCanceled);
+    const button = near(); button.touch.down(2, ...at('medium')); until(button, () => button.me.combo === 1); button.touch.up(2);
+    button.touch.down(1, ...toward(A.right)); button.touch.down(3, ...at('dash')); until(button, () => button.me.dashCanceled);
+    for (const action of ['launcher', 'medium'] as const) {
+      const p = near(); p.touch.down(2, ...at(action)); until(p, () => p.me.combo === 1); p.touch.up(2);
+      p.touch.down(1, ...toward(A.up)); until(p, () => p.me.y < FLOOR); expect(p.me.combo).toBe(1);
+    }
+  });
+
+  it('blocks by holding away, and chooses how long to stay down', () => {
+    const guard = near(); guard.touch.down(1, ...toward(A.left)); guard.run(1); let blocked = false;
+    for (let i = 0; i < 20; i++) { step(guard.state, [guard.touch.take(), A.medium]); blocked ||= guard.me.blockstun > 0; }
+    expect(blocked).toBe(true);
+    const onTheFloor = (bits: number) => {
+      const p = near(); step(p.state, [0, A.heavy]); if (bits) p.touch.down(1, ...toward(bits)); let frames = 0;
+      for (let i = 0; i < 200; i++) { p.run(); if (p.me.reaction && p.me.reaction.phase !== 'flight') frames++; }
+      return frames;
+    };
+    const plain = onTheFloor(0);
+    expect(plain).toBeGreaterThan(0); expect(onTheFloor(A.down)).toBeLessThan(plain); expect(onTheFloor(A.up)).toBeGreaterThan(plain);
+  });
+
   it('breaks a throw and fires a ready Team Special', () => {
-    const p = new Player(fight(), A.grab); p.state.fighters[1].x = p.me.x + 90;
+    const p = new Player(fight(), A.grab); p.state.fighters[1].x = p.me.x + 60;
     for (let i = 0; i < 30 && !p.state.throwState; i++) p.run();
     expect(p.state.throwState?.victim).toBe(0);
     p.touch.down(1, ...at('grab')); p.run(); expect(p.state.throwState).toBeNull(); expect(p.state.notice).toBe('THROW BREAK');

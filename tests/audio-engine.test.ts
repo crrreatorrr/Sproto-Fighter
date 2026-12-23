@@ -598,7 +598,8 @@ describe('streamed beds on phones and low-memory devices', () => {
             audio.prepareBed(bed);
             audio.direct(directive({ bed }));
             await flush();
-            expect(FakeMediaElement.all.filter(element => !element.paused).at(-1)!.src).toContain(FIGHT_BED_SPECS[bed].path);
+            // The bed before it may still be fading out on the other element.
+            expect(FakeMediaElement.all.filter(element => !element.paused).map(element => element.src)).toContainEqual(expect.stringContaining(FIGHT_BED_SPECS[bed].path));
         }
         // The two opened elements serve every bed.
         expect(FakeMediaElement.all).toHaveLength(2);

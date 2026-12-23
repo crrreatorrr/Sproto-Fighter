@@ -166,6 +166,8 @@ export interface PadFrame {
     readonly lost: readonly (1 | 2)[];
     /** A fresh press or a deliberate stick push on either pad (switches prompts to the controller). */
     readonly active: boolean;
+    /** The same for player 1's pad alone. */
+    readonly activeP1: boolean;
     /** How many pads are assigned to players. */
     readonly count: number;
 }
@@ -188,18 +190,18 @@ export class PadInput {
         for (const p of [0, 1] as const) {
             if (before[p] !== null && !(pads[before[p]!] && pads[before[p]!]!.connected !== false)) lost.push((p + 1) as 1 | 2);
         }
-        let active = false;
+        const busy = [false, false];
         const views = this.slots.map((index, p) => {
             if (index === null) { this.previous[p] = []; return null; }
             const pad = pads[index]!;
             const buttons = this.latch.read(index, readButtons(pad));
-            if (buttons.some((down, i) => down && !this.previous[p][i])) active = true;
+            if (buttons.some((down, i) => down && !this.previous[p][i])) busy[p] = true;
             const view = padView(pad.axes, buttons, this.deadzone);
-            if (Math.max(Math.abs(view.axes[0] ?? 0), Math.abs(view.axes[1] ?? 0)) >= MENU_STICK) active = true;
+            if (Math.max(Math.abs(view.axes[0] ?? 0), Math.abs(view.axes[1] ?? 0)) >= MENU_STICK) busy[p] = true;
             this.previous[p] = buttons;
             return view;
         });
-        return { p1: views[0], p2: views[1], lost, active, count: this.slots.filter(s => s !== null).length };
+        return { p1: views[0], p2: views[1], lost, active: busy[0] || busy[1], activeP1: busy[0], count: this.slots.filter(s => s !== null).length };
     }
 
     /** Ignore every button currently held on both pads until released (e.g. a screen just opened). */

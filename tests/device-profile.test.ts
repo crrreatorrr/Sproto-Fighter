@@ -26,6 +26,9 @@ it('reads a wish for less data and slow connections', () => {
   expect(browser(true, 390, 844, { connection: { saveData: true } }).saveData).toBe(true);
   expect(browser(true, 390, 844, { connection: { effectiveType: '3g' } }).saveData).toBe(true);
   expect(browser(true, 390, 844, { connection: { effectiveType: '4g' } }).saveData).toBe(false);
+  // A computer reports 3g for a distant server or a VPN too: only its own data saver counts.
+  expect(browser(false, 1512, 982, { connection: { effectiveType: '3g' } }).saveData).toBe(false);
+  expect(browser(false, 1512, 982, { connection: { saveData: true } }).saveData).toBe(true);
 });
 
 it('describes a desktop where nothing can be read, and never throws', () => {

@@ -9,7 +9,7 @@
 #fight-view.touch-controls-tall #game { object-position: 50% 0; }
 #fight-view.touch-controls-on #game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 /* A spoken line stays between the thumbs, or right under the picture. */
-#fight-view.touch-controls-on .story-bark { max-width: 32%; padding: 5px 8px; border-width: 2px; font-size: 13px; line-height: 1.25; }
+#fight-view.touch-controls-on:not(.touch-pause-only) .story-bark { max-width: 32%; padding: 5px 8px; border-width: 2px; font-size: 13px; line-height: 1.25; }
 #fight-view.touch-controls-tall .story-bark { top: calc(var(--tc-picture-end) + 4px); bottom: auto; max-width: 76%; }
 
 .touch-controls {
@@ -19,6 +19,9 @@
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
 }
 .touch-controls[hidden], .touch-controls [hidden] { display: none !important; }
+/* The pause button alone also lies over the versus card and a story scene, but never over the menu it opens. */
+#fight-view.touch-pause-only .touch-controls { z-index: 61; }
+#fight-view.touch-pause-only:has(#overlay:not([hidden])) .touch-controls { z-index: 10; }
 /* Inside the notch, the rounded corners and the home bar. */
 .tc-area {
   position: absolute;
@@ -68,11 +71,13 @@
 }
 .tc-face { inset: 0; display: grid; place-items: center; background: var(--rim); opacity: var(--tc-opacity); }
 .tc-face::before { content: ''; inset: 2px; background: #050913; }
-.tc-face::after { content: ''; inset: 4px; background: linear-gradient(var(--fill), #0b1224); }
+.tc-face::after { content: ''; inset: 3px; background: linear-gradient(var(--fill), #0b1224); }
 .tc-label {
-  position: relative; z-index: 1; font: 700 calc(.42 * var(--tc-unit))/1 'Pixelify Sans', monospace; letter-spacing: 0;
+  position: relative; z-index: 1; font: 700 calc(.44 * var(--r) * var(--tc-unit))/1 'Pixelify Sans', monospace; letter-spacing: 0;
   color: #f4f8ff; text-shadow: 1px 1px 0 #050913, -1px 1px 0 #050913, 1px -1px 0 #050913, -1px -1px 0 #050913; white-space: nowrap;
 }
+/* Eight letters (Finisher, Launcher) fit inside the rim of the smallest button too. */
+.tc-label.is-long { font-size: calc(.36 * var(--r) * var(--tc-unit)); letter-spacing: -.02em; }
 .tc-button[data-action=light] { --rim: #6db6ff; --fill: #1c4f8c; --lit: #6db6ff; }
 .tc-button[data-action=medium] { --rim: #ffdc55; --fill: #6d5418; --lit: #ffdc55; }
 .tc-button[data-action=heavy] { --rim: #ff6876; --fill: #7d2233; --lit: #ff6876; }

@@ -180,7 +180,7 @@ function mount(settings: Partial<TouchSettings> = {}) {
   const middle = (e: El) => { const b = e.getBoundingClientRect(); return { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 }; };
   const down = (id: number, on: El, extra = {}) => root.fire('pointerdown', { pointerId: id, pointerType: 'touch', button: 0, target: on, ...middle(on), ...extra });
   const up = (id: number, on: El = root) => win.fire('pointerup', { pointerId: id, pointerType: 'touch', target: on, ...middle(on) });
-  const move = (id: number, on: El) => root.fire('pointermove', { pointerId: id, pointerType: 'touch', target: root, ...middle(on) });
+  const move = (id: number, on: El, extra = {}) => win.fire('pointermove', { pointerId: id, pointerType: 'touch', target: root, ...middle(on), ...extra });
   return { host, root, controls, onPause, onTouch, button, pad: root.find('tc-pad'), pause: root.find('tc-pause'), down, up, move };
 }
 /** A point near the pad's edge, to the right. */
@@ -218,7 +218,10 @@ describe('touch controls on the page', () => {
     expect(root.fire('touchend', { target: pause, touches: [] }).preventDefault).toHaveBeenCalled();
     expect(root.fire('contextmenu').preventDefault).toHaveBeenCalled();
     expect(win.fire('pointerup', { pointerId: 9 }).preventDefault).not.toHaveBeenCalled();
-    expect([...win.listening, ...doc.listening].filter(type => /touch|contextmenu|pointerdown|pointermove/.test(type))).toEqual([]);
+    // Out on the page, a finger's scrolling is only stopped for a thumb that steers, and heard only while the controls show.
+    expect([...win.listening, ...doc.listening].filter(type => /touch|contextmenu|pointerdown/.test(type))).toEqual(['touchmove']);
+    expect(win.fire('touchmove').preventDefault).not.toHaveBeenCalled();
+    controls.update({ ...SHOWN, visible: false }); expect(win.listening).not.toContain('touchmove');
   });
 
   it('ignores a mouse unless the controls are set to On', () => {
@@ -243,17 +246,19 @@ describe('touch controls on the page', () => {
     expect(host.classList.contains('touch-controls-on')).toBe(true);
     down(1, pad, right(pad)); down(2, button('heavy')); controls.update({ ...SHOWN, visible: false });
     expect(root.hidden).toBe(true); expect(host.classList.contains('touch-controls-on')).toBe(false); expect(controls.take()).toBe(0);
-    root.fire('pointermove', { pointerId: 1, ...right(pad) }); controls.update(SHOWN); expect(controls.take()).toBe(0);
-    root.fire('pointermove', { pointerId: 1, ...right(pad) }); move(2, button('heavy')); expect(controls.take()).toBe(A.right);
+    move(1, pad, right(pad)); controls.update(SHOWN); expect(controls.take()).toBe(0);
+    move(1, pad, right(pad)); move(2, button('heavy')); expect(controls.take()).toBe(A.right);
     controls.update({ ...SHOWN, visible: false }); up(1); up(2); controls.update(SHOWN);
-    root.fire('pointermove', { pointerId: 1, ...right(pad) }); expect(controls.take()).toBe(0);
+    expect(controls.touched).toBe(false); expect(controls.take()).toBe(0);
   });
 
   it('forgets every finger when the window loses focus, hides, turns or leaves, and when no touch is left', () => {
     for (const leave of [() => win.fire('blur'), () => win.fire('pagehide'), () => win.fire('orientationchange'), () => { doc.hidden = true; doc.fire('visibilitychange'); doc.hidden = false; }]) {
-      const { controls, root, pad, button, down } = mount(); controls.update(SHOWN);
+      const { controls, root, pad, button, down, move } = mount(); controls.update(SHOWN);
       down(1, pad, right(pad)); down(2, button('block')); expect(controls.take()).toBe(A.right | A.block); leave();
-      expect(controls.take()).toBe(0); root.fire('pointermove', { pointerId: 1, ...right(pad) }); expect(controls.take()).toBe(0); expect(controls.touched).toBe(false);
+      expect(controls.take()).toBe(0); expect(controls.touched).toBe(false); controls.update(SHOWN); expect(controls.take()).toBe(0);
+      // Fingers that are really still there: the thumb steers again when it moves, the other one has to press again.
+      move(2, button('block')); expect(controls.take()).toBe(0); move(1, pad, right(pad)); expect(controls.take()).toBe(A.right); expect(root.captured).toEqual([1, 2]);
     }
     const { controls, root, button, down } = mount(); controls.update(SHOWN);
     down(1, button('block')); down(2, button('light')); root.fire('touchend', { touches: [{}] }); expect(controls.take()).toBe(A.block | A.light);
@@ -261,12 +266,52 @@ describe('touch controls on the page', () => {
   });
 
   it('measures again after a resize and lets go only if a control moved', () => {
-    const { controls, host, button, pad, down } = mount(); controls.update(SHOWN);
+    const { controls, host, button, pad, down, move } = mount(); controls.update(SHOWN);
     expect(observers).toHaveLength(1); expect(observers[0].seen).toEqual([host, host.querySelector('canvas')]);
     down(1, button('block')); controls.take(); observers[0].run(); controls.update(SHOWN); expect(controls.take()).toBe(A.block);
     Object.assign(screen, { w: 667, h: 375 }); observers[0].run(); controls.update(SHOWN); expect(controls.take()).toBe(0);
     down(2, pad, right(pad)); down(3, button('grab')); expect(controls.take()).toBe(A.right | A.grab);
+    // A small one, like a browser bar sliding away: the thumb steers on, the held button does not press itself.
+    Object.assign(screen, { w: 667, h: 360 }); win.fire('resize'); controls.update(SHOWN); expect(controls.take()).toBe(0);
+    move(3, button('grab')); expect(controls.take()).toBe(0); move(2, pad, right(pad)); expect(controls.take()).toBe(A.right);
     Object.assign(screen, { w: 390, h: 844 }); win.fire('resize'); controls.update(SHOWN); expect(host.classList.contains('touch-controls-tall')).toBe(true); expect(controls.take()).toBe(0);
+  });
+
+  it('keeps the thumb steering into and out of a boss form', () => {
+    const { controls, button, pad, down, move } = mount(); controls.update(SHOWN);
+    down(1, pad, right(pad)); down(2, button('light')); controls.take();
+    for (const boss of [true, false]) { controls.update({ ...SHOWN, boss }); expect(controls.take()).toBe(0); move(2, button('light')); move(1, pad, right(pad)); expect(controls.take()).toBe(A.right); }
+  });
+
+  it('takes a thumb that was laid down before the controls came, but no early attack, mouse or pen', () => {
+    const { controls, button, pad, down, up, move, onTouch } = mount();
+    controls.update({ ...SHOWN, pauseOnly: true }); down(1, pad, right(pad)); down(2, button('light')); move(1, pad, right(pad)); expect(onTouch).not.toHaveBeenCalled();
+    controls.update(SHOWN); expect(controls.take()).toBe(0);
+    move(2, button('light')); move(3, pad, { ...right(pad), pointerType: 'mouse' }); move(4, pad, { ...right(pad), pointerType: 'pen' }); expect(controls.take()).toBe(0); expect(onTouch).not.toHaveBeenCalled();
+    expect(win.fire('touchmove').preventDefault).not.toHaveBeenCalled();
+    move(1, pad, right(pad)); expect(controls.take()).toBe(A.right); expect(onTouch).toHaveBeenCalledTimes(1); expect(controls.touched).toBe(true);
+    // The browser must not scroll what the thumb first landed on, which would end the touch.
+    expect(win.fire('touchmove').preventDefault).toHaveBeenCalled(); expect(win.fire('touchmove', { cancelable: false }).preventDefault).not.toHaveBeenCalled();
+    move(1, pad); expect(controls.take()).toBe(0); move(1, pad, right(pad)); up(1); controls.take(); expect(controls.take()).toBe(0); expect(controls.touched).toBe(false); expect(onTouch).toHaveBeenCalledTimes(1);
+    expect(win.fire('touchmove').preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('can show the pause button alone, in the same place, with no input', () => {
+    const { controls, root, host, pad, pause, button, down, up, move, onPause } = mount(), buttons = root.find('tc-buttons'), place = () => pause.getBoundingClientRect(), alone = { ...SHOWN, pauseOnly: true };
+    controls.update(SHOWN); const fighting = place(); down(1, pad, right(pad)); down(2, button('heavy')); controls.update(SHOWN); expect(button('heavy').classList.contains('is-down')).toBe(true);
+    controls.update(alone);
+    expect([root.hidden, pause.hidden, pad.hidden, buttons.hidden]).toEqual([false, false, true, true]); expect(place()).toEqual(fighting); expect(host.classList.contains('touch-pause-only')).toBe(true);
+    expect(controls.take()).toBe(0); expect(controls.touched).toBe(false); expect(button('heavy').classList.contains('is-down')).toBe(false);
+    move(1, pad, right(pad)); down(3, pad, right(pad)); down(4, button('light')); expect(controls.take()).toBe(0);
+    down(5, pause); up(5, pause); expect(onPause).toHaveBeenCalledTimes(1); pause.fire('click', { timeStamp: 9999 }); expect(onPause).toHaveBeenCalledTimes(2);
+    // Leaving the field out means the whole set, as before.
+    controls.update(SHOWN); expect([pad.hidden, buttons.hidden, host.classList.contains('touch-pause-only')]).toEqual([false, false, false]); expect(controls.take()).toBe(0);
+    move(2, button('heavy')); move(1, pad, right(pad)); expect(controls.take()).toBe(A.right);
+    controls.update({ ...alone, visible: false }); expect(root.hidden).toBe(true); expect(host.className).toBe('');
+    // Shown alone from the start (controls switched off), also after a turn.
+    const off = mount({ mode: 'off' }); off.controls.update(alone); const wide = off.pause.getBoundingClientRect(); expect(wide).toEqual(fighting);
+    Object.assign(screen, { w: 390, h: 844 }); win.fire('resize'); off.controls.update(alone); expect(off.pause.getBoundingClientRect()).not.toEqual(wide); expect(off.host.classList.contains('touch-controls-tall')).toBe(true);
+    off.controls.update({ ...alone, canPause: false }); expect(off.pause.hidden).toBe(true);
   });
 
   it('mirrors, resizes and fades by its settings', () => {

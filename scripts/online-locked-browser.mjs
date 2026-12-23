@@ -87,7 +87,8 @@ try {
   await page.close();
 
   // This player's own fighter: an old save that recruited Captain Green in the story still picks him, but the hub wants the Relic.
-  const own = await visit({ 'sproto-arena-story-v3': JSON.stringify({ version: 3, cleared: [], unlocked: ['sproto3215'], godModeUnlocked: false }) });
+  // A signed-in visit keeps its save under the player's id.
+  const own = await visit({ 'sproto-arena-story-v3@qa-player': JSON.stringify({ version: 3, cleared: [], unlocked: ['sproto3215'], godModeUnlocked: false }) });
   await own.click('.portrait-choice[data-fighter="sproto3215"]');
   await search(own, 'online');
   const mine = await notice(own);

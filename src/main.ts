@@ -24,7 +24,7 @@ import { keepTabInOverlay, scrollMoveList } from './overlayFocus';
 import { FIXED_CONTROLS, loadControls, saveControls } from './controlsStorage';
 import { TOUCH_DEFAULTS, createTouchControls, loadTouchSettings, saveTouchSettings, touchPrompt, type TouchSettings } from './touchControls';
 import { deviceClass, lowMemory, readDeviceHints } from './deviceProfile';
-import { VIEW_HEIGHT, VIEW_WIDTH, createGraphics } from './graphics';
+import { VIEW_HEIGHT, VIEW_WIDTH, createGraphics, effectsReduced } from './graphics';
 import { installPageGuards } from './pageGuards';
 import { bindFullscreenButtons, escapeLeavesFullscreenOnly } from './fullscreen';
 import { A, ROSTER, PLAYABLE_FIGHTERS, TICK_RATE, createState, cpuInput, step, type Action, type PlayableFighterId as FighterId, type Mode, type CombatState } from './core';
@@ -90,7 +90,7 @@ const graphics = createGraphics(canvas, ctx, controlsStore, undefined, () => sho
 /** Settings shows the choice, and what Automatic made of it on this device. */
 function showGraphicsLevel() {
     // Safari has no canvas filters, so its fighters never flashed when hit; on Low the filter costs too much.
-    setAdditiveHitFlash(!('filter' in ctx) || graphics.quality === 'low');
+    setAdditiveHitFlash(!('filter' in ctx) || effectsReduced());
     $<HTMLSelectElement>('graphics-level').value = graphics.setting;
     $('graphics-note').textContent = graphics.note;
 }
@@ -134,6 +134,8 @@ type InputDevice = 'key' | 'pad' | 'touch';
 const restingDevice = (): InputDevice => touchFirst && touchSettings.mode !== 'off' ? 'touch' : 'key';
 /** The device the player last used; decides which prompts the fight screen shows, and whether the touch controls do. */
 let lastDevice: InputDevice = restingDevice();
+/** A finger has pressed a fight control in this match. */
+let fingerFights = false;
 let resumeAfterSettings = false, accumulator = 0, lastTime = 0, previousPad: number[] = [], previousPad2: number[] = [], previousStart = false;
 let visualFrame = 0;
 /** Presentation only: the final hit plays at reduced speed. Fixed steps and replay inputs are unchanged. */
@@ -157,7 +159,7 @@ const countdown=createFightCountdown(canvas.parentElement!);
 const fightCaption=createFightBark(canvas.parentElement!);
 let barkShown='';
 // Fingers become the same action bits as keys (stepTo). Whatever drops held keys lets go of the touch controls too.
-const touch=createTouchControls($('fight-view'),{onPause:()=>pause(),settings:touchSettings});
+const touch=createTouchControls($('fight-view'),{onPause:()=>pause(),onTouch:()=>{fingerFights=true;},settings:touchSettings});
 held.onClear=()=>touch.release();
 const dialogueJournal=gameDialogueJournal();
 function storyQuote(rivalId: string): string | undefined {
@@ -644,7 +646,7 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
     updateStage(setup.stage);setActiveStoryLocation(scenery);
     if(scenery)$('stage-subtitle').textContent=' / '+scenery.title.toUpperCase();
     selection.setSetup({...setup,mode:trainingRound?'training':tutorialRound?'tutorial':mode});selection.hide();$('fight-view').hidden=false;
-    started=false;restart();
+    started=false;fingerFights=false;restart();
     delete state.fighters[0].partner;
     if(selectedPartner&&selectedPartner!==ROSTER[chosen].partner)state.fighters[0].partner=selectedPartner;
     // This fight's own art is in, whatever the overlay's button was waiting for.
@@ -1163,7 +1165,8 @@ function pollPad(): number {
     // Outside a match a lone player 2 pad moves up to player 1; inside one, assignments stay put.
     const frame = padInput.poll(pads, !started || selection.isOpen);
     padP2 = frame.p2;
-    if (frame.active) noteDevice('pad');
+    // Player 2's own controller does not take the screen from player 1's finger (`typeof` for the versus harness).
+    if (frame.active && (frame.activeP1 || typeof touchPlaysP1 !== 'function' || !touchPlaysP1())) noteDevice('pad');
     // A controller unplugged mid-round pauses it (player 2's only matters in local versus).
     if (running && started && (frame.lost.includes(1) || (mode === 'versus' && frame.lost.includes(2)))) pause();
     const pad = frame.p1, second = frame.p2;
@@ -1254,7 +1257,7 @@ function pollPad(): number {
     }
     previousStart = menu;
     previousPad = buttons;
-    return padMask(pad, padKeys);
+    return padMask(pad, typeof rivalHasPad === 'function' && rivalHasPad() ? padKeys2 : padKeys);
 }
 /**
  * Controller focus inside an open dialog. Up/down step through the tabbable
@@ -1286,8 +1289,12 @@ function navigateDialog(dialog: HTMLDialogElement, direction: MenuDirection) {
     const index = active ? controls.indexOf(active) : -1;
     controls[index < 0 ? (step > 0 ? 0 : controls.length - 1) : (index + step + controls.length) % controls.length].focus();
 }
-/** In a local versus fight played by finger, player 1 is the finger: a single controller or the keyboard beside it is player 2's. */
-const touchPlaysP1 = () => lastDevice === 'touch' && mode === 'versus' && started && !selection.isOpen;
+/**
+ * In a local versus fight played by finger, player 1 is the finger: a single controller or the keyboard beside it is
+ * player 2's. On a computer with a touch screen, only once a finger has used a fight control: a tap on Resume must not
+ * hand player 1's controller to player 2. An online match also runs as `versus`, but both devices there are the player's.
+ */
+const touchPlaysP1 = () => lastDevice === 'touch' && mode === 'versus' && !online && (touchFirst || fingerFights) && started && !selection.isOpen;
 const rivalHasPad = () => touchPlaysP1() && !padP2;
 /** Switch on-screen prompts between keyboard keys, controller buttons and the touch controls. */
 function noteDevice(device: InputDevice) {
@@ -1301,11 +1308,18 @@ document.body.classList.toggle('touch-ui', lastDevice === 'touch');
 window.addEventListener('keydown', event => { keyboardSeen = true; if (!touchPlaysP1() || Object.values(keys).includes(event.code)) noteDevice('key'); });
 // A finger anywhere brings the touch controls and their names back, unless they are switched off.
 window.addEventListener('pointerdown', event => { if (event.pointerType === 'touch' && touchSettings.mode !== 'off') noteDevice('touch'); }, { capture: true, passive: true });
-/** The touch controls show while a finger could use them: only over a round in play, and in Automatic only while touch is the last device used. */
+/**
+ * The touch controls show while a finger could use them: only over a round in play, and in Automatic only while touch is
+ * the last device used. A phone or tablet has no other pause button, so that one also shows when the controls are
+ * switched off, and over the versus card and the story's scenes, which Escape can pause too.
+ */
 function updateTouchControls() {
-    const fighting = running && started && !selection.isOpen && !dialog.open && !story.isOpen && !partnerPicker.isOpen && !versus.isOpen && !storyAnimation.active && !feedbackHold;
+    const playing = running && started && !selection.isOpen && !dialog.open && !story.isOpen && !partnerPicker.isOpen && !feedbackHold;
+    const wanted = touchSettings.mode === 'on' || (touchSettings.mode === 'auto' && lastDevice === 'touch');
+    const pauseOnly = !wanted || versus.isOpen || !!storyAnimation.active;
     touch.update({
-        visible: fighting && (touchSettings.mode === 'on' || (touchSettings.mode === 'auto' && lastDevice === 'touch')),
+        visible: playing && (!pauseOnly || (touchFirst && !online && (wanted || touchSettings.mode === 'off'))),
+        pauseOnly,
         boss: !!storyBoss,
         specialReady: state.fighters[online?.start?.seat ?? 0].pips === 3,
         canPause: !online,

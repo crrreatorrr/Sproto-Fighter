@@ -20,13 +20,13 @@ const cut = (...names: string[]) => names.map(name => {
 const KEYS = { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', light: 'KeyJ', medium: 'KeyK', heavy: 'KeyL', launcher: 'KeyU', bolt: 'KeyI', grab: 'KeyO', special: 'KeyP', dash: '', block: 'ShiftLeft' } as Record<Action, string>;
 const button = (action: Action) => ({ axes: [0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === PAD_DEFAULTS[action] })) });
 
-interface Setup { fingers?: number[]; pad?: number; padP2?: ReturnType<typeof button> | null; mode?: string; lastDevice?: string; boss?: boolean; keys?: string[] }
+interface Setup { online?: object | null; touchFirst?: boolean; fingerFights?: boolean; fingers?: number[]; pad?: number; padP2?: ReturnType<typeof button> | null; mode?: string; lastDevice?: string; boss?: boolean; keys?: string[] }
 /** The masks the simulation is given for `steps` steps of one frame. */
-function drive({ fingers = [], pad = 0, padP2 = null, mode = 'cpu', lastDevice = 'touch', boss = false, keys = [] }: Setup, steps = 1): (readonly [number, number | undefined])[] {
+function drive({ online = null, touchFirst = true, fingerFights = false, fingers = [], pad = 0, padP2 = null, mode = 'cpu', lastDevice = 'touch', boss = false, keys = [] }: Setup, steps = 1): (readonly [number, number | undefined])[] {
   const given: [number, number | undefined][] = [], held = new HeldInputs(keys);
   const scope: Record<string, unknown> = {
     A, bossFightInput, bossKeyInput, padMask, keyboardMask, withoutP1Keys: (k: unknown) => k, keys: KEYS, keys2: { ...P2_KEYS }, padKeys2: { ...PAD_DEFAULTS },
-    online: null, presentation: { phase: 'fight' }, running: true, started: true, selection: { isOpen: false }, dialog: { open: false }, story: { isOpen: false }, partnerPicker: { isOpen: false },
+    online, touchFirst, fingerFights, presentation: { phase: 'fight' }, running: true, started: true, selection: { isOpen: false }, dialog: { open: false }, story: { isOpen: false }, partnerPicker: { isOpen: false },
     storyAnimation: { active: null }, storyBoss: boss ? {} : null, state: { fighters: [{ hp: 1 }, { hp: 1 }] }, qaFrozen: false, qaSingleStep: false, feedbackHold: false,
     pollPad: () => pad, padP2, mode, lastDevice, held, queued: 0, queued2: 0, koSlow: 0, koSeen: false, KO_SLOW_RATE: 1, KO_SLOW_FRAMES: 20,
     doubleTapP1: new DoubleTapDash(), doubleTapP2: new DoubleTapDash(), touch: { take: () => fingers.shift() ?? 0 },
@@ -58,6 +58,15 @@ describe('local versus with player 1 on touch', () => {
   it('gives the only controller to player 2', () => {
     expect(drive({ fingers: [A.light], pad: A.heavy, mode: 'versus' })).toEqual([[A.light, A.heavy]]);
   });
+  it('keeps an online player\'s controller theirs after a touch', () => {
+    // An online match runs as local versus too, and there player 2's bits are thrown away.
+    for (const lastDevice of ['touch', 'pad'])
+      expect(drive({ online: {}, fingers: [A.light], pad: A.heavy, mode: 'versus', lastDevice })[0][0]).toBe(A.light | A.heavy);
+  });
+  it('waits, on a computer with a touch screen, until a finger has used a fight control', () => {
+    expect(drive({ touchFirst: false, pad: A.heavy, mode: 'versus' })).toEqual([[A.heavy, 0]]);
+    expect(drive({ touchFirst: false, fingerFights: true, fingers: [A.light], pad: A.heavy, mode: 'versus' })).toEqual([[A.light, A.heavy]]);
+  });
   it('leaves two controllers as they were', () => {
     expect(drive({ pad: A.heavy, padP2: button('medium'), mode: 'versus' })).toEqual([[A.heavy, A.medium]]);
   });
@@ -65,13 +74,14 @@ describe('local versus with player 1 on touch', () => {
     expect(drive({ pad: A.heavy, mode: 'versus', lastDevice: 'pad' })).toEqual([[A.heavy, 0]]);
   });
   it('keeps the touch controls while player 2 uses that controller', () => {
-    const note = (padP2: unknown, lastDevice: string, device: string, mode = 'versus') => {
-      const scope = { mode, lastDevice, padP2, started: true, selection: { isOpen: false }, updatePrompts: vi.fn(), document: { body: { classList: { toggle: vi.fn() } } } };
+    const note = (padP2: unknown, lastDevice: string, device: string, mode = 'versus', online: object | null = null) => {
+      const scope = { online, touchFirst: true, fingerFights: false, mode, lastDevice, padP2, started: true, selection: { isOpen: false }, updatePrompts: vi.fn(), document: { body: { classList: { toggle: vi.fn() } } } };
       return new Function('scope', `let {${Object.keys(scope).join(',')}} = scope; ${cut('touchPlaysP1', 'rivalHasPad', 'noteDevice')}; noteDevice(${JSON.stringify(device)}); return lastDevice;`)(scope);
     };
     expect(note(null, 'touch', 'pad')).toBe('touch');
     expect(note({}, 'touch', 'pad')).toBe('pad');
     expect(note(null, 'touch', 'pad', 'cpu')).toBe('pad');
+    expect(note(null, 'touch', 'pad', 'versus', {})).toBe('pad');
     expect(note(null, 'pad', 'touch')).toBe('touch');
   });
 });
