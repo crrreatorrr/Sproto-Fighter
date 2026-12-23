@@ -232,6 +232,13 @@ describe('touch controls on the page', () => {
     down(1, button('light'), mouse); expect(controls.take()).toBe(A.light);
   });
 
+  it('reports a finger on the controls, never a mouse or a pen', () => {
+    const { controls, button, down, up, onTouch } = mount({ mode: 'on' }); controls.update(SHOWN);
+    for (const pointerType of ['mouse', 'pen']) { down(1, button('light'), { pointerType }); expect(controls.take(), pointerType).toBe(A.light); up(1); }
+    expect(onTouch).not.toHaveBeenCalled();
+    down(1, button('light')); expect(onTouch).toHaveBeenCalledTimes(1);
+  });
+
   it('pauses on release over the button, once, without any fight input', () => {
     const { controls, pause, button, down, up, onPause } = mount(); controls.update(SHOWN);
     down(1, pause); expect(onPause).not.toHaveBeenCalled(); expect(controls.take()).toBe(0); up(1, pause); expect(onPause).toHaveBeenCalledTimes(1);

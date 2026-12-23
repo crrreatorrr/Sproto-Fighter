@@ -8,6 +8,10 @@
 /* A tall screen: the picture goes to the top and the controls get the room under it. */
 #fight-view.touch-controls-tall #game { object-position: 50% 0; }
 #fight-view.touch-controls-on #game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+/* On a tablet the bar under the picture lies right below the buttons, and its Restart ends the bout at once. So its Pause
+   and Restart stay away for the whole match wherever a finger may be playing, also while a pause hides the controls: the
+   round has its own pause button, and the pause menu has Restart. The bar keeps its height, so nothing moves. */
+body:is(.touch-device, .touch-ui) #fight-view .arena-footer > div, #fight-view.touch-controls-on:not(.touch-pause-only) .arena-footer > div { visibility: hidden; }
 /* A spoken line stays between the thumbs, or right under the picture. */
 #fight-view.touch-controls-on:not(.touch-pause-only) .story-bark { max-width: 32%; padding: 5px 8px; border-width: 2px; font-size: 13px; line-height: 1.25; }
 #fight-view.touch-controls-tall .story-bark { top: calc(var(--tc-picture-end) + 4px); bottom: auto; max-width: 76%; }

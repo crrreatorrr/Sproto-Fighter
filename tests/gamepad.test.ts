@@ -121,13 +121,17 @@ describe('PadInput frames', () => {
     frame = input.poll([pad([PAD.a])], true);
     expect(frame.active).toBe(false);
     expect(input.poll([pad([], [0, .8])], true).active).toBe(true);
+    // A stick that stays pushed is one push, and pushing it again is another.
+    expect(input.poll([pad([], [0, .8])], true).active).toBe(false);
+    input.poll([pad()], true);
+    expect(input.poll([pad([], [0, .8])], true).active).toBe(true);
   });
 
   it('tells whose controller was pressed', () => {
     const input = new PadInput();
     input.poll([pad(), pad()], true);
-    expect(input.poll([pad(), pad([PAD.a])], true)).toMatchObject({ active: true, activeP1: false });
-    expect(input.poll([pad([PAD.a]), pad([PAD.a])], true)).toMatchObject({ active: true, activeP1: true });
+    expect(input.poll([pad(), pad([PAD.a])], true)).toMatchObject({ active: true, activeP1: false, activeP2: true });
+    expect(input.poll([pad([PAD.a]), pad([PAD.a])], true)).toMatchObject({ active: true, activeP1: true, activeP2: false });
   });
 
   it('hot-plugs: reports lost players, latches reconnects and fills player 2', () => {

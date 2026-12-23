@@ -66,7 +66,8 @@ describe('trigger files',()=>{
   expect(read('src/selectionMenu.ts')).toMatch(/function navigate\(direction:string\)\{uiSound\('ui_cursor',\{legacy:'menuMove'\}\);/);
  });
  it('specific cues go before the focus call that would otherwise play the generic click',()=>{
-  const versus=read('src/versusScreen.ts');expect(versus.indexOf("uiSound('ui_versus_slam')")).toBeLessThan(versus.indexOf('skip.focus('));
+  const card=read('src/versusScreen.ts'),show=card.slice(card.indexOf('  show(player'),card.indexOf('  /** Always consumes the frame'));
+  expect(show).toContain("uiSound('ui_versus_slam')");expect(show.indexOf("uiSound('ui_versus_slam')")).toBeLessThan(show.indexOf('skip.focus('));
   expect(read('src/campaignMap.ts')).toMatch(/const focus=\(index:number\)=>\{uiSound\('ui_map_node_select'\);select\(index,true\);buttons\[selected\]\.focus/);
  });
  it('storyMode leaves the music carry alone',()=>{

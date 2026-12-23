@@ -1,8 +1,8 @@
 // A phone-sized page of the real game with real multi-touch (CDP touch events), for the touch checks.
 import { createServer } from 'vite';
 
-/** Start the dev server and open the game as a phone does. `save` runs in the page before the game loads. */
-export async function openPhone(chromium, { width = 844, height = 390, save } = {}) {
+/** Start the dev server and open the game as a phone does, or as a computer without a touch screen. `save` runs in the page before the game loads. */
+export async function openPhone(chromium, { width = 844, height = 390, save, touch = true } = {}) {
   // Without hot reload: another process saving a source file must not reload the page in the middle of a check.
   const server = await createServer({ server: { host: '127.0.0.1', port: Number(process.env.QA_PORT) || 0, strictPort: !!process.env.QA_PORT, hmr: false, watch: null }, logLevel: 'error' });
   let browser;
@@ -10,7 +10,7 @@ export async function openPhone(chromium, { width = 844, height = 390, save } = 
   try {
     await server.listen();
     browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
-    const context = await browser.newContext({ viewport: { width, height }, screen: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+    const context = await browser.newContext({ viewport: { width, height }, screen: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
     const page = await context.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     if (save) await page.addInitScript(save.run, save.value);

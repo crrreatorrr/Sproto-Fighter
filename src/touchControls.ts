@@ -290,7 +290,8 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
         fingers.add(event.pointerId);
         seen |= touch.held();
         try { root.setPointerCapture(event.pointerId); } catch { /* The finger already lifted; its pointerup follows. */ }
-        options.onTouch?.();
+        // A mouse can press the controls too when they are always on, but it is no sign of a touch screen.
+        if (event.pointerType === 'touch') options.onTouch?.();
     });
     // Moves and lifts are heard on the window. A finger belongs to whatever it touched first, so one laid down on the
     // versus card is never heard here on the overlay, and a lift has to count even while the controls are hidden.

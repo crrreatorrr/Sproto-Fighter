@@ -216,6 +216,9 @@
   .versus-screen .versus-side { letter-spacing: .03em; }
   .versus-screen .versus-quote { font-size: 14px; line-height: 1.3; order: 3; }
   .versus-screen .versus-hint { order: 5; font-size: 12px; }
+  /* With a controller its button takes the hint's place, and the portraits give the room. */
+  .versus-screen .versus-swap.versus-swap { order: 4; flex: none; min-height: 44px; padding: 4px 18px; font-size: 14px; }
+  .versus-screen:has(.versus-swap:not([hidden])) .versus-hint { display: none; }
   .versus-screen .versus-skip.versus-skip { order: 4; position: sticky; bottom: 0; flex: none; min-height: 48px; width: min(100%, 340px); margin: 0; padding: 4px 30px; font-size: 18px; }
 
   /* The fight: nothing but the picture. The controls lie over it (touchControls.css) and bring their own pause button. */
@@ -271,6 +274,7 @@
   .versus-screen { --versus-art: min(38dvh, 170px); }
   .versus-screen h2 { line-height: 32px; }
   .versus-screen:has(.versus-quote:not([hidden])) { --versus-art: min(28dvh, 130px); }
+  .versus-screen:has(.versus-swap:not([hidden])) { --versus-art: min(27dvh, 150px); }
   #fight-view .canvas-wrap { height: 100%; }
   #training-controls:not([hidden]) { top: 25dvh; }
   #app .story-bark { max-width: 42vw; }

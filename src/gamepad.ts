@@ -168,6 +168,8 @@ export interface PadFrame {
     readonly active: boolean;
     /** The same for player 1's pad alone. */
     readonly activeP1: boolean;
+    /** The same for player 2's pad alone. */
+    readonly activeP2: boolean;
     /** How many pads are assigned to players. */
     readonly count: number;
 }
@@ -177,6 +179,7 @@ export class PadInput {
     private slots: [number | null, number | null] = [null, null];
     private readonly latch = new PadLatch();
     private previous: [number[], number[]] = [[], []];
+    private pushed: [boolean, boolean] = [false, false];
     /** Left-stick dead zone for both players' pads (Controller settings); applies from the next poll. */
     deadzone = LEFT_STICK_DEADZONE;
 
@@ -192,16 +195,19 @@ export class PadInput {
         }
         const busy = [false, false];
         const views = this.slots.map((index, p) => {
-            if (index === null) { this.previous[p] = []; return null; }
+            if (index === null) { this.previous[p] = []; this.pushed[p] = false; return null; }
             const pad = pads[index]!;
             const buttons = this.latch.read(index, readButtons(pad));
             if (buttons.some((down, i) => down && !this.previous[p][i])) busy[p] = true;
             const view = padView(pad.axes, buttons, this.deadzone);
-            if (Math.max(Math.abs(view.axes[0] ?? 0), Math.abs(view.axes[1] ?? 0)) >= MENU_STICK) busy[p] = true;
+            // A stick that stays pushed counts once, like a held button.
+            const pushed = Math.max(Math.abs(view.axes[0] ?? 0), Math.abs(view.axes[1] ?? 0)) >= MENU_STICK;
+            if (pushed && !this.pushed[p]) busy[p] = true;
+            this.pushed[p] = pushed;
             this.previous[p] = buttons;
             return view;
         });
-        return { p1: views[0], p2: views[1], lost, active: busy[0] || busy[1], activeP1: busy[0], count: this.slots.filter(s => s !== null).length };
+        return { p1: views[0], p2: views[1], lost, active: busy[0] || busy[1], activeP1: busy[0], activeP2: busy[1], count: this.slots.filter(s => s !== null).length };
     }
 
     /** Ignore every button currently held on both pads until released (e.g. a screen just opened). */
