@@ -28,7 +28,7 @@ function drive({ online = null, swapped = false, fingers = [], pad = 0, padP2 = 
   const given: [number, number | undefined][] = [], held = new HeldInputs(keys);
   const scope: Record<string, unknown> = {
     A, bossFightInput, bossKeyInput, padMask, keyboardMask, withoutP1Keys: (k: unknown) => k, keys: KEYS, keys2: { ...P2_KEYS }, padKeys: { ...PAD_DEFAULTS }, padKeys2: { ...PAD_DEFAULTS },
-    online, padOwner: { swapped }, presentation: { phase: 'fight' }, running: true, selection: { isOpen: false }, dialog: { open: false }, story: { isOpen: false }, partnerPicker: { isOpen: false },
+    online, padOwner: { swapped }, presentation: { phase: 'fight' }, started: true, running: true, selection: { isOpen: false }, dialog: { open: false }, story: { isOpen: false }, partnerPicker: { isOpen: false },
     storyAnimation: { active: null }, storyBoss: boss ? {} : null, state: { fighters: [{ hp: 1 }, { hp: 1 }] }, qaFrozen: false, qaSingleStep: false, feedbackHold: false,
     pollPad: () => pad, padP2, mode, held, queued: 0, queued2: 0, koSlow: 0, koSeen: false, KO_SLOW_RATE: 1, KO_SLOW_FRAMES: 20,
     doubleTapP1: new DoubleTapDash(), doubleTapP2: new DoubleTapDash(), touch: { take: () => fingers.shift() ?? 0 },
@@ -77,16 +77,17 @@ type MenuDevice = 'finger' | 'pad' | 'key';
 const HEAVY_ON_P1 = 4, BLOCK_ON_P2 = 4; // One button, two meanings: player 1's Finisher and player 2's Block.
 
 /** `by`: what the player used in the menus, the last thing before Start Fight. */
-function match({ touchFirst = false, pads = 1, by = 'finger' as MenuDevice } = {}) {
+function match({ touchFirst = false, touchScreen = true, pads = 1, by = 'finger' as MenuDevice } = {}) {
   const connect = (index: number) => ({ index, connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) });
   const pad = Array.from({ length: pads }, (_, index) => connect(index));
   const listeners: ((event: object) => void)[] = [], given: [number, number][] = [];
-  let finger: number | null = null, now = 0, shown = { visible: false, pauseOnly: false, canPause: false }, line = '';
+  const sentence = { textContent: '' };
+  let bound: number | null = null, finger: number | null = null, now = 0, shown = { visible: false, pauseOnly: false, canPause: false }, line = '';
   const versus = { isOpen: false, show: () => undefined, press: () => undefined, focus: () => undefined, controllers: (note: string) => { line = note; } };
   const state: Record<string, unknown> = {
     A, bossFightInput, bossKeyInput, padMask, keyboardMask, withoutP1Keys: (k: unknown) => k, keys: { ...KEYS }, keys2: { ...P2_KEYS },
     padKeys: { ...PAD_DEFAULTS, heavy: HEAVY_ON_P1, grab: 1 }, padKeys2: { ...PAD_DEFAULTS, block: BLOCK_ON_P2, grab: 6 }, padOwner: new PadOwner(),
-    online: null, touchFirst, touchScreen: true, touchSettings: { mode: 'auto' }, presentation: { phase: 'fight' }, running: false, started: false, dialog: { open: false }, story: { isOpen: false }, partnerPicker: { isOpen: false },
+    online: null, touchFirst, touchScreen, touchSettings: { mode: 'auto' }, presentation: { phase: 'fight' }, running: false, started: false, dialog: { open: false }, story: { isOpen: false }, partnerPicker: { isOpen: false },
     selection: { isOpen: true, pollPad: () => undefined }, versus, storyAnimation: { active: null, reset: () => undefined }, storyBoss: null, state: { fighters: [{ hp: 1, pips: 0 }, { hp: 1, pips: 0 }] },
     qaFrozen: false, qaSingleStep: false, feedbackHold: false, mode: 'versus', lastDevice: touchFirst ? 'touch' : 'key', hasPadP1: false,
     held: new HeldInputs(), queued: 0, queued2: 0, koSlow: 0, koSeen: false, KO_SLOW_RATE: 1, KO_SLOW_FRAMES: 20, doubleTapP1: new DoubleTapDash(), doubleTapP2: new DoubleTapDash(),
@@ -97,7 +98,8 @@ function match({ touchFirst = false, pads = 1, by = 'finger' as MenuDevice } = {
     document: { hidden: false, body: { classList: { toggle: () => undefined } }, querySelector: () => null, activeElement: null }, navigator: { getGamepads: () => pad },
     window: { addEventListener: (_: string, run: (event: object) => void) => { listeners.push(run); } }, keyboardSeen: false, restingDevice: () => touchFirst && (state.touchSettings as { mode: string }).mode !== 'off' ? 'touch' : 'key',
     start: () => { state.started = state.running = true; }, pause: () => { state.running = !state.running; },
-    advanceRoundFrame: (p1: number, p2: number) => { given.push([p1, p2]); },
+    advanceRoundFrame: (p1: number, p2: number) => { given.push([p1, p2]); }, bind: (index: number) => { bound = index; state.remapping = null; },
+    controlsPlayer: 1, $: (id: string) => id === 'controls-player-note' ? sentence : anything,
   };
   // main.ts's own one-line rules and plain starting values, so that `anything` stands in for the page and never for a rule.
   const rules: string[] = [];
@@ -108,11 +110,11 @@ function match({ touchFirst = false, pads = 1, by = 'finger' as MenuDevice } = {
     else if (ts.isNumericLiteral(value) || value.kind === ts.SyntaxKind.TrueKeyword || value.kind === ts.SyntaxKind.FalseKeyword) state[key] = JSON.parse(String(Number(value.getText(file)) || value.getText(file)));
   }
   const scope = new Proxy(state, { has: (own, key) => typeof key === 'string' && (key in own || !(key in globalThis)), get: (own, key) => typeof key !== 'string' ? undefined : key in own ? own[key] : anything });
-  const names = [...rules, ...['noteDevice', 'beginPads', 'swapPads', 'padsMoved', 'controllerNote', 'showPadOwner', 'pollPad', 'stepTo', 'restart', 'updateTouchControls'].filter(name => text.includes(`\nfunction ${name}(`))];
+  const names = [...rules, ...['noteDevice', 'beginPads', 'swapPads', 'padsMoved', 'controllerNote', 'controllerHelp', 'showPadOwner', 'pollPad', 'stepTo', 'restart', 'updateTouchControls'].filter(name => text.includes(`\nfunction ${name}(`))];
   // `anything` would quietly stand in for a rule left out of this list.
   for (const node of file.statements) if (ts.isFunctionDeclaration(node) && /\bpadOwner\b/.test(node.getText(file)) && !names.includes(node.name!.text)) throw new Error(`the match needs main.ts's ${node.name!.text}`);
-  const live = new Function('scope', `with (scope) { ${cut(...names)}; ${onlyMatch(/^(window\.addEventListener\('keydown', event => \{ keyboardSeen = true;.*)$/gm)}; ${ts.transpileModule(onlyMatch(/^( {4}const apply = \(next: TouchSettings\) => \{[\s\S]*?^ {4}\};)$/gm), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText}; return { apply, launch() { ${onlyMatch(/^ *(started=false;(?:\w+\(\);)+)$/gm)} }, onTouch: ${onlyMatch(/onTouch:(\(\)=>[^,}]*(?:\}|\)))/g)}, ${names.join(', ')} }; }`)(scope) as
-    { apply(next: object): void; launch(): void; onTouch(): void; noteDevice(device: string): void; stepTo(now: number): void; restart(): void; swapPads(): void; updateTouchControls(): void };
+  const live = new Function('scope', `with (scope) { ${cut(...names)}; ${onlyMatch(/^(window\.addEventListener\('keydown', event => \{ keyboardSeen = true;.*)$/gm)}; ${ts.transpileModule(onlyMatch(/^( {4}const apply = \(next: TouchSettings\) => \{[\s\S]*?^ {4}\};)$/gm), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText}; return { apply, endOnline() { ${onlyMatch(/^function showOnlineResult\(\) \{[\s\S]*?^ *(running = false; started = false;)$/gm)} }, launch() { ${onlyMatch(/^ *(started=false;(?:\w+\(\);)+)$/gm)} }, onTouch: ${onlyMatch(/onTouch:(\(\)=>[^,}]*(?:\}|\)))/g)}, ${names.join(', ')} }; }`)(scope) as
+    { apply(next: object): void; endOnline(): void; controllerHelp(player: 1 | 2): string; launch(): void; onTouch(): void; noteDevice(device: string): void; stepTo(now: number): void; restart(): void; swapPads(): void; updateTouchControls(): void };
   let hiddenFrames = 0, pauseGone = 0;
   const run = (steps: number) => { for (let i = 0; i < steps; i++) { live.stepTo(now += 1000 / 60 + .001); live.updateTouchControls(); if (state.running) { if (!shown.visible || shown.pauseOnly) hiddenFrames++; if (!shown.visible || !shown.canPause) pauseGone++; } } };
   const fight = {
@@ -137,7 +139,18 @@ function match({ touchFirst = false, pads = 1, by = 'finger' as MenuDevice } = {
     swap: () => { live.swapPads(); run(1); },
     /** The touch controls' own setting, changed in the pause menu. */
     touchOff() { live.apply({ mode: 'off' }); run(1); }, touchSize() { live.apply({ ...state.touchSettings as object, size: 'large' }); run(1); },
-    unplug(which: number) { pad[which].connected = false; run(2); }, plug() { pad.push(connect(pad.length)); run(2); },
+    /** An online match is over and its rematch did not come: its notice is up, over no match at all. */
+    noRematch() { state.online = {}; fight.run(1); live.endOnline(); state.online = null; run(2); return line; },
+    /** "Press a button…" for this player in the controller settings, then a press on each controller: which one it took. */
+    remaps(player: 1 | 2) {
+      (state.dialog as { open: boolean }).open = true; const took: number[] = [];
+      pad.forEach((_, which) => { bound = null; state.remapping = { device: 'pad', player, action: 'light' }; run(1); fight.hold('light', true, which); fight.hold('light', false, which); if (bound !== null) took.push(which + 1); });
+      state.remapping = null; (state.dialog as { open: boolean }).open = false; run(1);
+      return took;
+    },
+    /** What the controller settings say about this player's controller, and what stands there now. */
+    help: (player: 1 | 2) => live.controllerHelp(player), get sentence() { return sentence.textContent; },
+    unplug(which: number) { pad[which].connected = false; run(2); }, plug() { pad.push(connect(pad.length)); run(2); }, replug(which: number) { pad[which].connected = true; run(2); },
     /** A finger on the glass that is not on a fight control. */
     tap() { live.noteDevice('touch'); run(1); },
     /** Lay a finger on a fight control, as the window's own listener and the touch controls report it. */
@@ -324,16 +337,46 @@ describe('the second of two controllers, left alone', () => {
     // In the menus the only controller becomes the first one.
     expect([fight.setup('finger'), fight.moves(1)]).toEqual(['Controller: player 1.', [1]]);
   });
-  it('goes to player 1 when the touch controls are switched off', () => {
-    const fight = left();
-    fight.touchOff();
-    expect([fight.card(), fight.moves(1)]).toEqual(['Controller: player 1.', [1]]);
+  it('stays there when the touch controls are switched off, on a phone and on a computer, until the first is back', () => {
+    for (const device of [{ touchFirst: true }, { touchFirst: false }, { touchFirst: false, touchScreen: false, by: 'pad' as const }]) {
+      const fight = match({ ...device, pads: 2 });
+      fight.unplug(0); fight.pause(); fight.touchOff();
+      expect(fight.moves(1), JSON.stringify(device)).toEqual([2]);
+      fight.replug(0);
+      expect([fight.moves(0), fight.moves(1)], JSON.stringify(device)).toEqual([[1], [2]]);
+    }
   });
   it('changes hands only when they are switched off, not with another touch setting', () => {
     const fight = match({ touchFirst: true });
     fight.plug(); fight.touchOff(); fight.unplug(1); fight.pause();
     fight.touchSize();
     expect([fight.card(), fight.moves(0)]).toEqual(['Controller: player 2.', [2]]);
+  });
+});
+
+describe('the controller settings during a match', () => {
+  it('listen to the controller of the player whose button is changed, and name it', () => {
+    const usual = match({ touchFirst: true, pads: 2 });
+    expect([usual.remaps(1), usual.remaps(2)]).toEqual([[1], [2]]);
+    expect([usual.help(1), usual.help(2)]).toEqual([expect.stringMatching(/first controller/), expect.stringMatching(/second controller/)]);
+    usual.swap();
+    expect([usual.remaps(1), usual.remaps(2)]).toEqual([[2], [1]]);
+    expect([usual.help(1), usual.help(2)]).toEqual([expect.stringMatching(/with the second controller/), expect.stringMatching(/the first controller/)]);
+    expect(usual.help(2)).not.toMatch(/second/);
+  });
+  it('take the only controller for either player, and say at once whose it is when the touch controls are switched off there', () => {
+    const fight = match({ touchFirst: true });
+    expect([fight.remaps(1), fight.remaps(2)]).toEqual([[1], [1]]);
+    fight.touchSize(); expect(fight.sentence).toMatch(/with the second controller/);
+    fight.touchOff(); expect(fight.sentence).toMatch(/with the first controller/);
+  });
+});
+
+describe('the notice after an online match', () => {
+  it('says nothing about controllers, because no local match is on', () => {
+    const fight = match({ touchFirst: true });
+    expect(fight.card()).toBe('Controller: player 2.');
+    expect(fight.noRematch()).toBe('');
   });
 });
 

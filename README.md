@@ -169,9 +169,10 @@ thumb's reach.
 **Touch in local versus.** The controls play player 1 only, and player 2's keys or
 controller never hide them. On a phone or tablet with touch controls on, a lone
 controller is player 2's from the start. On a computer with a touch screen it is
-player 1's until a finger uses a fight control. After that nothing changes hands during
+player 1's until a finger (not a mouse) uses a fight control. After that nothing changes hands during
 a match, through pauses, Rematch and Restart. With two controllers the first is player
-1's and the second player 2's; one that joins later goes to the player without one.
+1's and the second player 2's; one that joins later goes to the player without one, and
+a player whose controller drops out gets their own side back with it.
 The versus card and the pause menu say whose the controller is, on a button that
 changes it. That choice stays for later matches until the page is reloaded or a
 different number of controllers is connected (`src/padOwner.ts`).
@@ -243,9 +244,9 @@ and has no God Mode.
 
 **Controller settings** (from any menu, or Settings) has a tab for each player, with separate keyboard and
 controller mappings. A key can belong to only one action across both players:
-binding a key the other player uses swaps it. Player 2's controller buttons
-are remapped from the second connected controller; Start cancels a controller
-remap. It also sets the left-stick dead zone (5–60 %, default 20 %, both
+binding a key the other player uses swaps it. A player's controller buttons
+are remapped from that player's own controller, or from the only one connected;
+Start cancels a controller remap. It also sets the left-stick dead zone (5–60 %, default 20 %, both
 players and the menus; the default reads the stick exactly as before), lists
 every fixed key and button (pause, feedback, menu keys, story-boss keys), and
 has Back and Restore defaults. The game has no controller vibration, so there

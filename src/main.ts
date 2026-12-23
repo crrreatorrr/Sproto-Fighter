@@ -738,7 +738,7 @@ function updateControls() {
     const playerKeys = controlsPlayer === 1 ? keys : keys2, playerPad = controlsPlayer === 1 ? padKeys : padKeys2;
     for (const p of [1, 2] as const) { const tab = $(`controls-p${p}`); tab.setAttribute('aria-selected', String(controlsPlayer === p)); tab.tabIndex = controlsPlayer === p ? 0 : -1; }
     $('controls-panel').dataset.player = String(controlsPlayer);
-    $('controls-player-note').textContent = controlsPlayer === 1 ? 'Player 1 plays every mode and drives the menus with the first controller.' : 'Player 2 plays in Local versus with these keys or the second controller connected.';
+    $('controls-player-note').textContent = controllerHelp(controlsPlayer);
     $('defaults').textContent = `Restore player ${controlsPlayer} defaults`;
     const pending = (a: string, device: 'key' | 'pad') => remapping?.player === controlsPlayer && remapping.action === a && remapping.device === device;
     // Rebuilding the rows must not drop keyboard or controller focus from the binding being changed.
@@ -1100,7 +1100,8 @@ window.addEventListener('keydown', e => {
     }
     if(blockedKeys.has(e.code)){e.preventDefault();return;}
     if(versus.isOpen){
-        e.preventDefault();if(e.code==='Enter'&&!e.repeat){blockedKeys.add(e.code);versus.press();}else versus.focus(menuKeyDirection(e.code));return;
+        e.preventDefault();if(e.repeat)return;
+        if(e.code==='Enter'){blockedKeys.add(e.code);versus.press();}else versus.focus(menuKeyDirection(e.code));return;
     }
     if(storyBoss){
         // R retries only while it is not one of the player's own controls.
@@ -1200,12 +1201,12 @@ function pollPad(): number {
         return 0;
     }
     let boundPadThisFrame=false;
-    // Remapping listens to the remapped player's own controller: player 2's is
-    // the second one connected (falling back to the first if there is only one).
+    // Remapping listens to the remapped player's own controller: player 2's is the second one connected, or the first
+    // while they are swapped (falling back to the first if there is only one).
     // Start cancels a controller remap.
     const secondButtons = second ? second.buttons.map(b => b.pressed ? 1 : 0) : [];
     if (remapping?.device === 'pad') {
-        const fromSecond = remapping.player === 2 && !!second;
+        const fromSecond = !!second && (remapping.player === 2) !== padsSwapped();
         const source = fromSecond ? secondButtons : buttons, before = fromSecond ? previousPad2 : previousPad;
         const index = source.findIndex((b, i) => b && !before[i]);
         if (index === PAD.start) { remapping = null; updateControls(); boundPadThisFrame = true; }
@@ -1296,8 +1297,11 @@ function navigateDialog(dialog: HTMLDialogElement, direction: MenuDirection) {
     const index = active ? controls.indexOf(active) : -1;
     controls[index < 0 ? (step > 0 ? 0 : controls.length - 1) : (index + step + controls.length) % controls.length].focus();
 }
-/** A match between two people on this device. An online match runs as `versus` too, but every device there is the player's own. */
-const localVersus = () => mode === 'versus' && !online && !selection.isOpen;
+/**
+ * A match between two people on this device. An online match runs as `versus` too, but every device there is the
+ * player's own, also on the notices after it, when no match is on.
+ */
+const localVersus = () => mode === 'versus' && started && !online && !selection.isOpen;
 const touchPlaysP1 = () => localVersus() && lastDevice === 'touch';
 /** The first controller drives player 2, and a second one player 1. */
 const padsSwapped = () => localVersus() && padOwner.swapped;
@@ -1336,6 +1340,11 @@ function controllerNote(): string {
     const first = padOwner.swapped ? 2 : 1, second = 3 - first;
     return hasPadP1 && padP2 ? `Controllers: first player ${first}, second player ${second}.` : `Controller: player ${hasPadP1 ? first : second}.`;
 }
+/** The line above a player's buttons in the controller settings. */
+function controllerHelp(player: 1 | 2): string {
+    if (padsSwapped()) return player === 1 ? 'Player 1 plays every mode, in this match with the second controller. The first one drives the menus.' : 'Player 2 plays in Local versus with these keys or, in this match, the first controller.';
+    return player === 1 ? 'Player 1 plays every mode and drives the menus with the first controller.' : 'Player 2 plays in Local versus with these keys or the second controller connected.';
+}
 /** Shows it on the versus card and in the pause menu, each with the button that changes it. */
 function showPadOwner() {
     const note = controllerNote(), button = $('overlay-pads'), label = `${note} Change`;
@@ -1366,11 +1375,12 @@ function updateTouchControls() {
     const modeSelect = $<HTMLSelectElement>('touch-mode'), size = $<HTMLSelectElement>('touch-size'), opacity = $<HTMLInputElement>('touch-opacity'), mirrored = $<HTMLInputElement>('touch-mirrored');
     const show = () => { modeSelect.value = touchSettings.mode; size.value = touchSettings.size; opacity.value = String(Math.round(touchSettings.opacity * 100)); mirrored.checked = touchSettings.mirrored; };
     const apply = (next: TouchSettings) => {
-        if (next.mode === 'off' && touchSettings.mode !== 'off') padOwner.touchOff();
+        if (touchScreen && next.mode === 'off') padOwner.touchOff();
         touchSettings = next;
         saveTouchSettings(controlsStore, next); touch.setSettings(next); show();
         // Switched off, the prompts must not name buttons that are gone; switched on again, a finger is what changed it.
         if (next.mode === 'off' ? lastDevice === 'touch' : touchFirst && lastDevice === 'key') noteDevice(restingDevice());
+        $('controls-player-note').textContent = controllerHelp(controlsPlayer);
     };
     modeSelect.onchange = () => apply({ ...touchSettings, mode: modeSelect.value as TouchSettings['mode'] });
     size.onchange = () => apply({ ...touchSettings, size: size.value as TouchSettings['size'] });
@@ -1673,7 +1683,9 @@ function advanceRoundFrame(input: number, p2Input?: number) {
             depthRoundStarts.push(state.frame);
             presentation = createRoundPresentation();
             countdown.hide(); versus.show(state.fighters[0].id, state.fighters[1].id, typeof storyQuote==='function'?storyQuote(state.fighters[1].id):undefined);
-            held.clear(); queued = 0; queued2 = 0;
+            // As at the first card: what is still held from the last round has to be let go before it counts here.
+            for (const code of held) blockedKeys.add(code);
+            held.clear(); queued = 0; queued2 = 0; padNeedsRelease = true;
             return;
         }
         if(state.winner===0&&((!storyBoss&&storyAnimation.start('boss'))||storyAnimation.start('outro')))return;

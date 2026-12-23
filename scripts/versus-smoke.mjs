@@ -129,6 +129,32 @@ check('the button for whose the controller is changes it by touch, keyboard and 
  screen.focus('down');screen.controllers('');assert.equal(swap.hidden,true);assert.equal(document.activeElement,skip,'a lost controller does not take the focus with it');
  pad(0);assert.deepEqual([finishes,swaps,screen.isOpen],[1,3,false]);
 });
+check('a direction held through the K.O. waits for its release on the next round’s card, by stick and by key',()=>{
+ for(const by of ['stick','key']){
+  let swaps=0,finishes=0,handler;const {c}=combatFixture(),host=new Element('div'),screen=createVersusScreen(host,()=>finishes++,()=>swaps++),[,,skip,swap]=host.children[0].children;
+  const current={index:0,connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+  Object.assign(c,padScope,gamepad,{versus:screen,menuKeyDirection:localInput.menuKeyDirection,padMask:localInput.padMask,padInput:new gamepad.PadInput(),menuRepeat:new gamepad.MenuRepeat(),padP2:null,mode:'versus',noteDevice(){},previousPad2:[],selection:{isOpen:false,pollPad(){}},story:{isOpen:false},dialog:{open:false},running:true,started:true,remapping:null,previousPad:[],previousStart:false,navigator:{getGamepads:()=>[current]},document:{querySelector:()=>null},$:()=>({}),keys:{down:'KeyS',light:'KeyJ'},keys2:localInput.P2_KEYS,padKeys:localInput.PAD_DEFAULTS,padKeys2:localInput.PAD_DEFAULTS,blockedKeys:new Set(),queued2:0,window:{addEventListener(type,fn){handler=fn;}},countdown:{hide(){},advance:()=>false},nextMatchRound:()=>true,advanceRoundPresentation(p){p.phase='result';}});
+  vm.runInContext(compile(fn('pollPad')),c);vm.runInContext(compile(main.statements.find(n=>ts.isExpressionStatement(n)&&n.getText(main).startsWith("window.addEventListener('keydown'")).getText(main)),c);
+  const poll=n=>{for(let i=0;i<n;i++)c.pollPad();},press=(code,repeat=false)=>handler({code,repeat,preventDefault(){}});
+  poll(2);
+  if(by==='stick'){current.axes[1]=1;poll(3);}else press('KeyS');
+  c.presentation={phase:'outro'};c.advanceRoundFrame(0);assert.ok(screen.isOpen,'the next round shows its card');screen.controllers('Controller: player 1.');
+  if(by==='stick'){
+   poll(3);assert.equal(document.activeElement,skip,'a stick still held down stays on Continue');
+   current.buttons[0].pressed=true;poll(2);assert.deepEqual([swaps,finishes],[0,0],'nothing counts before the release');
+   current.buttons[0].pressed=false;current.axes[1]=0;poll(2);current.buttons[0].pressed=true;poll(1);
+  }else{
+   for(let i=0;i<3;i++)press('KeyS',true);assert.equal(document.activeElement,skip,'a key still held down stays on Continue');
+   assert.ok(c.blockedKeys.has('KeyS'),'and does nothing until it is let go');press('Enter');
+  }
+  assert.deepEqual([swaps,finishes],[0,1],by+': Continue continues and changes no controller');
+  // A key that is held on the card itself moves the focus once, when it goes down.
+  c.blockedKeys.clear();screen.show('guest08','guest09');press('ArrowDown',true);assert.equal(document.activeElement,skip);press('ArrowDown');assert.equal(document.activeElement,swap);
+ }
+});
+check('without a controller button, up and down leave the focus and its click alone',()=>{
+ const {screen}=ui();screen.show('guest08','guest09');document.activeElement=null;for(const direction of ['up','down'])screen.focus(direction);assert.equal(document.activeElement,null);
+});
 check('actual restart refreshes both fighter identities and return to selection removes the preview',()=>{
  const {screen,cards}=ui(),elements=new Map();
  const c={...optionalMainState(),storyBoss:null,storyBossArt:null,bossStarts:[],godModeChanges:[],storyAnimation:{active:null,reset(){},clear(){},start(){return false;},replaceDefeat:false},online:null,matchCpuSkill:4,matchDifficultyAssist:false,...core,...events,countdown:{hide(){}},versus:screen,chosen:'guest08',opponent:'guest09',mode:'dummy',testingGodMode:false,matchEarnedGodMode:false,matchTesting:false,matchGodMode:false,state:core.createState(),presentation:events.createRoundPresentation(),frames:[],qaEvents:[],accumulator:0,held:new Set(),queued:0,started:false,running:false,qaSingleStep:false,resumeAfterSettings:false,resumeAfterJourney:false,story:{leaveStory(){}},selection:{show(){}},updateGodModeLabel(){},start(){},$:id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);}};

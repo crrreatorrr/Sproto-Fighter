@@ -294,7 +294,35 @@ try {
   }
 
   assert.deepEqual(errors, []);
-  console.log('PASS: the whole fight is playable by finger, and every touch lets go cleanly');
 } finally {
   await phone.close();
+}
+
+// A computer without a touch screen, the touch controls always on and one controller: a mouse click on a control is
+// player 1's, and does not give player 1's controller away (nothing on this screen could say so or change it back).
+const computer = await openPhone(chromium, { width: 1280, height: 800, touch: false, save: { run: value => {
+  localStorage.setItem('sproto-arena-touch', value);
+  window.__pad = { index: 0, id: 'check', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  Object.defineProperty(navigator, 'getGamepads', { value: () => [window.__pad], configurable: true });
+}, value: JSON.stringify({ mode: 'on' }) } });
+try {
+  const { page, errors, controls, steps } = computer;
+  assert.equal(await page.evaluate(() => navigator.maxTouchPoints), 0, 'this page has no touch screen');
+  await page.selectOption('#mode', 'versus');
+  await page.click('#start-fight');
+  await page.waitForFunction(() => !document.getElementById('partner-picker').hidden, null, { timeout: 60000 });
+  await page.click('#partner-confirm');
+  await page.waitForFunction(() => !!document.querySelector('.versus-screen:not([hidden])'), null, { timeout: 120000 });
+  await page.click('.versus-screen:not([hidden]) .versus-skip');
+  await page.waitForFunction(() => window.neonRelay.presentationSnapshot().phase === 'fight' && window.neonRelay.snapshot().frame > 0, null, { timeout: 60000 });
+  const { light } = await controls(), masks = async (from, act) => { await act(); await steps(6); return page.evaluate(from => window.__qa.frames().slice(from), from); };
+  const length = () => page.evaluate(() => window.__qa.frames().length), A = await page.evaluate(() => window.__qa.A);
+  const clicked = await masks(await length(), async () => { await page.mouse.move(light.x, light.y); await page.mouse.down(); await steps(3); await page.mouse.up(); });
+  assert.ok(clicked.some(([p1]) => p1 & A.light), 'the mouse presses the control');
+  const walked = await masks(await length(), () => page.evaluate(() => { window.__pad.axes[0] = -1; }));
+  assert.deepEqual([walked.some(([p1]) => p1 & A.left), walked.some(([, p2]) => p2 & A.left)], [true, false], 'the controller is still player 1\'s after the click');
+  assert.deepEqual(errors, []);
+  console.log('PASS: the whole fight is playable by finger, and every touch lets go cleanly');
+} finally {
+  await computer.close();
 }

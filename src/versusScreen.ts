@@ -59,7 +59,7 @@ export function createVersusScreen(host:HTMLElement,onFinish:()=>void,onSwap:()=
   /** Enter or A: the button that has the focus, Continue unless the player moved down. */
   press(){if(!swap.hidden&&document.activeElement===swap)change();else finish();},
   /** Down goes to the controller button and up back to Continue. Sideways is left to a player who already walks. */
-  focus(direction:string){if(direction==='down'&&!swap.hidden)swap.focus({preventScroll:true});else if(direction==='up')skip.focus({preventScroll:true});},
+  focus(direction:string){if(swap.hidden)return;if(direction==='down')swap.focus({preventScroll:true});else if(direction==='up')skip.focus({preventScroll:true});},
   suspend,
   hide,
  };

@@ -32,9 +32,9 @@ export class PadOwner {
     finger(): void {
         if (!this.choice && !this.paired) this.swapped = true;
     }
-    /** Without touch controls player 1 needs the lone controller back. */
+    /** Without touch controls player 1 needs the lone controller back. A pair keeps its fighters, also with one of them away. */
     touchOff(): void {
-        if (!this.choice && this.count < 2) this.swapped = this.secondAlone;
+        if (!this.choice && !this.paired) this.swapped = false;
     }
     /** The button on the versus card and in the pause menu. */
     swap(): void {
