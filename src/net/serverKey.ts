@@ -6,7 +6,9 @@
 // this machine: the dev hub serves game builds from its public/play/<slug>/, and
 // metaverse-hub's server/scripts/dev-env.sh keeps Nakama's stock key for local stacks.
 
-export const LOCAL_SERVER_KEY = 'defaultkey';
+// A build that is given a key drops the stock key from its files, because the hub refuses to
+// publish a build that still contains it (vite.config.ts devKeyGuard).
+export const LOCAL_SERVER_KEY = import.meta.env.VITE_NAKAMA_SERVER_KEY ? '' : 'defaultkey';
 
 const LOOPBACK_HOST = /^(localhost|[\w-]+\.localhost|127(?:\.\d{1,3}){3}|\[::1\]|::1)$/i;
 

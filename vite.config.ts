@@ -125,6 +125,46 @@ function distExclude(patterns: readonly string[]): Plugin {
   };
 }
 
+/**
+ * Development credentials that metaverse-hub's deploy/scripts/check-dist-secrets.sh (DEV_VALUES)
+ * refuses anywhere in a published build. Keep the two lists equal.
+ */
+const DEV_VALUES = [
+  'defaultkey', 'localdb', 'localhttpkey', 'defaulthttpkey', 'defaultencryptionkey',
+  'defaultrefreshencryptionkey', 'dev-ticket-hmac-key', 'dev-recovery-pepper', 'dev-audit-key',
+];
+/** nakama-js names Nakama's stock key once, as the default of a parameter this game always passes. */
+const NAKAMA_DEFAULT_KEY = 'DEFAULT_SERVER_KEY = "defaultkey"';
+
+/**
+ * Keeps development credentials out of a build that is given VITE_NAKAMA_SERVER_KEY: every build blanks
+ * nakama-js's default key, and a keyed build fails if any of its files still holds one of DEV_VALUES.
+ * The message names files and values, never the key. tests/keyed-build.test.ts runs it in CI.
+ */
+function devKeyGuard(): Plugin {
+  let keyed = false;
+  return {
+    name: 'dev-key-guard',
+    apply: 'build',
+    configResolved(config) { keyed = Boolean(config.env.VITE_NAKAMA_SERVER_KEY); },
+    transform(code, id) {
+      if (!id.includes('/node_modules/@heroiclabs/nakama-js/')) return;
+      const parts = code.split(NAKAMA_DEFAULT_KEY);
+      if (parts.length !== 2) this.error(`nakama-js no longer has exactly one \`${NAKAMA_DEFAULT_KEY}\`; update NAKAMA_DEFAULT_KEY in vite.config.ts`);
+      return {code: parts.join('DEFAULT_SERVER_KEY = ""'), map: null};
+    },
+    writeBundle({dir}) {
+      if (!keyed || !dir) return;
+      const leaks = (readdirSync(dir, {recursive: true}) as string[]).filter(name => statSync(join(dir, name)).isFile()).flatMap(name => {
+        const bytes = readFileSync(join(dir, name));
+        const found = DEV_VALUES.filter(value => bytes.includes(value));
+        return found.length ? [`${name}: ${found.join(', ')}`] : [];
+      });
+      if (leaks.length) this.error(`this build was given VITE_NAKAMA_SERVER_KEY but still contains development credentials:\n${leaks.join('\n')}`);
+    },
+  };
+}
+
 /** `<package version>+<short commit>` for feedback notes (src/feedback.ts): CI's GITHUB_SHA, else git, else `dev`. */
 function buildId(): string {
   const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version as string;
@@ -142,8 +182,9 @@ function buildId(): string {
 export default defineConfig({
   base: './',
   define: {__BUILD_ID__: JSON.stringify(buildId())},
-  plugins: [poseAtlasSplit(), distExclude(DIST_EXCLUDE)],
-  test: {include: ['tests/**/*.test.ts'], environment: 'node'},
+  plugins: [poseAtlasSplit(), distExclude(DIST_EXCLUDE), devKeyGuard()],
+  // Tests expect the local fallback key, also in a shell or .env that sets a real one.
+  test: {include: ['tests/**/*.test.ts'], environment: 'node', env: {VITE_NAKAMA_SERVER_KEY: ''}},
   optimizeDeps: {entries: ['index.html']},
   server: {
     // The retained art sources, QA evidence and runtime frame library contain
