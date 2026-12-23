@@ -119,20 +119,20 @@ that carry a chapter rule.
 
 ## Controls
 
-| Action | Keyboard | Controller (standard mapping) |
-| --- | --- | --- |
-| Move / hold away to block | A / D | Left stick / D-pad |
-| Dash (toward: forward dash, away: back dash; keep holding forward to run) | Double-tap A or D | Double-tap the stick or D-pad left / right |
-| Jump / crouch | W / S | Up / down |
-| Light / medium / finisher | J / K / L | X / Y / B |
-| Launcher | U | A |
-| Ranged power | I | RB |
-| Grab | O | LB |
-| Team Special | P | RT |
-| Block (guards without walking; add crouch for lows) | Left Shift | LT |
-| Dash button (optional, unbound by default) | — | — |
-| Pause / resume | Escape | Start (either controller in local versus) |
-| Send feedback | N twice | **Send feedback** in the pause menu |
+| Action | Keyboard | Controller (standard mapping) | Touch |
+| --- | --- | --- | --- |
+| Move / hold away to block | A / D | Left stick / D-pad | Pad, left thumb |
+| Dash (toward: forward dash, away: back dash; keep holding forward to run) | Double-tap A or D | Double-tap the stick or D-pad left / right | Double-tap the pad's left or right, or **Dash** |
+| Jump / crouch | W / S | Up / down | Pad up / down |
+| Light / medium / finisher | J / K / L | X / Y / B | **Light** / **Medium** / **Finisher** |
+| Launcher | U | A | **Launcher** |
+| Ranged power | I | RB | **Ranged** |
+| Grab | O | LB | **Grab** |
+| Team Special | P | RT | **Special** (lit when the meter is full) |
+| Block (guards without walking; add crouch for lows) | Left Shift | LT | **Block** |
+| Dash button (optional, unbound by default) | — | — | **Dash** |
+| Pause / resume | Escape | Start (either controller in local versus) | Pause button at the top |
+| Send feedback | N twice | **Send feedback** in the pause menu | **Send feedback** in the pause menu |
 
 | Menus | Keyboard | Controller |
 | --- | --- | --- |
@@ -149,6 +149,31 @@ blocks on LT while the right thumb keeps attacking, and dashing is a double-tap
 of a direction (within 15 frames, about a quarter second), so dash cancels never take
 the thumb off the face buttons. Settings can still map a Dash button. Ranged power and Grab are the bumpers and the
 Team Special is RT. Movement is the stick or D-pad (radial deadzone 0.2).
+
+**Touch.** On a phone or tablet the fight shows a movement pad under one thumb and the
+buttons above under the other, in the controller's diamond (Light left, Medium top,
+Finisher right, Launcher bottom). Any number of fingers work at once, so every move
+that needs two inputs is pad plus button: pad down + Light for the low jab, pad
+up-forward + Medium for the diagonal strike, pad + Grab for a directional throw, pad
+down + Block for a low guard. A thumb can slide from one attack to the next to chain;
+Block and Dash stay with their finger until it lifts. In a story-boss form the same
+buttons read Beam, Ball, Shield and Jump. A pause, a round change, a cancelled
+touch, a lost window or a turned phone lets go of everything; losing the window
+also pauses a local round, turning the phone does not. *Controller settings → Touch
+controls* sets when they show (automatic: while touch is the last input used), their
+size and opacity, and a left-handed mirror, saved under `sproto-arena-touch`. The
+controls play player 1 only: in local versus a controller or keyboard plays player 2.
+They sit inside the notch and home-bar insets, beside the picture in landscape and
+under it in portrait. `src/touchInput.ts` turns fingers into action bits (no DOM),
+`src/touchControls.ts` draws them, and `stepTo` in `src/main.ts` adds them to the
+keyboard and controller mask, so the simulation and its hashes never see touch.
+
+**Graphics.** *Settings → Graphics* draws the same 1280 × 720 scene on a full
+(High), 960 × 540 (Balanced) or 640 × 360 (Low, fewer effects) canvas. Automatic is
+High on every computer, Balanced on phones and tablets and Low on very weak ones,
+and on a touch device it steps down once more if a fight stays slow
+(`src/graphics.ts`, `src/deviceProfile.ts`). It is presentation only.
+
 **Full window and menus.** The game fills the browser window and the page never
 scrolls: the fighter select is two panels (stage, rules and preview on the left;
 the roster scrolls on its own on the right), dialogs scroll inside themselves,
@@ -177,6 +202,9 @@ menu. Online matches cannot pause, so there the match keeps running behind the
 window. Notes go to the hub, so the window only sends when the game was opened
 from the hub while signed in; standalone play shows a one-line message instead.
 N cannot be bound to an action. The adapter is `src/feedback.ts`.
+
+Phone layout is `src/phone.css`; `src/pageGuards.ts` stops accidental pinch zoom,
+long-press menus and a half-scrolled page on touch devices only.
 
 Plug in a controller at any time; the browser shows it after its first press.
 Buttons held while a controller appears (such as the A that entered the game
@@ -383,6 +411,10 @@ a result the server verified. Tickets have no real-money value.
 - Settings → Online sets the input delay (2 frames by default; raise it on
   unstable connections).
 - The status line shows the link (DIRECT or RELAYED), ping and rollback frames.
+- Only the five Relic fighters depend on the hub account. When the hub cancels a
+  duel because a player has not unlocked their pick (`fighter_locked`), the game
+  says whose fighter it was, which Relic unlocks yours, and returns to the fighter
+  select. Nothing is staked by then (`src/hub/duelLock.ts`).
 - After a match, **Rematch →** pairs you with the same opponent if they choose
   it too.
 - Online rounds cannot pause. Leaving a live online match forfeits it after a

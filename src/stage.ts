@@ -322,12 +322,19 @@ const stageArtErrors=new Map<StageId,string>();
 const stageArtPending=new Map<StageId,Promise<void>>();
 /** Decoded full backgrounds kept at once (about 4-16 MB each). The active stage is never released. */
 export const STAGE_IMAGE_CACHE=6;
+/** For a device short of memory: the stage being fought on and the one before it. */
+export const STAGE_IMAGE_CACHE_SMALL=2;
+let stageImageCache=STAGE_IMAGE_CACHE;
+export function setStageImageCache(count:number):void{stageImageCache=count;trimStageImages();}
 function rememberStageImage(id:StageId,image:HTMLImageElement){
     stageImages.delete(id);stageImages.set(id,image);
+    trimStageImages(id);
+}
+function trimStageImages(keep?:StageId){
     // Map order is least recently loaded first.
     for(const key of stageImages.keys()){
-        if(stageImages.size<=STAGE_IMAGE_CACHE)break;
-        if(key!==currentStage&&key!==id)stageImages.delete(key);
+        if(stageImages.size<=stageImageCache)break;
+        if(key!==currentStage&&key!==keep)stageImages.delete(key);
     }
 }
 /** A background that has not answered by now counts as failed, so the menu can offer a retry instead of loading forever. */

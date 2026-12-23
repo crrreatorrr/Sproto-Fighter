@@ -15,7 +15,12 @@ const sharedRangedAssignments=new Map(
         .sort((a,b)=>hashText('ranged-v1:'+a)-hashText('ranged-v1:'+b))
         .map((id,index)=>[id,index%48] as const)
 );
-function text(c: CanvasRenderingContext2D, str: string, x: number, y: number, size = 14, color = '#93a5bd', align: CanvasTextAlign = 'left', weight = 600) { c.fillStyle = color; c.font = `${weight} ${size}px "Pixelify Sans", monospace`; c.textAlign = align; c.fillText(str, x, y); }
+/** A phone shows the 1280 x 720 picture at about half size, where the smallest captions are 5 pixels tall. */
+export const PHONE_SMALLEST_TEXT = 17;
+let smallestText = 0;
+/** Draw no caption smaller than this, in picture pixels. The default, 0, leaves every size as it is written. */
+export function setSmallestText(size: number): void { smallestText = size; }
+function text(c: CanvasRenderingContext2D, str: string, x: number, y: number, size = 14, color = '#93a5bd', align: CanvasTextAlign = 'left', weight = 600) { c.fillStyle = color; c.font = `${weight} ${Math.max(size, smallestText)}px "Pixelify Sans", monospace`; c.textAlign = align; c.fillText(str, x, y); }
 function line(c: CanvasRenderingContext2D, x: number, y: number, x2: number, y2: number, color: string, width = 1) { c.beginPath(); c.moveTo(x, y); c.lineTo(x2, y2); c.strokeStyle = color; c.lineWidth = width; c.stroke(); }
 function poly(c: CanvasRenderingContext2D, points: number[][], color: string) { c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fillStyle = color; c.fill(); }
 

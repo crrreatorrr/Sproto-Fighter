@@ -1,0 +1,102 @@
+/*
+ * On-screen fight controls (touchControls.ts). Loaded last. Everything hangs on .touch-controls or on classes that
+ * file puts on the fight view once the controls have been shown, so a keyboard or controller player sees no change.
+ * Sizes come from --tc-unit, the radius of a main button, which the script picks for the screen; the script then
+ * measures the result, so what is drawn here is exactly what a finger hits.
+ */
+#fight-view.touch-controls-on, #fight-view.touch-controls-tall { position: relative; }
+/* A tall screen: the picture goes to the top and the controls get the room under it. */
+#fight-view.touch-controls-tall #game { object-position: 50% 0; }
+#fight-view.touch-controls-on #game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+/* A spoken line stays between the thumbs, or right under the picture. */
+#fight-view.touch-controls-on .story-bark { max-width: 32%; padding: 5px 8px; border-width: 2px; font-size: 13px; line-height: 1.25; }
+#fight-view.touch-controls-tall .story-bark { top: calc(var(--tc-picture-end) + 4px); bottom: auto; max-width: 76%; }
+
+.touch-controls {
+  position: absolute; inset: 0; z-index: 10; overflow: hidden; pointer-events: none;
+  --tc-unit: 28px; --tc-side: 8px; --tc-bottom: 12px; --tc-flip: 1; --tc-opacity: .7;
+  --tc-gap-top: 0px; --tc-gap-right: 0px; --tc-gap-bottom: 0px; --tc-gap-left: 0px;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.touch-controls[hidden], .touch-controls [hidden] { display: none !important; }
+/* Inside the notch, the rounded corners and the home bar. */
+.tc-area {
+  position: absolute;
+  top: max(0px, env(safe-area-inset-top, 0px) - var(--tc-gap-top)); right: max(0px, env(safe-area-inset-right, 0px) - var(--tc-gap-right));
+  bottom: max(0px, env(safe-area-inset-bottom, 0px) - var(--tc-gap-bottom)); left: max(0px, env(safe-area-inset-left, 0px) - var(--tc-gap-left));
+}
+/* Only the controls and a margin around them take a finger; the rest of the picture stays untouched. */
+.tc-pad, .tc-button { position: absolute; pointer-events: auto; touch-action: none; }
+.tc-pad::after, .tc-button::after { content: ''; position: absolute; border-radius: 50% !important; }
+.tc-pad::after { inset: var(--tc-pad-spread, -25%); }
+.tc-button::after { inset: var(--tc-button-spread, -15%); }
+.takes-mouse .tc-pad, .takes-mouse .tc-button { cursor: pointer; }
+
+/* ---- Movement pad: level with the middle of the buttons ---- */
+.tc-pad {
+  --size: calc(4.6 * var(--tc-unit));
+  left: var(--tc-side); bottom: calc(var(--tc-bottom) + .53 * var(--tc-unit)); width: var(--size); height: var(--size);
+}
+.is-mirrored .tc-pad { left: auto; right: var(--tc-side); }
+.tc-pad-face, .tc-pad-face::before, .tc-pad-face::after, .tc-face, .tc-face::before, .tc-face::after {
+  position: absolute; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+.tc-pad-face { inset: 0; background: linear-gradient(135deg, #dec48b, #796444); opacity: var(--tc-opacity); }
+.tc-pad-face::before { content: ''; inset: 3px; background: #090e1a; }
+.tc-pad-face::after { content: ''; inset: 6px; background: radial-gradient(circle, #1d3050 0 34%, #101a2c 35%); }
+.tc-arrow { position: absolute; z-index: 1; width: 21%; height: 15%; background: #9fb4d2; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.tc-arrow[data-direction=up] { left: 39.5%; top: 8%; }
+.tc-arrow[data-direction=down] { left: 39.5%; bottom: 8%; transform: rotate(180deg); }
+.tc-arrow[data-direction=left] { left: 5%; top: 42.5%; transform: rotate(-90deg); }
+.tc-arrow[data-direction=right] { right: 5%; top: 42.5%; transform: rotate(90deg); }
+.tc-arrow.is-down { background: #ffdc55; }
+.tc-knob {
+  position: absolute; z-index: 2; left: 35%; top: 35%; width: 30%; height: 30%;
+  background: linear-gradient(#e7efff, #7c93b4); clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+
+/* ---- Fight buttons, placed from the middle of the diamond ---- */
+.tc-buttons {
+  position: absolute; width: 0; height: 0;
+  right: calc(var(--tc-side) + 2.83 * var(--tc-unit)); bottom: calc(var(--tc-bottom) + 2.83 * var(--tc-unit));
+}
+.is-mirrored .tc-buttons { right: auto; left: calc(var(--tc-side) + 2.83 * var(--tc-unit)); }
+.tc-button {
+  --rim: #7c93b4; --fill: #18283e; --lit: #c4dcff;
+  left: calc((var(--tc-flip) * var(--x) - var(--r)) * var(--tc-unit)); top: calc((var(--y) - var(--r)) * var(--tc-unit));
+  width: calc(2 * var(--r) * var(--tc-unit)); height: calc(2 * var(--r) * var(--tc-unit));
+}
+.tc-face { inset: 0; display: grid; place-items: center; background: var(--rim); opacity: var(--tc-opacity); }
+.tc-face::before { content: ''; inset: 2px; background: #050913; }
+.tc-face::after { content: ''; inset: 4px; background: linear-gradient(var(--fill), #0b1224); }
+.tc-label {
+  position: relative; z-index: 1; font: 700 calc(.42 * var(--tc-unit))/1 'Pixelify Sans', monospace; letter-spacing: 0;
+  color: #f4f8ff; text-shadow: 1px 1px 0 #050913, -1px 1px 0 #050913, 1px -1px 0 #050913, -1px -1px 0 #050913; white-space: nowrap;
+}
+.tc-button[data-action=light] { --rim: #6db6ff; --fill: #1c4f8c; --lit: #6db6ff; }
+.tc-button[data-action=medium] { --rim: #ffdc55; --fill: #6d5418; --lit: #ffdc55; }
+.tc-button[data-action=heavy] { --rim: #ff6876; --fill: #7d2233; --lit: #ff6876; }
+.tc-button[data-action=launcher] { --rim: #c4a5ef; --fill: #4a3177; --lit: #c4a5ef; }
+/* Team Special: dull until the three relay charges are full, then gold. A boss form has none. */
+.tc-button[data-action=special] { --rim: #55617a; --fill: #1a2233; }
+.tc-button[data-action=special] .tc-label { color: #8a97ad; }
+.special-ready .tc-button[data-action=special] { --rim: #fff0a1; --fill: #c68f1c; --lit: #fff0a1; }
+.special-ready .tc-button[data-action=special] .tc-face { opacity: 1; animation: tc-ready 1.1s steps(2, jump-none) infinite; }
+.special-ready .tc-button[data-action=special] .tc-label { color: #fff; }
+@keyframes tc-ready { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+/* Pressed: solid, filled with its color, and pushed in. */
+.tc-button.is-down .tc-face { opacity: 1; transform: scale(.93); }
+.tc-button.is-down .tc-face::after { background: var(--lit); }
+.tc-button.is-down .tc-label, .special-ready .tc-button.is-down[data-action=special] .tc-label { color: #0b1224; text-shadow: none; }
+
+/* ---- Pause: a real button. The target is 44px or more, the picture in it smaller ---- */
+#fight-view .tc-pause {
+  position: absolute; z-index: 3; width: 44px; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0;
+  background: none; box-shadow: none; pointer-events: auto; touch-action: none; cursor: pointer;
+}
+.tc-pause-face { position: absolute; inset: 6px; border: 2px solid #dec48b; background: linear-gradient(90deg, #f4e8c5 0 0) 32% 50% / 18% 52% no-repeat, linear-gradient(90deg, #f4e8c5 0 0) 68% 50% / 18% 52% no-repeat, #0b0d19e0; opacity: max(.75, var(--tc-opacity)); }
+.tc-pause:active .tc-pause-face { background-color: #796444; }
+@media (prefers-reduced-motion: reduce) {
+  .special-ready .tc-button[data-action=special] .tc-face { animation: none; filter: brightness(1.15); }
+  .tc-button.is-down .tc-face { transform: none; }
+}

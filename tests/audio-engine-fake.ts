@@ -115,12 +115,21 @@ export class FakeContext {
 /** An HTMLAudioElement stand-in for streamed beds. */
 export class FakeMediaElement {
     static all: FakeMediaElement[] = [];
-    src = ''; preload = ''; loop = false; currentTime = 0; paused = true; plays = 0;
+    /** iOS: an element that no gesture has loaded or played refuses to play. */
+    static strict = false;
+    static gesture = false;
+    src = ''; preload = ''; loop = false; currentTime = 0; paused = true; readyState = 4; plays = 0; allowed = false;
     private listeners = new Map<string, (() => void)[]>();
     constructor() { FakeMediaElement.all.push(this); }
-    play() { this.paused = false; this.plays++; return Promise.resolve(); }
+    play() {
+        this.allowed ||= FakeMediaElement.gesture;
+        this.plays++;
+        if (FakeMediaElement.strict && !this.allowed) return Promise.reject(Object.assign(new Error('not allowed'), { name: 'NotAllowedError' }));
+        this.paused = false;
+        return Promise.resolve();
+    }
     pause() { this.paused = true; }
-    load() {}
+    load() { this.allowed ||= FakeMediaElement.gesture; }
     removeAttribute(name: string) { if (name === 'src') this.src = ''; }
     addEventListener(type: string, fn: () => void) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
     fire(type: string) { for (const fn of this.listeners.get(type) ?? []) fn(); }
@@ -133,6 +142,7 @@ export function serve(next: (path: string) => boolean): void { served = next; }
 export function installFakes(): void {
     fetched.length = 0;
     FakeMediaElement.all.length = 0;
+    FakeMediaElement.strict = FakeMediaElement.gesture = false;
     (globalThis as Record<string, unknown>).window = { AudioContext: FakeContext };
     (globalThis as Record<string, unknown>).fetch = async (url: string) => {
         const path = url.replace(/^\/+/, '');

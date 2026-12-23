@@ -597,22 +597,35 @@ export function storyLocationForEncounter(
  return STORY_LOCATIONS[pool[Math.min(pool.length-1,slot)]];
 }
 
-const images=new Map<string,HTMLImageElement>();
+const images=new Map<string,HTMLImageElement|HTMLCanvasElement>();
 /** Decoded sceneries kept at once, like STAGE_IMAGE_CACHE in stage.ts. The active one is never released. */
 export const STORY_IMAGE_CACHE=6;
-function rememberStoryImage(id:string,image:HTMLImageElement){
- images.delete(id);images.set(id,image);
+/** For a device short of memory: the scenery being fought in and the one before it, each kept at the size it is drawn at. */
+export const STORY_IMAGE_CACHE_SMALL=2;
+let storyImageCache=STORY_IMAGE_CACHE,keepDrawnSize=false;
+export function setStoryImageCache(count:number,drawnSize=false):void{storyImageCache=count;keepDrawnSize=drawnSize;trimStoryImages();}
+function rememberStoryImage(id:string,image:HTMLImageElement|HTMLCanvasElement){
+ images.delete(id);images.set(id,image);trimStoryImages(id);
+}
+function trimStoryImages(keep?:string){
  // Map order is least recently loaded first.
  for(const key of images.keys()){
-  if(images.size<=STORY_IMAGE_CACHE)break;
-  if(key!==activeStoryLocation?.id&&key!==id)images.delete(key);
+  if(images.size<=storyImageCache)break;
+  if(key!==activeStoryLocation?.id&&key!==keep)images.delete(key);
  }
+}
+/** Most sceneries are 2688x1520 and decode to 16 MB, but the arena draws them at 1280x720. The same draw done once keeps that picture in 4 MB. */
+function atDrawnSize(image:HTMLImageElement):HTMLImageElement|HTMLCanvasElement{
+ if(!keepDrawnSize||image.naturalWidth<=1280)return image;
+ const canvas=document.createElement('canvas');canvas.width=1280;canvas.height=720;
+ const ctx=canvas.getContext('2d');if(!ctx)return image;
+ ctx.imageSmoothingEnabled=false;ctx.drawImage(image,0,0,1280,720);return canvas;
 }
 const pending=new Map<string,Promise<void>>();
 export function loadStoryLocation(location:StoryLocation):Promise<void>{
  const ready=images.get(location.id);if(ready){rememberStoryImage(location.id,ready);return Promise.resolve();}
  let load=pending.get(location.id);if(load)return load;
- load=new Promise<void>((resolve,reject)=>{const image=new Image();image.onload=()=>{rememberStoryImage(location.id,image);resolve();};image.onerror=()=>reject(new Error(`Could not load story scenery: ${location.title}`));image.src=asset(webpCopy(location.image));}).finally(()=>pending.delete(location.id));
+ load=new Promise<void>((resolve,reject)=>{const image=new Image();image.onload=()=>{rememberStoryImage(location.id,atDrawnSize(image));resolve();};image.onerror=()=>reject(new Error(`Could not load story scenery: ${location.title}`));image.src=asset(webpCopy(location.image));}).finally(()=>pending.delete(location.id));
  pending.set(location.id,load);return load;
 }
 /** All variants have a full-width floor around y=578. Reviewed in the lane lab.

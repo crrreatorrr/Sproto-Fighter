@@ -14,6 +14,7 @@ import { DuckMixer, gainToDuckDb } from './audioEngineDucks';
 import { createSafely, guardApi } from './audioEngineGuard';
 import { SOUND_CATALOG, type SoundCatalogEntry } from './soundCatalog';
 import { fighterSoundIds } from './specialFamily';
+import { deviceClass, lowMemory, readDeviceHints, type DeviceHints } from './deviceProfile';
 export { bindAudioUnlock, UNLOCK_EVENTS } from './audioEngineUnlock';
 
 export type MusicTrack = 'menu' | 'fight' | 'story';
@@ -307,8 +308,8 @@ export const HIDE_FADE_SECONDS = .05;
 export const SHOW_FADE_SECONDS = .15;
 /** The director's sustained duck levels move as linear ramps: quick going down, slow coming back. */
 export const SUSTAIN_RAMP = { down: .1, up: .9 } as const;
-/** At or under this much device memory (GB, navigator.deviceMemory) the arena beds stream instead of decoding whole (~140 MB each). */
-export const STREAM_BED_MEMORY_GB = 4;
+/** A streamed bed further than this from its bar clock (a slow start, a stall) moves the clock, so an intensity layer enters on the beat that is heard. */
+export const STREAM_DRIFT_SECONDS = .08;
 /** `?audiolog=1` keeps at most this many entries in window.__audioLog. */
 export const AUDIO_LOG_LIMIT = 500;
 const AMBIENCE_FADE_IN = 1.5, AMBIENCE_FADE_OUT = 1, LAYER_RAMP = .25, MAX_CLIP_DECODES = 2;
@@ -371,18 +372,27 @@ export interface CreateAudioOptions {
     random?: () => number;
     /** Stream the arena beds through a media element instead of decoding them whole. Default: prefersStreamedBeds(). */
     streamBeds?: boolean;
+    /** Keep the sound files back until preload() or the first gesture. Default: holdsSoundFiles(). */
+    holdFiles?: boolean;
+    /** Drop the decoded menu theme (22 MB) during a fight and decode it again for the menu. Default: lowMemory(). */
+    frugal?: boolean;
     /** Keep window.__audioLog. Default: the page URL has `audiolog=1`. */
     log?: boolean;
 }
 /** One `?audiolog=1` entry: a director state change, a duck, or a loop starting, stopping or changing. */
 export interface AudioLogEntry { t: number; from: string | number | null; to: string | number | null; reason: string }
 
-/** Low-memory devices (navigator.deviceMemory <= 4 GB) stream the arena beds. Browsers without the hint decode them. */
-export function prefersStreamedBeds(): boolean {
-    try {
-        const memory = (globalThis.navigator as { deviceMemory?: unknown } | undefined)?.deviceMemory;
-        return typeof memory === 'number' && memory > 0 && memory <= STREAM_BED_MEMORY_GB;
-    } catch { return false; }
+/**
+ * Devices short of memory stream the arena beds: one decoded bed is about 140 MB, and an iPhone, which never says how much
+ * memory it has, reloads the page over less. Phones and players saving data stream them too: a bed is the largest download
+ * of a first fight (7-9 MB), and a streamed one is fetched only as far as it is played.
+ */
+export function prefersStreamedBeds(hints: DeviceHints = readDeviceHints()): boolean {
+    return lowMemory(hints) || hints.saveData || deviceClass(hints) === 'phone';
+}
+/** Touch devices and players saving data load the menu's art first: nothing can sound before the first gesture anyway. */
+export function holdsSoundFiles(hints: DeviceHints = readDeviceHints()): boolean {
+    return hints.saveData || deviceClass(hints) !== 'desktop';
 }
 
 const assetUrl = (path: string): string => {
@@ -493,7 +503,11 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     const catalog = options.catalog ?? SOUND_CATALOG;
     const random = options.random ?? Math.random;
     const dev = !!import.meta.env?.DEV;
-    const streamBeds = (options.streamBeds ?? prefersStreamedBeds()) && typeof Audio === 'function';
+    const hints = readDeviceHints();
+    const streamBeds = (options.streamBeds ?? prefersStreamedBeds(hints)) && typeof Audio === 'function';
+    const frugal = options.frugal ?? lowMemory(hints);
+    /** No sound file is requested while this is set (releaseFiles). */
+    let filesHeld = options.holdFiles ?? holdsSoundFiles(hints);
     /** Promise callbacks and timers: an error is logged once per label and goes no further. */
     const safely = createSafely((label, error) => console.warn(`audio: ${label} failed`, error));
 
@@ -613,8 +627,18 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         // fighter's own Team Special recording for that fighter (prepareFighters).
         for (const path of sharedClipPaths()) pullClip(path);
     }
-    const clipsRequested = new Set<string>();
+    const clipsRequested = new Set<string>(), heldClips = new Set<string>();
+    /** The held files may load now: the first gesture, the first fight, or preload() (the menu's art is in). */
+    function releaseFiles(): void {
+        if (!filesHeld) return;
+        filesHeld = false;
+        requestSamples();
+        for (const path of heldClips) pullClip(path);
+        heldClips.clear();
+        syncClips();
+    }
     function pullClip(path: string): void {
+        if (filesHeld) { heldClips.add(path); return; }
         if (clipsRequested.has(path) || typeof fetch !== 'function') return;
         clipsRequested.add(path);
         void pullShared(path, bytes => {
@@ -670,6 +694,8 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
             if (stream && stream !== fightStream && stream.element.paused) releaseStream(bed, stream);
         }
     }
+    /** A device short of memory keeps only the file of the menu theme while a fight plays. */
+    const menuIdle = () => frugal && track === 'fight';
     async function decodeReady(): Promise<void> {
         if (!ctx || decoding) return;
         const combatWaiting = () => { for (const path of combatBytes.keys()) if (!combatBuffers.has(path) && !combatFailed.has(path)) return true; return false; };
@@ -678,14 +704,14 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         // the menu theme and click have loaded; once its fight starts it goes first.
         const fightUrgent = () => track === 'fight' && isRecordedBed(fightBed) && bedWaiting(fightBed);
         const fightDue = () => isRecordedBed(fightBed) && bedWaiting(fightBed) && (track === 'fight' || catalogSettled);
-        const menuWaiting = () => !!menuBytes && !menuBuffer && !menuFailed;
+        const menuWaiting = () => !!menuBytes && !menuBuffer && !menuFailed && !menuIdle();
         const uiWaiting = () => !!uiBytes && !uiBuffer && !uiFailed;
         if (!menuWaiting() && !uiWaiting() && !fightDue() && !combatWaiting()) return;
         // Held across the awaits so a second unlock cannot start a second copy of a loop.
         decoding = true;
         try {
             if (menuWaiting()) {
-                try { menuBuffer = await ctx.decodeAudioData(menuBytes!.slice(0)); }
+                try { const buffer = await ctx.decodeAudioData(menuBytes!.slice(0)); menuBuffer = menuIdle() ? null : buffer; }
                 catch { menuFailed = true; }
             }
             if (uiWaiting()) {
@@ -710,10 +736,39 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         if (track === 'fight') ensureFight();
     }
 
-    // ----- Streamed beds (low-memory devices) -----
-    interface StreamedBed { bed: RecordedBed; element: HTMLAudioElement; node: MediaElementAudioSourceNode | null; loopStart: number; loopEnd: number; token: number }
+    // ----- Streamed beds (phones, low-memory devices, saving data) -----
+    /** A media element with its one graph node (an element can have only one), reused from bed to bed. */
+    interface StreamDeck { element: HTMLAudioElement; node: MediaElementAudioSourceNode | null }
+    interface StreamedBed { bed: RecordedBed; deck: StreamDeck; element: HTMLAudioElement; loopStart: number; loopEnd: number; token: number; /** The browser wants a gesture before it plays. */ blocked: boolean }
     const streams = new Map<RecordedBed, StreamedBed>();
     let fightStream: StreamedBed | null = null;
+    const spareDecks: StreamDeck[] = [];
+    let decksOpened = false;
+    /** Whether a tap, click or key is being handled (a held pad button calls unlock too), or undefined where the browser does not say. */
+    const inGesture = () => (globalThis.navigator as { userActivation?: { isActive?: boolean } } | undefined)?.userActivation?.isActive;
+    /**
+     * iOS plays a media element outside a gesture only if it was loaded or played inside one, and a fight starts well
+     * after its tap. So the first gesture opens two elements (one fades out while the next starts) for every bed to use.
+     */
+    function openDecks(): void {
+        const gesture = inGesture();
+        if (!streamBeds || gesture === false) return;
+        if (!decksOpened) {
+            decksOpened = gesture === true;
+            while (spareDecks.length + streams.size < 2) spareDecks.push(createDeck());
+            for (const deck of spareDecks) deck.element.load?.();
+            // A media element would make iOS treat the game as a music player, which ignores the silent switch. Web Audio alone does not.
+            try { const session = (globalThis.navigator as { audioSession?: { type: string } } | undefined)?.audioSession; if (session) session.type = 'ambient'; } catch { /* left as it is */ }
+        }
+        if (fightStream?.blocked) { fightStream.blocked = false; playStream(fightStream); }
+    }
+    function createDeck(): StreamDeck {
+        const element = new Audio(), deck: StreamDeck = { element, node: null };
+        element.preload = 'auto';
+        element.loop = true;
+        element.addEventListener?.('error', () => safely('bed stream', () => { for (const stream of [...streams.values()]) if (stream.deck === deck) failStream(stream); }));
+        return deck;
+    }
     /**
      * A bed played from a media element through the same fade, level and duck chain. The browser decodes it as it
      * plays, so the ~140 MB of PCM never exists. Media decoders drop the MP3 priming (the LAME gapless header), so
@@ -724,36 +779,51 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         const existing = streams.get(bed);
         if (existing) return existing;
         if (typeof Audio !== 'function' || slot(bed).failed) return null;
-        const element = new Audio();
-        element.preload = 'auto';
-        element.loop = true;
-        element.src = assetUrl(FIGHT_BED_SPECS[bed].path);
-        const stream: StreamedBed = { bed, element, node: null, loopStart: 0, loopEnd: FIGHT_BED_SPECS[bed].loopSeconds, token: 0 };
-        element.addEventListener?.('error', () => safely('bed stream', () => {
-            if (streams.get(bed) !== stream) return;
-            slot(bed).failed = true;
-            if (fightStream === stream) stopFightSample(0);
-            releaseStream(bed, stream);
-            if (bed === fightBed && track === 'fight' && ctx && !timer) startMusic();
-        }));
+        const deck = spareDecks.shift() ?? createDeck();
+        deck.element.src = assetUrl(FIGHT_BED_SPECS[bed].path);
+        const stream: StreamedBed = { bed, deck, element: deck.element, loopStart: 0, loopEnd: FIGHT_BED_SPECS[bed].loopSeconds, token: 0, blocked: false };
         streams.set(bed, stream);
         return stream;
+    }
+    function failStream(stream: StreamedBed): void {
+        const { bed } = stream;
+        slot(bed).failed = true;
+        if (fightStream === stream) stopFightSample(0);
+        if (streams.get(bed) === stream) releaseStream(bed, stream);
+        if (bed === fightBed && track === 'fight' && ctx && !timer) startMusic();
     }
     function releaseStream(bed: RecordedBed, stream: StreamedBed): void {
         streams.delete(bed);
         stream.token++;
         try { stream.element.pause(); stream.element.removeAttribute?.('src'); stream.element.load?.(); } catch { /* gone */ }
-        try { stream.node?.disconnect(); } catch { /* gone */ }
+        try { stream.deck.node?.disconnect(); } catch { /* gone */ }
+        if (spareDecks.length < 2) spareDecks.push(stream.deck);
     }
-    /** Wrap a streamed bed at its musical length and keep the bar clock on it. Cheap; runs with ensureFight each frame. */
-    function wrapStream(): void {
+    /** Start or resume the element. One the browser refused waits for the next gesture (openDecks) instead of asking on every frame. */
+    function playStream(stream: StreamedBed): void {
+        if (stream.blocked || hidden) return;
+        const result = stream.element.play();
+        if (result && typeof result.catch === 'function') void result.catch(error => { if ((error as Error | null)?.name === 'NotAllowedError') stream.blocked = true; });
+    }
+    /** Keep a streamed bed going, wrap it at its musical length and keep the bar clock on it. Cheap; runs with ensureFight each frame. */
+    function followStream(): void {
         const stream = fightStream;
         if (!stream || !ctx || !fightClock) return;
-        const position = stream.element.currentTime;
-        if (!(position >= stream.loopEnd)) return;
-        const into = position - stream.loopEnd;
-        try { stream.element.currentTime = stream.loopStart + into; } catch { return; }
-        fightClock.startedAt = ctx.currentTime - into;
+        // Paused by a hidden tab, an iOS interruption or a refused start.
+        if (stream.element.paused) { playStream(stream); return; }
+        const position = stream.element.currentTime, length = stream.loopEnd - stream.loopStart;
+        if (position >= stream.loopEnd) {
+            const into = position - stream.loopEnd;
+            try { stream.element.currentTime = stream.loopStart + into; } catch { return; }
+            fightClock.startedAt = ctx.currentTime - into;
+            return;
+        }
+        // Not while it waits for data (readyState under 3): the clock moves once, when the song goes on.
+        if (stream.element.readyState < 3) return;
+        const startedAt = ctx.currentTime - (position - stream.loopStart), drift = Math.abs(startedAt - fightClock.startedAt) % length;
+        if (Math.min(drift, length - drift) <= STREAM_DRIFT_SECONDS) return;
+        fightClock.startedAt = startedAt;
+        stopLayer(LAYER_RAMP);
     }
 
     /** One decoded combat clip (or the shared click) through a pooled chain on the effects bus. `level` may exceed 1 for a quiet file. */
@@ -854,6 +924,8 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
      * Returns false where Web Audio is missing, the mixer failed, or the browser still blocks it.
      */
     function unlock(): boolean {
+        releaseFiles();
+        openDecks();
         if (ctx && ctx.state === 'running') { if (!everRan) onRunning(); return true; }
         if (!ctx) {
             if (typeof window === 'undefined' || !createContext() || !ctx) return false;
@@ -937,7 +1009,7 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         const token = ++stream!.token;
         const pause = () => safely('bed stream', () => {
             if (stream!.token !== token) return;
-            try { stream!.element.pause(); stream!.node?.disconnect(); } catch { /* gone */ }
+            try { stream!.element.pause(); stream!.deck.node?.disconnect(); } catch { /* gone */ }
             releaseIdleBeds();
         });
         if (fade <= 0) pause(); else setTimeout(pause, (fade + .02) * 1000);
@@ -968,12 +1040,11 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         level.gain.value = volume.music * FIGHT_BED_SPECS[bed].gain;
         fade.connect(level).connect(bedSum ?? master);
         if (stream) {
-            stream.node ??= ctx.createMediaElementSource(stream.element);
-            stream.node.connect(fade);
+            stream.deck.node ??= ctx.createMediaElementSource(stream.element);
+            stream.deck.node.connect(fade);
             stream.token++;
             try { stream.element.currentTime = region.loopStart; } catch { /* not seekable yet: it starts at 0, the loop start */ }
-            const result = stream.element.play();
-            if (result && typeof result.catch === 'function') void result.catch(noop);
+            playStream(stream);
             fightStream = stream;
         } else {
             const source = ctx.createBufferSource();
@@ -994,7 +1065,7 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     function ensureFight(): void {
         if (track !== 'fight') return;
         if (wantsRecorded(fightBed)) {
-            if (fightStream) wrapStream();
+            if (fightStream) followStream();
             else if (isRecordedBed(fightBed) && (streamBeds || slot(fightBed).buffer)) startFightSample();
             return;
         }
@@ -1058,6 +1129,8 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     function ensureMenu(): void {
         if (track !== 'menu') return;
         if (menuBuffer) { startMenuSample(); return; }
+        // Dropped for a fight (menuIdle): decode it again.
+        if (ctx && menuBytes && !menuFailed && !decoding && catalogSettled) void decodeReady();
         if (menuFailed && ctx && !timer) startMusic();
     }
     /** Fetch the selected bed for its fight, and decode it once it is here (during the menus too, after the menu theme). */
@@ -1085,6 +1158,8 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         settlePrepared();
         syncScopes();
         if (previous === 'menu') stopMenuSample(MENU_FADE_OUT);
+        // The source fading out keeps the buffer until it stops.
+        if (menuIdle()) menuBuffer = null;
         if (previous === 'fight') stopFightSample(FIGHT_FADE);
         if (previous === 'story') stopStory(FIGHT_FADE);
         if (!next) { clearInterval(timer); timer = undefined; playing = null; return; }
@@ -1120,6 +1195,7 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     }
     /** Download the theme of the match being loaded, beside its art; null when that launch failed or the player left. */
     function prepareBed(bed: FightBed | null): void {
+        if (bed) releaseFiles();
         preparedBed = bed && isRecordedBed(bed) ? bed : null;
         settlePrepared();
         scopesDirty = true;
@@ -1195,7 +1271,7 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     }
     /** Fetch what the scopes need; drop the bytes and PCM of what they no longer need (never a buffer that is playing). */
     function syncClips(): void {
-        if (typeof fetch !== 'function') return;
+        if (filesHeld || typeof fetch !== 'function') return;
         for (const row of clipRows.values()) {
             const needed = rowNeeded(row);
             if (row.policy === 'legacy') { if (needed) pullClip(row.path); continue; }
@@ -1716,9 +1792,11 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         if (next) {
             log('visible', 'hidden', 'visibility');
             param.linearRampToValueAtTime(0, now + HIDE_FADE_SECONDS);
-            if (context.state !== 'running') return;
+            if (context.state !== 'running') { fightStream?.element.pause(); return; }
             hideTimer = setTimeout(() => safely('hide', () => {
                 hideTimer = undefined;
+                // A media element would play on without the context; followStream resumes it.
+                if (hidden) fightStream?.element.pause();
                 if (hidden && context.state === 'running') void context.suspend().catch(noop);
             }), HIDE_FADE_SECONDS * 1000 + 10);
             return;
@@ -1734,6 +1812,7 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         if (!everRan) { param.setValueAtTime(1, now); return; }
         void context.resume().then(() => safely('show', () => { if (!hidden) { fadeIn(); onRunning(); } }), noop);
     }
+    const pcmMB = (buffers: readonly (AudioBuffer | null)[]) => Math.round(buffers.reduce((sum, buffer) => sum + (buffer ? buffer.length * buffer.numberOfChannels * 4 : 0), 0) / 1e4) / 100;
     const clipStats = () => {
         let decoded = 0, bytes = 0, failed = 0;
         for (const row of clipRows.values()) {
@@ -1769,7 +1848,9 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
             combatShared: sharedClipPaths().filter(path => combatBuffers.has(path)).length, combatSharedClips: sharedClipPaths().length,
             fightBedLoaded: isRecordedBed(fightBed) ? !!slot(fightBed).bytes || !!slot(fightBed).buffer || streams.has(fightBed) : false,
             bedsHeld: RECORDED_BEDS.filter(bed => slot(bed).bytes || slot(bed).buffer || streams.has(bed)).length,
-            bedStreaming: streamBeds,
+            bedStreaming: streamBeds, filesHeld,
+            // Decoded sound held, in MB: the theme, the arena bed, the combat clips and the catalog clips.
+            pcmMB: { menu: pcmMB([menuBuffer]), bed: pcmMB(RECORDED_BEDS.map(bed => slot(bed).buffer)), combat: pcmMB([uiBuffer, ...combatBuffers.values()]), clips: stats.mb },
             fightBed, fightStarts,
             fightMusic: fightLevel && fightPlaying() ? fightLevel.gain.value : null,
             fightLoop,
@@ -1789,9 +1870,11 @@ export function createAudio(storage: Pick<Storage, 'getItem' | 'setItem'> | null
         };
     }
     let lastStatus = statusNow();
-    if (typeof window !== 'undefined') { requestSamples(); syncScopes(); }
+    if (typeof window !== 'undefined') { if (!filesHeld) requestSamples(); syncScopes(); }
+    /** The menu's art is in: load the held sound files, unless the player is saving data (then the first gesture does). */
+    function preload(): void { if (!hints.saveData) releaseFiles(); }
     const api = {
-        unlock, play, music, setVolume, prepareFighters, prepareBed,
+        unlock, preload, play, music, setVolume, prepareFighters, prepareBed,
         fightBed: fightBedSet,
         playId, playEvents, direct, requireScopes, bedClock, setHidden,
         volume: currentVolume,

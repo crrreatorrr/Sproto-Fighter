@@ -4,51 +4,69 @@ const asset=(path:string)=>{
  return base+path.replace(/^\/+/, '');
 };
 /** Pixel motifs and reference-derived projectile sprites. */
-let retainCoin: HTMLImageElement | undefined;
-let referenceB: HTMLImageElement | undefined;
-let miniSproto: HTMLImageElement | undefined;
-let ethereum: HTMLImageElement | undefined;
-let weedLeaf: HTMLImageElement | undefined;
-let sharedRanged:HTMLImageElement|undefined;
-let specialEffects:HTMLImageElement|undefined;
-let alabamaCat: HTMLImageElement | undefined;
-let coinReady: Promise<void> | undefined;
-export function ensurePowerArt(): Promise<void> {
- const load=(url:string)=>new Promise<HTMLImageElement>((resolve,reject)=>{
-  const image=new Image();image.onload=()=>resolve(image);
+const POWER_FILES={
+ coin:'/fighters/powers/chad-retain-coin.webp',
+ referenceB:'/fighters/powers/sproto3106-reference-b.webp',
+ miniSproto:'/fighters/powers/sproto2531-mini.webp',
+ ethereum:'/fighters/powers/vitalik-ethereum.webp',
+ leaf:'/fighters/powers/highsproto-weed-leaf.webp',
+ ranged:'/fighters/powers/shared-ranged-atlas.webp',
+ special:'/fighters/powers/team-special-effects.webp',
+ cat:'/fighters/powers/alabama-cat.webp',
+} as const;
+type PowerSprite=keyof typeof POWER_FILES;
+/** The sprite each projectile shape is drawn with. Shapes not listed are drawn in code. The generic shapes use the shared ranged atlas (render.ts genericRanged). */
+const SHAPE_SPRITES:Readonly<Record<string,PowerSprite>>={
+ chadCoin:'coin',referenceB:'referenceB',miniSproto:'miniSproto',ethereum:'ethereum',joint:'leaf',catToss:'cat',
+ orb:'ranged',spark:'ranged',prism:'ranged',ring:'ranged',coin:'ranged',
+};
+const sprites:Partial<Record<PowerSprite,HTMLImageElement>>={};
+const spriteLoads=new Map<PowerSprite,Promise<void>>();
+function loadSprite(name:PowerSprite):Promise<void>{
+ let load=spriteLoads.get(name);if(load)return load;
+ load=new Promise<HTMLImageElement>((resolve,reject)=>{
+  const url=POWER_FILES[name],image=new Image();image.onload=()=>resolve(image);
   image.onerror=()=>reject(new Error('Projectile sprite could not load: '+url));image.src=asset(url);
- });
- return coinReady ??= Promise.all([
-  load('/fighters/powers/chad-retain-coin.webp'),
-  load('/fighters/powers/sproto3106-reference-b.webp'),
-  load('/fighters/powers/sproto2531-mini.webp'),
-  load('/fighters/powers/vitalik-ethereum.webp'),
-  load('/fighters/powers/highsproto-weed-leaf.webp'),
-  load('/fighters/powers/shared-ranged-atlas.webp'),
-  load('/fighters/powers/team-special-effects.webp'),
-  load('/fighters/powers/alabama-cat.webp'),
- ]).then(([coin,b,mini,eth,leaf,ranged,effects,cat])=>{alabamaCat=cat;retainCoin=coin;referenceB=b;miniSproto=mini;ethereum=eth;weedLeaf=leaf;sharedRanged=ranged;specialEffects=effects;}).catch(error=>{coinReady=undefined;throw error;});
+ }).then(image=>{sprites[name]=image;}).catch(error=>{spriteLoads.delete(name);throw error;});
+ spriteLoads.set(name,load);return load;
+}
+const askedLate=new Set<PowerSprite>();
+/** A sprite drawn before anything loaded it: ask for it once, not on every frame, so later frames have it. */
+function wantSprite(name:PowerSprite):void{
+ if(askedLate.has(name)||spriteLoads.has(name))return;
+ askedLate.add(name);void loadSprite(name).catch(error=>console.error(error));
+}
+/**
+ * Load the projectile sprites of a match: the Team Special effects, which every fight can show, and what the given
+ * projectile shapes (the fighters' COMBAT_STYLES[id].projectile.shape) are drawn with. Without shapes, everything.
+ */
+export function ensurePowerArt(shapes?:readonly string[]):Promise<void>{
+ const names=shapes?new Set<PowerSprite>(['special',...shapes.flatMap(shape=>SHAPE_SPRITES[shape]??[])]):Object.keys(POWER_FILES) as PowerSprite[];
+ return Promise.all([...names].map(loadSprite)).then(()=>undefined);
 }
 /** Two four-cel rows: airborne on top and alternating paw strikes below. */
 export function drawAlabamaCat(c: CanvasRenderingContext2D, age: number, scratching: boolean) {
- if (!alabamaCat?.naturalWidth) return;
+ const cat = sprites.cat;
+ if (!cat?.naturalWidth) { wantSprite('cat'); return; }
  const frame = Math.floor(age / (scratching ? 6 : 4)) % 4;
  c.save();
  c.imageSmoothingEnabled = false;
- c.drawImage(alabamaCat, frame * 64, scratching ? 64 : 0, 64, 64, -32, -32, 64, 64);
+ c.drawImage(cat, frame * 64, scratching ? 64 : 0, 64, 64, -32, -32, 64, 64);
  c.restore();
 }
 export function drawSharedRanged(c:CanvasRenderingContext2D,index:number){
- if(!sharedRanged?.naturalWidth)return false;
+ const atlas=sprites.ranged;
+ if(!atlas?.naturalWidth){wantSprite('ranged');return false;}
  c.save();c.imageSmoothingEnabled=false;
- c.drawImage(sharedRanged,index%8*96,Math.floor(index/8)*96,96,96,-23,-23,46,46);
+ c.drawImage(atlas,index%8*96,Math.floor(index/8)*96,96,96,-23,-23,46,46);
  c.restore();return true;
 }
 export function drawSpecialSprite(c:CanvasRenderingContext2D,index:number,x:number,y:number,size:number,angle:number,opacity:number){
- if(!specialEffects?.naturalWidth)return;
+ const effects=sprites.special;
+ if(!effects?.naturalWidth){wantSprite('special');return;}
  c.save();c.imageSmoothingEnabled=false;c.globalAlpha*=opacity;
  c.translate(Math.round(x),Math.round(y));c.rotate(angle);
- c.drawImage(specialEffects,index%4*128,Math.floor(index/4)*128,128,128,-size/2,-size/2,size,size);
+ c.drawImage(effects,index%4*128,Math.floor(index/4)*128,128,128,-size/2,-size/2,size,size);
  c.restore();
 }
 /** A pixel stream starts exactly at the caller's covered pelvic anchor. */
@@ -66,7 +84,8 @@ export function drawPelvicStream(c:CanvasRenderingContext2D,reach:number,age:num
 /** Face-on rotation keeps the supplied circle fully visible at every angle. */
 export function drawRetainIcon(c:CanvasRenderingContext2D,age:number,size=48){
  c.save();c.imageSmoothingEnabled=false;c.rotate(age*.09);
- if(retainCoin?.complete&&retainCoin.naturalWidth)c.drawImage(retainCoin,-size/2,-size/2,size,size);
+ const coin=sprites.coin;
+ if(coin?.complete&&coin.naturalWidth)c.drawImage(coin,-size/2,-size/2,size,size);else wantSprite('coin');
  c.restore();
 }
 /** A KO changes Michael into the icon; living fighters keep their body art. */
@@ -95,17 +114,18 @@ export function drawPower(c:CanvasRenderingContext2D,shape:string,age:number,col
   drawSignatureObject(c,Number(shape.split(':')[1]),age,color);
  }
  else if(shape==='referenceB'||shape==='miniSproto'){
-  const image=shape==='referenceB'?referenceB:miniSproto;
+  const image=sprites[shape];
   if(image?.complete&&image.naturalWidth){
    const h=shape==='referenceB'?52:46,w=image.naturalWidth*h/image.naturalHeight;
    c.drawImage(image,-w/2,-h/2,w,h);
-  }else if(!coinReady)void ensurePowerArt().catch(error=>console.error(error));
+  }else wantSprite(shape);
  }
  else if(shape==='ethereum'){
+  const ethereum=sprites.ethereum;
   if(ethereum?.complete&&ethereum.naturalWidth){
    const h=48,w=ethereum.naturalWidth*h/ethereum.naturalHeight;
    c.rotate(age*.11);c.drawImage(ethereum,-w/2,-h/2,w,h);
-  }else if(!coinReady)void ensurePowerArt().catch(error=>console.error(error));
+  }else wantSprite('ethereum');
  }
  else if(shape==='pelvicStream'){box(-8,-2,16,4,'#ffe65b');box(-4,-2,9,1,'#fff6ab');box(10,3,3,3,'#ffe65b');}
  else if(shape==='chadCoin'){
@@ -174,10 +194,11 @@ export function drawPower(c:CanvasRenderingContext2D,shape:string,age:number,col
   for(const[x,y]of pixels)box(x-1,y-1,5,5,'#17132c');for(const[x,y]of pixels)box(x,y,3,3,'#ffe66b');
  }
  else if(shape==='joint'){
-  if(weedLeaf?.naturalWidth){
-   const w=42,h=weedLeaf.naturalHeight*w/weedLeaf.naturalWidth;
-   c.rotate(Math.sin(age*.32)*.15);c.drawImage(weedLeaf,-w/2,-h/2,w,h);
-  }else if(!coinReady)void ensurePowerArt().catch(error=>console.error(error));
+  const leaf=sprites.leaf;
+  if(leaf?.naturalWidth){
+   const w=42,h=leaf.naturalHeight*w/leaf.naturalWidth;
+   c.rotate(Math.sin(age*.32)*.15);c.drawImage(leaf,-w/2,-h/2,w,h);
+  }else wantSprite('leaf');
  }
  else if(shape==='egg'){box(-8,-12,16,24,'#e6d5ac');box(-12,-7,24,17,'#fff6de');box(-6,-15,12,6,'#fff6de');box(-3,-7,7,10,'#f3cf4a');box(-7,10,14,4,'#d7c39d');}
  else if(shape==='drop'){box(-2,-17,4,6,'#8bdcf5');box(-5,-11,10,6,'#51b5f1');box(-9,-5,18,6,'#3089db');box(-12,1,24,9,'#2073c6');box(-8,10,16,5,'#15539b');box(-5,-2,4,8,'#d6f8ff');}
