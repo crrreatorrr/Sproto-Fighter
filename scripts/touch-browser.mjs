@@ -62,10 +62,13 @@ try {
   await reset();
   let seen = await watch(async () => {
     await down(1, toward(-1, 0)); await down(2, at.block); await down(3, at.light); await steps(3);
-    await up(3); await steps(3); await up(2); await steps(3); await up(1); await steps(3);
+    // Read right after each lift: the same masks also come by while the fingers go down.
+    for (const [finger, left] of [[3, ['left', 'block']], [2, ['left']], [1, []]]) {
+      await up(finger); await steps(3);
+      assert.equal(await page.evaluate(names => window.__qa.frames().at(-1)[0] === names.reduce((mask, name) => mask | window.__qa.A[name], 0), left), true, `lifting finger ${finger} leaves only: ${left.join(' + ') || 'nothing'}`);
+    }
   });
   assert.ok(some(seen, ['left', 'block', 'light']), 'three fingers at once');
-  assert.ok(seen.masks.some(m => m === (seen.A.left | seen.A.block)) && seen.masks.some(m => m === seen.A.left), 'each finger lets go of its own control only');
   assert.equal(seen.masks.at(-1), 0);
   // One thumb sweep: Light, Medium, Finisher.
   await reset();
@@ -102,7 +105,8 @@ try {
   await down(1, toward(1, 0)); await steps(3);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.waitForFunction(() => !document.getElementById('overlay').hidden, null, { timeout: 5000 });
-  assert.equal((await controls()).visible, false, 'the controls make way for the pause menu');
+  // From the next frame on, which a busy machine may draw later than this line runs.
+  await page.waitForFunction(() => document.querySelector('.touch-controls').hidden, null, { timeout: 5000 });
   await lift();
   await tap('#start');
   await steps(4);

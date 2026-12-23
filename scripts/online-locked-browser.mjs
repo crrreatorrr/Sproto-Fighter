@@ -40,6 +40,8 @@ try {
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(([session, storage]) => {
       sessionStorage.setItem('hub:sproto-fighter:session', session);
+      // The SDK's stand-in for the hub, which a development build uses, takes the player's id from here.
+      localStorage.setItem('hub:deviceId', 'qa-player');
       for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value);
     }, [session, storage]);
     await page.goto(base);

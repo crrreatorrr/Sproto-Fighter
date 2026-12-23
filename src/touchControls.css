@@ -22,6 +22,8 @@
 /* The pause button alone also lies over the versus card and a story scene, but never over the menu it opens. */
 #fight-view.touch-pause-only .touch-controls { z-index: 61; }
 #fight-view.touch-pause-only:has(#overlay:not([hidden])) .touch-controls { z-index: 10; }
+/* On a wide screen it sits right of the middle, where the card's heading ends: the heading moves over by half of this. */
+#fight-view.touch-pause-only:not(.touch-controls-tall) .versus-screen h2 { padding-right: calc(88px + 4vw); }
 /* Inside the notch, the rounded corners and the home bar. */
 .tc-area {
   position: absolute;

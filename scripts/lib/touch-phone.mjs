@@ -21,12 +21,13 @@ export async function openPhone(chromium, { width = 844, height = 390, save } = 
     });
     const cdp = await context.newCDPSession(page);
     const fingers = new Map();
-    const send = type => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...fingers].map(([id, p]) => ({ id, x: p.x, y: p.y, radiusX: 12, radiusY: 12 })) });
+    const send = (type, points = fingers) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, p]) => ({ id, x: p.x, y: p.y, radiusX: 12, radiusY: 12 })) });
     const phone = {
       page, errors, close,
       down: async (id, p) => { fingers.set(id, p); await send('touchStart'); },
       move: async (id, p) => { fingers.set(id, p); await send('touchMove'); },
-      up: async id => { fingers.delete(id); await send('touchEnd'); },
+      /** Chromium lifts the points an end lists, and all of them when it lists none. */
+      up: async id => { const p = fingers.get(id); fingers.delete(id); await send('touchEnd', new Map([[id, p]])); },
       cancel: async () => { fingers.clear(); await send('touchCancel'); },
       /** Every finger off the glass, whatever the page did meanwhile. */
       lift: async () => { fingers.clear(); await send('touchEnd'); },
