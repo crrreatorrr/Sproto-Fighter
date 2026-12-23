@@ -162,12 +162,20 @@ touch, a lost window or a turned phone lets go of everything; losing the window
 also pauses a local round, turning the phone does not. *Controller settings → Touch
 controls* sets when they show (automatic: while touch is the last input used), their
 size and opacity, and a left-handed mirror, saved under `sproto-arena-touch`. On a
-phone the pause button stays even when the rest is switched off. While they show, the
-bar under the picture hides its Pause and Restart; both are in the pause menu. The
-controls play player 1 only. In local versus a lone controller stays player 1's until a
-finger uses a fight control, then plays player 2; it is player 1's again in the next
-match, or when it is pressed after three seconds of fighting without a finger. The
-versus card says whose it is.
+phone or tablet the pause button stays whatever else is in use, and the bar under the
+picture never shows its Pause and Restart there: both are in the pause menu, out of a
+thumb's reach.
+
+**Touch in local versus.** The controls play player 1 only, and player 2's keys or
+controller never hide them. On a phone or tablet with touch controls on, a lone
+controller is player 2's from the start. On a computer with a touch screen it is
+player 1's until a finger uses a fight control. After that nothing changes hands during
+a match, through pauses, Rematch and Restart. With two controllers the first is player
+1's and the second player 2's; one that joins later goes to the player without one.
+The versus card and the pause menu say whose the controller is, on a button that
+changes it. That choice stays for later matches until the page is reloaded or a
+different number of controllers is connected (`src/padOwner.ts`).
+
 The controls sit inside the notch and home-bar insets, beside the picture in landscape and
 under it in portrait. `src/touchInput.ts` turns fingers into action bits (no DOM),
 `src/touchControls.ts` draws them, and `stepTo` in `src/main.ts` adds them to the
@@ -228,9 +236,10 @@ or Shift shield, R retry, and the arrow keys also move.
 **Local versus:** choose *Local versus · Second player* as the rival behavior,
 then pick player 2's fighter on the rival tab. Player 2 uses the arrow keys,
 `,` `.` `/` (light, medium, finisher), `;` (launcher), `'` (ranged), `[`
-(grab), `]` (Team Special) and Right Shift (block), double-tapping the arrows to dash, or a second controller (the
-first controller stays player 1 and drives the menus). Local versus never
-earns hub rewards and has no God Mode.
+(grab), `]` (Team Special) and Right Shift (block), double-tapping the arrows to dash, or a second
+controller. The first controller is player 1's and drives the menus; on a touch screen
+that can differ (see *Touch in local versus*). Local versus never earns hub rewards
+and has no God Mode.
 
 **Controller settings** (from any menu, or Settings) has a tab for each player, with separate keyboard and
 controller mappings. A key can belong to only one action across both players:

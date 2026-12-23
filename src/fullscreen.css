@@ -154,6 +154,9 @@ body:has(#fight-view:not([hidden])) #app main { padding: 0; }
 #overlay h2 { font-size: clamp(22px, 4.2vh, 40px); margin: 6px 0; }
 #overlay p { margin: 6px auto; }
 #overlay #start { margin: 8px 0 0; min-width: min(320px, 100%); }
+/* Whose the controller is in local versus, under Resume. */
+#overlay #overlay-pads { display: block; box-sizing: border-box; width: min(100%, 420px); min-height: 48px; margin: 8px auto 0; padding: 6px 68px; font-size: 13px; line-height: 1.2; white-space: normal; }
+#overlay #overlay-pads[hidden] { display: none; }
 #overlay .overlay-menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); gap: 6px; margin: 10px auto 0; max-width: 840px; }
 #overlay .overlay-menu .quiet { margin: 0; min-height: 40px; padding: 9px 30px; font-size: 12px; white-space: nowrap; }
 #overlay .overlay-songs { margin: 10px auto 0; max-width: 840px; text-align: center; }

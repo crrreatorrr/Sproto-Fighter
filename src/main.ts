@@ -18,6 +18,7 @@ import './touchControls.css';
 import {createVersusScreen} from './versusScreen';
 import {createFightCountdown} from './fightCountdown';
 import {mountCampaignMap} from './campaignMap';
+import { PadOwner } from './padOwner';
 import { DoubleTapDash, FEEDBACK_KEY, HeldInputs, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, pressedMask, padMask, rebindKey, rebindPad, resolveKeyConflicts, restoreKeyDefaults } from './localInput';
 import { PAD, PadInput, MenuRepeat, menuDirection, padButtonName, canBindPadButton, clampDeadzone, LEFT_STICK_DEADZONE, type MenuDirection, type PadView } from './gamepad';
 import { keepTabInOverlay, scrollMoveList } from './overlayFocus';
@@ -135,11 +136,10 @@ type InputDevice = 'key' | 'pad' | 'touch';
 const restingDevice = (): InputDevice => touchFirst && touchSettings.mode !== 'off' ? 'touch' : 'key';
 /** The device the player last used; decides which prompts the fight screen shows, and whether the touch controls do. */
 let lastDevice: InputDevice = restingDevice();
-/** A finger has pressed a fight control in this match, and nobody has taken player 1 back from it since. */
-let fingerFights = false;
-/** Steps fought since a finger was last on a fight control, and how many of them (3 seconds) mean it stopped playing. */
-let fingerRest = 0;
-const FINGER_REST_STEPS = 180;
+/** Whose the controllers are in local versus. */
+const padOwner = new PadOwner();
+/** The screen can be touched, so player 1 may be a finger: a local versus fight then says whose the controllers are. */
+const touchScreen = touchFirst || navigator.maxTouchPoints > 0;
 let resumeAfterSettings = false, accumulator = 0, lastTime = 0, previousPad: number[] = [], previousPad2: number[] = [], previousStart = false;
 let visualFrame = 0;
 /** Presentation only: the final hit plays at reduced speed. Fixed steps and replay inputs are unchanged. */
@@ -163,7 +163,7 @@ const countdown=createFightCountdown(canvas.parentElement!);
 const fightCaption=createFightBark(canvas.parentElement!);
 let barkShown='';
 // Fingers become the same action bits as keys (stepTo). Whatever drops held keys lets go of the touch controls too.
-const touch=createTouchControls($('fight-view'),{onPause:()=>pause(),onTouch:()=>{fingerFights=true;fingerRest=0;},settings:touchSettings});
+const touch=createTouchControls($('fight-view'),{onPause:()=>pause(),onTouch:()=>padOwner.finger(),settings:touchSettings});
 held.onClear=()=>touch.release();
 const dialogueJournal=gameDialogueJournal();
 function storyQuote(rivalId: string): string | undefined {
@@ -178,7 +178,7 @@ const versus=createVersusScreen($('fight-view'),()=>{
     held.clear();queued=0;queued2=0;padNeedsRelease=true;
     if(!storyAnimation.start('intro'))countdown.show();
     if(running&&!dialog.open&&!story.isOpen)canvas.focus();
-});
+},()=>swapPads());
 const frames: [
     number,
     number
@@ -650,7 +650,7 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
     updateStage(setup.stage);setActiveStoryLocation(scenery);
     if(scenery)$('stage-subtitle').textContent=' / '+scenery.title.toUpperCase();
     selection.setSetup({...setup,mode:trainingRound?'training':tutorialRound?'tutorial':mode});selection.hide();$('fight-view').hidden=false;
-    started=false;restart();
+    started=false;beginPads();restart();
     delete state.fighters[0].partner;
     if(selectedPartner&&selectedPartner!==ROSTER[chosen].partner)state.fighters[0].partner=selectedPartner;
     // This fight's own art is in, whatever the overlay's button was waiting for.
@@ -782,7 +782,7 @@ function showOverlay(title: string, copy: string, button: string, kicker = 'COMB
     running = false; versus.suspend(true);countdown.suspend(true);held.clear(); queued = 0;queued2=0; $('overlay').hidden = false; $('overlay-title').textContent = title; $('overlay-copy').textContent = copy; $('start').textContent = button; $('overlay-kicker').textContent = kicker; $('overlay-hint').textContent = state.matchDepth ? (state.matchDepth.rounds ? 'First to two round wins · 60-second combat clock' : 'Chapter rule · 60-second combat clock') : 'Play your way · No round timer'; if(!selection.isOpen)$('start').focus(); }
 /** The pause / result overlay's controls that can be used right now, top to bottom. */
 function overlayChoices(): HTMLElement[] {
-    const menu = ['start', 'overlay-restart', 'overlay-select', 'overlay-story', 'overlay-settings', 'overlay-controls', 'overlay-fullscreen', 'overlay-feedback', 'overlay-hub'].map(id => $<HTMLButtonElement>(id)).filter(b => b && !b.hidden && !b.disabled);
+    const menu = ['start', 'overlay-pads', 'overlay-restart', 'overlay-select', 'overlay-story', 'overlay-settings', 'overlay-controls', 'overlay-fullscreen', 'overlay-feedback', 'overlay-hub'].map(id => $<HTMLButtonElement>(id)).filter(b => b && !b.hidden && !b.disabled);
     const songGroup = document.getElementById('overlay-songs');
     const songButtons = songGroup && !songGroup.hidden ? Array.from(songGroup.querySelectorAll<HTMLButtonElement>('button')).filter(b => !b.hidden && !b.disabled) : [];
     const restartAt = menu.findIndex(button => button.id === 'overlay-restart');
@@ -880,7 +880,6 @@ function restart() {
     accumulator = 0;
     held.clear();
     queued = 0;queued2=0;
-    fingerFights = false;
     updateGodModeLabel();
     if (started)
         start();
@@ -947,6 +946,7 @@ $('reset').onclick = ()=>{
     if(story.isLaunching){showOverlay('Restarting the encounter…','Loading the first opponent.','Loading…','STORY');($('start') as HTMLButtonElement).disabled=true;}
 };
 $('overlay-restart').onclick = () => $('reset').click();
+$('overlay-pads').onclick = swapPads;
 const songList = document.getElementById('overlay-song-list');
 if (songList) {
     for (const loop of fightLoops()) {
@@ -1100,7 +1100,7 @@ window.addEventListener('keydown', e => {
     }
     if(blockedKeys.has(e.code)){e.preventDefault();return;}
     if(versus.isOpen){
-        e.preventDefault();if(e.code==='Enter'&&!e.repeat){blockedKeys.add(e.code);versus.skip();}return;
+        e.preventDefault();if(e.code==='Enter'&&!e.repeat){blockedKeys.add(e.code);versus.press();}else versus.focus(menuKeyDirection(e.code));return;
     }
     if(storyBoss){
         // R retries only while it is not one of the player's own controls.
@@ -1171,8 +1171,9 @@ function pollPad(): number {
     // Outside a match a lone player 2 pad moves up to player 1; inside one, assignments stay put.
     const frame = padInput.poll(pads, !started || selection.isOpen);
     padP2 = frame.p2;hasPadP1 = !!frame.p1;
-    // Player 2's own controller does not take the screen from player 1's finger (`typeof` for the versus harness).
-    if (frame.active && (frame.activeP1 || typeof touchPlaysP1 !== 'function' || !touchPlaysP1())) noteDevice('pad');
+    padOwner.see(!!frame.p1, !!frame.p2);
+    // Player 2's controller never takes the prompts and the touch controls from player 1's finger.
+    if (padsSwapped() ? frame.activeP2 : touchPlaysP1() ? frame.activeP1 : frame.active) noteDevice('pad');
     // A controller unplugged mid-round pauses it (player 2's only matters in local versus).
     if (running && started && (frame.lost.includes(1) || (mode === 'versus' && frame.lost.includes(2)))) pause();
     const pad = frame.p1, second = frame.p2;
@@ -1249,9 +1250,9 @@ function pollPad(): number {
     // Only the left stick moves a fighter: a resting right stick or an axis-reported trigger (non-standard mappings rest at -1) must not hold the gate shut.
     if(padNeedsRelease){previousStart=!!buttons[PAD.start];previousPad=buttons;if(!buttons.some(Boolean)&&Math.abs(pad.axes[0]??0)<.3&&Math.abs(pad.axes[1]??0)<.3)padNeedsRelease=false;return 0;}
     if(versus.isOpen){
-        const skip=!!buttons[PAD.a]&&!previousPad[PAD.a];
+        const press=!!buttons[PAD.a]&&!previousPad[PAD.a];
         previousStart=!!buttons[PAD.start];previousPad=buttons;
-        if(skip)versus.skip();
+        if(press)versus.press();else versus.focus(menuDirection(buttons,pad.axes));
         return 0;
     }
     const menu = !!buttons[PAD.start];
@@ -1263,7 +1264,7 @@ function pollPad(): number {
     }
     previousStart = menu;
     previousPad = buttons;
-    return padMask(pad, typeof rivalHasPad === 'function' && rivalHasPad() ? padKeys2 : padKeys);
+    return padMask(pad, padsSwapped() ? padKeys2 : padKeys);
 }
 /**
  * Controller focus inside an open dialog. Up/down step through the tabbable
@@ -1295,62 +1296,77 @@ function navigateDialog(dialog: HTMLDialogElement, direction: MenuDirection) {
     const index = active ? controls.indexOf(active) : -1;
     controls[index < 0 ? (step > 0 ? 0 : controls.length - 1) : (index + step + controls.length) % controls.length].focus();
 }
-/**
- * In a local versus fight played by finger, player 1 is the finger and player 2 has what is beside it. On a computer
- * with a touch screen, only once a finger has used a fight control. An online match also runs as `versus`, but every
- * device there is the player's own.
- */
-const touchPlaysP1 = () => lastDevice === 'touch' && mode === 'versus' && !online && (touchFirst || fingerFights) && started && !selection.isOpen;
-/** A lone controller is player 2's only once a finger has used a fight control: a tap on a menu hands nothing over. */
-const rivalHasPad = () => touchPlaysP1() && fingerFights && !padP2;
-/**
- * A finger is on a fight control, or was within the last seconds of fighting. Between two presses every finger is off the
- * glass, so a lift alone must not let player 2's controller, or a slip on a shared keyboard, take player 1 over.
- */
-const fingerPlays = () => touchPlaysP1() && fingerFights && fingerRest < FINGER_REST_STEPS;
+/** A match between two people on this device. An online match runs as `versus` too, but every device there is the player's own. */
+const localVersus = () => mode === 'versus' && !online && !selection.isOpen;
+const touchPlaysP1 = () => localVersus() && lastDevice === 'touch';
+/** The first controller drives player 2, and a second one player 1. */
+const padsSwapped = () => localVersus() && padOwner.swapped;
 /** Switch on-screen prompts between keyboard keys, controller buttons and the touch controls. */
 function noteDevice(device: InputDevice) {
-    if (device === lastDevice || (device === 'pad' && rivalHasPad() && fingerPlays())) return;
+    if (device === lastDevice) return;
     lastDevice = device;
-    if (device !== 'touch') fingerFights = false;
     document.body.classList.toggle('touch-ui', device === 'touch');
     updatePrompts();
 }
+/** A new match setup decides whose a lone controller is: on a phone or tablet player 2's, where player 1 has the touch controls. */
+function beginPads() {
+    padOwner.begin(touchFirst && touchSettings.mode !== 'off');
+    if (mode === 'versus') padsMoved();
+}
+/** The button on the versus card and in the pause menu. */
+function swapPads() {
+    padOwner.swap();
+    padsMoved();
+}
+/** A controller that is not player 1's (any more) leaves the screen to what player 1 has instead. */
+function padsMoved() {
+    if (lastDevice === 'pad' && !(padOwner.swapped ? padP2 : hasPadP1)) noteDevice(restingDevice());
+    showPadOwner();
+}
 document.body.classList.toggle('touch-device', touchFirst);
 document.body.classList.toggle('touch-ui', lastDevice === 'touch');
-window.addEventListener('keydown', event => { keyboardSeen = true; if (!touchPlaysP1() || (!fingerPlays() && Object.values(keys).includes(event.code))) noteDevice('key'); });
+// Player 2's keys leave player 1's touch controls alone, and so does a slip onto player 1's keys while a finger is on a
+// control. A held key counts once: its repeats must not undo the tap that brings the controls back.
+window.addEventListener('keydown', event => { keyboardSeen = true; if (!event.repeat && (!touchPlaysP1() || (!touch.touched && Object.values(keys).includes(event.code)))) noteDevice('key'); });
 // A finger anywhere brings the touch controls and their names back, unless they are switched off.
 window.addEventListener('pointerdown', event => { if (event.pointerType === 'touch' && touchSettings.mode !== 'off') noteDevice('touch'); }, { capture: true, passive: true });
-/** The versus card's line on a touch screen with a controller connected: whose it is, and what changes that. */
+/** Whose the connected controllers are, for local versus on a touch screen; empty elsewhere and without a controller. */
 function controllerNote(): string {
-    if (mode !== 'versus' || online || !(touchFirst || lastDevice === 'touch') || !(hasPadP1 || padP2)) return '';
-    if (hasPadP1 && padP2) return 'Controllers: player 1 and player 2';
-    if (padP2 || rivalHasPad()) return 'Controller: player 2';
-    return touchSettings.mode === 'off' ? 'Controller: player 1' : 'Controller: player 1. If player 1 uses the touch buttons, it goes to player 2.';
+    if (!localVersus() || !(touchScreen || lastDevice === 'touch') || !(hasPadP1 || padP2)) return '';
+    const first = padOwner.swapped ? 2 : 1, second = 3 - first;
+    return hasPadP1 && padP2 ? `Controllers: first player ${first}, second player ${second}.` : `Controller: player ${hasPadP1 ? first : second}.`;
+}
+/** Shows it on the versus card and in the pause menu, each with the button that changes it. */
+function showPadOwner() {
+    const note = controllerNote(), button = $('overlay-pads'), label = `${note} Change`;
+    versus.controllers(note);
+    if (button.hidden === !!note) button.hidden = !note;
+    if (note && button.textContent !== label) button.textContent = label;
 }
 /**
  * The touch controls show while a finger could use them: only over a round in play, and in Automatic only while touch is
- * the last device used. A phone or tablet has no other pause button, so that one also shows when the controls are
- * switched off, and over the versus card and the story's scenes, which Escape can pause too.
+ * the last device used. Their pause button stays for whatever else player 1 uses on a phone or tablet, where nothing else
+ * on the screen can pause, and over the versus card and the story's scenes, which Escape can pause too.
  */
 function updateTouchControls() {
     const playing = running && started && !selection.isOpen && !dialog.open && !story.isOpen && !partnerPicker.isOpen && !feedbackHold;
     const wanted = touchSettings.mode === 'on' || (touchSettings.mode === 'auto' && lastDevice === 'touch');
     const pauseOnly = !wanted || versus.isOpen || !!storyAnimation.active;
     touch.update({
-        visible: playing && (!pauseOnly || (touchFirst && !online && (wanted || touchSettings.mode === 'off'))),
+        visible: playing && (!pauseOnly || ((touchFirst || lastDevice === 'touch') && !online)),
         pauseOnly,
         boss: !!storyBoss,
         specialReady: state.fighters[online?.start?.seat ?? 0].pips === 3,
         canPause: !online,
     });
     document.body.classList.toggle('online-match', !!online && !selection.isOpen);
-    if (versus.isOpen) versus.controllers(controllerNote());
+    showPadOwner();
 }
 {
     const modeSelect = $<HTMLSelectElement>('touch-mode'), size = $<HTMLSelectElement>('touch-size'), opacity = $<HTMLInputElement>('touch-opacity'), mirrored = $<HTMLInputElement>('touch-mirrored');
     const show = () => { modeSelect.value = touchSettings.mode; size.value = touchSettings.size; opacity.value = String(Math.round(touchSettings.opacity * 100)); mirrored.checked = touchSettings.mirrored; };
     const apply = (next: TouchSettings) => {
+        if (next.mode === 'off' && touchSettings.mode !== 'off') padOwner.touchOff();
         touchSettings = next;
         saveTouchSettings(controlsStore, next); touch.setSettings(next); show();
         // Switched off, the prompts must not name buttons that are gone; switched on again, a finger is what changed it.
@@ -1735,12 +1751,10 @@ function stepTo(now: number): number | null {
             // Boss forms reuse the fight buttons and keys for their own actions (see bossFightInput).
             // Taken once per step, so a tap shorter than a frame still counts. `typeof` so a harness can run this without the touch controls.
             const fingers = typeof touch === 'undefined' ? 0 : touch.take();
-            // Counted in the fight only: nobody has a finger on a control during a pause, a card or a countdown.
-            if (typeof touch !== 'undefined' && presentation.phase === 'fight') fingerRest = touch.touched ? 0 : fingerRest + 1;
-            const rivalPad = typeof rivalHasPad === 'function' && rivalHasPad() ? pad : 0;
-            const pressed = (rivalPad ? 0 : pad) | fingers;
+            const swapped = padsSwapped(), second = mode === 'versus' ? padMask(padP2, swapped ? padKeys : padKeys2) : 0;
+            const pressed = (swapped ? second : pad) | fingers;
             let input = (storyBoss ? bossFightInput(pressed) : pressed) | queued;
-            let p2 = mode === 'versus' ? padMask(padP2, padKeys2) | rivalPad | queued2 | keyboardMask(held, withoutP1Keys(keys2)) : undefined;
+            let p2 = mode === 'versus' ? (swapped ? pad : second) | queued2 | keyboardMask(held, withoutP1Keys(keys2)) : undefined;
             queued = 0;queued2=0;
             if(storyBoss){
                 for(const code of held)input|=bossKeyInput(code,keys);
@@ -1854,7 +1868,7 @@ function frameTick(now: number): boolean {
     if (showTraining) trainingPanel.textContent = 'TRAINING · looping requires Standing dummy\nGreen: hurtbox · red: active hitbox · blue: projectile · gray: strike invulnerability\n' + trainingReadout(state) + `\nRecording ${trainingRecorder.recording ? 'ON' : 'off'} · ${trainingRecorder.frames.length} frames · playback ${trainingRecorder.playing ? 'ON' : 'off'}`;
     if(qaPanel)qaPanel.textContent=`MANUAL QA · frame ${state.frame} · ${qaFrozen?'QA frozen':running?'running':'paused'}\n`+state.fighters.map((f,i)=>`P${i+1} ${f.id}: x=${f.x.toFixed(1)} y=${f.y.toFixed(1)} vx=${f.vx.toFixed(2)} vy=${f.vy.toFixed(2)} ${f.move?.id??'neutral'} t=${f.move?.t??0} input=${f.input} hp=${f.hp} combo=${f.combo} best=${f.best} pips=${f.pips} reaction=${f.reaction?.kind??'-'}/${f.reaction?.phase??'-'}:${f.reaction?.t??0}`).join('\n')+'\nPresentation: '+JSON.stringify(presentation)+'\nReplay frames: '+frames.length+'\nThrow: '+JSON.stringify(state.throwState)+'\nProjectiles: '+state.projectiles.map(p=>`${p.shape} x=${p.x.toFixed(1)} y=${p.y.toFixed(1)} vx=${p.vx.toFixed(2)} vy=${p.vy.toFixed(2)}`).join('; ')+'\n'+qaEvents.join('\n');
     const padName = (a: Action) => padButtonName(padKeys[a]);
-    $('coach').textContent = storyBoss ? (lastDevice === 'touch' ? 'Auto-fire · the pad moves · ↑ or Jump double-jumps · Dash or double-tap ← / → dashes · Shield stops shots · Pause has Restart' : lastDevice === 'pad' ? `Auto-fire · stick / D-pad move · ↑ or ${padName('launcher')} double-jump · double-tap ← / → dash · ${padName('light')} beam · ${padName('medium')} ball · ${padName('heavy')} or ${padName('block')} shield · Start pauses (Restart is in the menu)` : `Auto-fire · A/D or arrows move · W or ↑ double-jump · double-tap ← / → dash · ${keyName(keys.light)} or C beam · ${keyName(keys.medium)} or V ball · ${keyName(keys.heavy)}, ${keyName(keys.block)} or X shield${bossRetryKey() ? ' · R retry' : ''}`) : mode === 'versus' && lastDevice === 'touch' ? 'The touch controls play P1. A controller or a keyboard plays P2.' : mode === 'versus' && lastDevice === 'pad' ? `Controller 1 plays P1, controller 2 plays P2 · ${padName('light')} ${padName('medium')} ${padName('heavy')} attack · ${padName('block')} block · double-tap to dash · either Start pauses. Remap both in Settings.` : mode === 'versus' ? `P1: ${keyName(keys.left)}/${keyName(keys.right)} move, ${keyName(keys.light)} ${keyName(keys.medium)} ${keyName(keys.heavy)} attack, ${keyName(keys.block)} block · P2: ${keyName(keys2.left)}/${keyName(keys2.right)} move, ${keyName(keys2.light)} ${keyName(keys2.medium)} ${keyName(keys2.heavy)} attack, ${keyName(keys2.block)} block · double-tap a direction to dash. A second controller plays P2. Remap both in Settings.` : state.fighters[0].pips === 3 ? `Relay ready — press ${controlPrompt('special')} for your Team Special.` : mode === 'guard' ? 'Throws beat guard. Crouch bolts. Air attacks beat low guard.' : 'Light → Medium → Finisher earns one charge.';
+    $('coach').textContent = storyBoss ? (lastDevice === 'touch' ? 'Auto-fire · the pad moves · ↑ or Jump double-jumps · Dash or double-tap ← / → dashes · Shield stops shots · Pause has Restart' : lastDevice === 'pad' ? `Auto-fire · stick / D-pad move · ↑ or ${padName('launcher')} double-jump · double-tap ← / → dash · ${padName('light')} beam · ${padName('medium')} ball · ${padName('heavy')} or ${padName('block')} shield · Start pauses (Restart is in the menu)` : `Auto-fire · A/D or arrows move · W or ↑ double-jump · double-tap ← / → dash · ${keyName(keys.light)} or C beam · ${keyName(keys.medium)} or V ball · ${keyName(keys.heavy)}, ${keyName(keys.block)} or X shield${bossRetryKey() ? ' · R retry' : ''}`) : mode === 'versus' && lastDevice === 'touch' ? `The touch controls play P1. ${controllerNote() || 'A controller or a keyboard plays P2.'}` : mode === 'versus' && lastDevice === 'pad' ? `${controllerNote() || 'Controller 1 plays P1, controller 2 plays P2'} · ${padName('light')} ${padName('medium')} ${padName('heavy')} attack · ${padName('block')} block · double-tap to dash · either Start pauses. Remap both in Settings.` : mode === 'versus' ? `P1: ${keyName(keys.left)}/${keyName(keys.right)} move, ${keyName(keys.light)} ${keyName(keys.medium)} ${keyName(keys.heavy)} attack, ${keyName(keys.block)} block · P2: ${keyName(keys2.left)}/${keyName(keys2.right)} move, ${keyName(keys2.light)} ${keyName(keys2.medium)} ${keyName(keys2.heavy)} attack, ${keyName(keys2.block)} block · double-tap a direction to dash. ${controllerNote() || 'A second controller plays P2.'} Remap both in Settings.` : state.fighters[0].pips === 3 ? `Relay ready — press ${controlPrompt('special')} for your Team Special.` : mode === 'guard' ? 'Throws beat guard. Crouch bolts. Air attacks beat low guard.' : 'Light → Medium → Finisher earns one charge.';
     return frameJudged(steps);
 }
 /** Always reschedules, even when a frame throws; a throw ends that frame's fixed steps.

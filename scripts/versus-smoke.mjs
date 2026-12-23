@@ -18,11 +18,13 @@ const VERSUS_FRAMES=600; // Simulate ten seconds: confirmation must never time o
 const {createFightCountdown,COUNTDOWN_FRAMES,FIGHT_CUE_FRAMES}=await import(url(compile(read('fightCountdown.ts'))));
 class Element{
  constructor(tag){this.tagName=tag;this.children=[];this.attributes={};this.hidden=false;this.classes=new Set();this.classList={add:x=>this.classes.add(x),remove:x=>this.classes.delete(x),toggle:(x,on)=>on?this.classes.add(x):this.classes.delete(x)};}
- append(...els){this.children.push(...els);}setAttribute(k,v){this.attributes[k]=v;}focus(){}
+ append(...els){this.children.push(...els);}setAttribute(k,v){this.attributes[k]=v;}focus(){document.activeElement=this;}
 }
 globalThis.document={createElement:tag=>new Element(tag)};
 let checks=0;const check=(name,fn)=>{fn();checks++;console.log('PASS:',name);};
 // Explicit ambient main state for hooks extracted into their own VM context.
+// Who a controller drives in local versus is tested in tests/touch-step.test.ts; here each has its usual player.
+const padScope={padOwner:{see(){}},padsSwapped:()=>false,touchPlaysP1:()=>false,hasPadP1:false};
 const optionalMainState=()=>({bootArtReady:true,leaveGeneration:0,training:null,depthRoundStarts:[],matchDepthOptions:null,cpuSkill:4});
 function ui(done=()=>{}){const host=new Element('div'),screen=createVersusScreen(host,done),root=host.children[0],lineup=root.children[1];return {screen,root,cards:[lineup.children[0],lineup.children[2]],button:root.children[2]};}
 check('all installed portraits exist and all ordered matchups preserve exact selector names, original images and pair identity',()=>{
@@ -52,7 +54,7 @@ check('pause suspends previews and countdowns without losing their phase or hidi
 const main=ts.createSourceFile('main.ts',read('main.ts'),ts.ScriptTarget.Latest,true);
 const fn=name=>main.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(main);
 check('actual keyboard accepts a fresh Enter only, rejecting Space, combat keys and repeat',()=>{
- let handler;const {screen}=ui();const c={...optionalMainState(),storyBoss:null,storyBossArt:null,bossStarts:[],godModeChanges:[],storyAnimation:{active:null,reset(){},clear(){},start(){return false;},replaceDefeat:false},online:null,window:{addEventListener(type,fn){handler=fn;}},story:{isOpen:false},dialog:{open:false},selection:{isOpen:false},running:true,blockedKeys:new Set(),versus:screen};
+ let handler;const {screen}=ui();const c={...optionalMainState(),storyBoss:null,storyBossArt:null,bossStarts:[],godModeChanges:[],storyAnimation:{active:null,reset(){},clear(){},start(){return false;},replaceDefeat:false},online:null,window:{addEventListener(type,fn){handler=fn;}},story:{isOpen:false},dialog:{open:false},selection:{isOpen:false},running:true,blockedKeys:new Set(),versus:screen,menuKeyDirection:localInput.menuKeyDirection};
  vm.createContext(c);const registration=main.statements.find(n=>ts.isExpressionStatement(n)&&n.getText(main).startsWith("window.addEventListener('keydown'"));vm.runInContext(compile(registration.getText(main)),c);
  screen.show('guest08','guest09');for(const [code,repeat] of [['Space',false],['KeyA',false],['Enter',true]]){let prevented=false;handler({code,repeat,preventDefault(){prevented=true;}});assert.ok(prevented);assert.ok(screen.isOpen);}
  handler({code:'Enter',repeat:false,preventDefault(){}});assert.equal(screen.isOpen,false);assert.ok(c.blockedKeys.has('Enter'));
@@ -83,7 +85,7 @@ check('actual main shows 3/2/1 for one second each, plays entrances without dama
 });
 check('actual gamepad preview consumes only fresh A, requires neutral after skipping, and never leaks an attack',()=>{
  let current={connected:true,axes:[0,0],buttons:Array.from({length:16},()=>({pressed:false}))};
- const c={...optionalMainState(),storyBoss:null,storyBossArt:null,bossStarts:[],godModeChanges:[],storyAnimation:{active:null,reset(){},clear(){},start(){return false;},replaceDefeat:false},online:null,document:{querySelector:()=>null},...core,...gamepad,padMask:localInput.padMask,padInput:new gamepad.PadInput(),menuRepeat:new gamepad.MenuRepeat(),padP2:null,mode:'cpu',noteDevice(){},previousPad2:[],selection:{isOpen:false,pollPad(){}},story:{isOpen:false},dialog:{open:false},running:true,remapping:null,previousPad:[],previousStart:false,padNeedsRelease:false,started:true,presentation:{phase:'intro'},navigator:{getGamepads:()=>[current]},$:()=>({}),padKeys:{light:0},performance:{now:()=>0},start(){throw Error('preview Start leaked');},pause(){throw Error('preview Start paused');}};
+ const c={...optionalMainState(),storyBoss:null,storyBossArt:null,bossStarts:[],godModeChanges:[],storyAnimation:{active:null,reset(){},clear(){},start(){return false;},replaceDefeat:false},online:null,document:{querySelector:()=>null},...core,...gamepad,padMask:localInput.padMask,padInput:new gamepad.PadInput(),menuRepeat:new gamepad.MenuRepeat(),...padScope,padP2:null,mode:'cpu',noteDevice(){},previousPad2:[],selection:{isOpen:false,pollPad(){}},story:{isOpen:false},dialog:{open:false},running:true,remapping:null,previousPad:[],previousStart:false,padNeedsRelease:false,started:true,presentation:{phase:'intro'},navigator:{getGamepads:()=>[current]},$:()=>({}),padKeys:{light:0},performance:{now:()=>0},start(){throw Error('preview Start leaked');},pause(){throw Error('preview Start paused');}};
  const {screen}=ui(()=>{c.padNeedsRelease=true;});c.versus=screen;vm.createContext(c);vm.runInContext(compile(fn('pollPad')),c);
  c.pollPad();// The pad is already connected, so Start below is a fresh press, not one latched on connect.
  screen.show('guest08','guest09');current.buttons[9].pressed=true;assert.equal(c.pollPad(),0);assert.ok(screen.isOpen,'Start must not confirm');current.buttons[9].pressed=false;c.pollPad();
@@ -98,17 +100,34 @@ check('actual gamepad preview consumes only fresh A, requires neutral after skip
 check('a resting right stick or axis-reported trigger does not hold the fight controller in its release gate',()=>{
  // Non-standard mappings report triggers as axes resting at -1; a worn right stick can rest past 0.3.
  let current={connected:true,axes:[0,0,.45,-1,-1],buttons:Array.from({length:16},()=>({pressed:false}))};
- const c={...optionalMainState(),storyBoss:null,storyBossArt:null,bossStarts:[],godModeChanges:[],storyAnimation:{active:null,reset(){},clear(){},start(){return false;},replaceDefeat:false},online:null,document:{querySelector:()=>null},...core,...gamepad,padMask:localInput.padMask,padInput:new gamepad.PadInput(),menuRepeat:new gamepad.MenuRepeat(),padP2:null,mode:'cpu',noteDevice(){},previousPad2:[],selection:{isOpen:false,pollPad(){}},story:{isOpen:false},dialog:{open:false},running:true,remapping:null,previousPad:[],previousStart:false,padNeedsRelease:true,started:true,presentation:{phase:'fight'},navigator:{getGamepads:()=>[current]},$:()=>({}),padKeys:{light:0},performance:{now:()=>0},start(){},pause(){}};
+ const c={...optionalMainState(),storyBoss:null,storyBossArt:null,bossStarts:[],godModeChanges:[],storyAnimation:{active:null,reset(){},clear(){},start(){return false;},replaceDefeat:false},online:null,document:{querySelector:()=>null},...core,...gamepad,padMask:localInput.padMask,padInput:new gamepad.PadInput(),menuRepeat:new gamepad.MenuRepeat(),...padScope,padP2:null,mode:'cpu',noteDevice(){},previousPad2:[],selection:{isOpen:false,pollPad(){}},story:{isOpen:false},dialog:{open:false},running:true,remapping:null,previousPad:[],previousStart:false,padNeedsRelease:true,started:true,presentation:{phase:'fight'},navigator:{getGamepads:()=>[current]},$:()=>({}),padKeys:{light:0},performance:{now:()=>0},start(){},pause(){}};
  const {screen}=ui();c.versus=screen;vm.createContext(c);vm.runInContext(compile(fn('pollPad')),c);
  c.pollPad();assert.equal(c.padNeedsRelease,false,'a neutral left stick and no buttons is a release');
  current.buttons[0].pressed=true;assert.equal(c.pollPad(),core.A.light);
  current.buttons[0].pressed=false;c.pollPad();c.padNeedsRelease=true;current.axes=[.8,0,0,0,0];c.pollPad();
  assert.equal(c.padNeedsRelease,true,'a held left stick still has to be released');
 });
-check('the line about connected controllers replaces the usual hint and gives it back',()=>{
- const {screen,root}=ui(),hint=root.children[3],usual=hint.textContent;assert.equal(hint.className,'versus-hint');assert.ok(usual);
- screen.show('guest08','guest09');screen.controllers('Controller: player 1');assert.equal(hint.textContent,'Controller: player 1');
- screen.controllers('');assert.equal(hint.textContent,usual);
+check('the button for whose the controller is changes it by touch, keyboard and controller, and Continue has the focus again',()=>{
+ let swaps=0,finishes=0,handler;const host=new Element('div'),screen=createVersusScreen(host,()=>finishes++,()=>{swaps++;screen.controllers(`Controller: player ${swaps%2?1:2}.`);}),root=host.children[0],[,,skip,swap]=root.children;
+ const pressed=()=>({swaps,finishes,label:swap.textContent,focus:document.activeElement===skip?'Continue':document.activeElement===swap?'Change':'?'});
+ screen.show('guest08','guest09');assert.equal(swap.hidden,true);screen.focus('down');assert.equal(document.activeElement,skip,'nothing to go down to without a controller');
+ screen.controllers('Controller: player 2.');assert.equal(swap.hidden,false);
+ swap.onclick();assert.deepEqual(pressed(),{swaps:1,finishes:0,label:'Controller: player 1. Change',focus:'Continue'});
+ // The game's own key handler.
+ const keys={...optionalMainState(),online:null,storyBoss:null,window:{addEventListener(type,fn){handler=fn;}},story:{isOpen:false},dialog:{open:false},selection:{isOpen:false},running:true,blockedKeys:new Set(),versus:screen,menuKeyDirection:localInput.menuKeyDirection};
+ vm.createContext(keys);vm.runInContext(compile(main.statements.find(n=>ts.isExpressionStatement(n)&&n.getText(main).startsWith("window.addEventListener('keydown'")).getText(main)),keys);
+ const press=(code,repeat=false)=>{keys.blockedKeys.clear();handler({code,repeat,preventDefault(){}});};
+ press('KeyD');assert.equal(document.activeElement,skip,'a player who already walks does not leave Continue');
+ press('ArrowDown');assert.equal(document.activeElement,swap);press('ArrowUp');assert.equal(document.activeElement,skip);
+ press('KeyS');press('Enter');press('Enter',true);assert.deepEqual(pressed(),{swaps:2,finishes:0,label:'Controller: player 2. Change',focus:'Continue'});
+ // The game's own controller polling: pad down, then A.
+ const current={index:0,connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))},$=()=>({});
+ const c={...optionalMainState(),...padScope,online:null,document:{querySelector:()=>null},...core,...gamepad,padMask:localInput.padMask,padInput:new gamepad.PadInput(),menuRepeat:new gamepad.MenuRepeat(),padP2:null,mode:'versus',noteDevice(){},previousPad2:[],selection:{isOpen:false,pollPad(){}},story:{isOpen:false},dialog:{open:false},running:true,started:true,remapping:null,previousPad:[],previousStart:false,padNeedsRelease:false,presentation:{phase:'intro'},navigator:{getGamepads:()=>[current]},$,padKeys:localInput.PAD_DEFAULTS,padKeys2:localInput.PAD_DEFAULTS,versus:screen};
+ vm.createContext(c);vm.runInContext(compile(fn('pollPad')),c);c.pollPad();
+ const pad=index=>{current.buttons[index].pressed=true;assert.equal(c.pollPad(),0);current.buttons[index].pressed=false;c.pollPad();};
+ pad(13);assert.equal(document.activeElement,swap);pad(0);assert.deepEqual(pressed(),{swaps:3,finishes:0,label:'Controller: player 1. Change',focus:'Continue'});
+ screen.focus('down');screen.controllers('');assert.equal(swap.hidden,true);assert.equal(document.activeElement,skip,'a lost controller does not take the focus with it');
+ pad(0);assert.deepEqual([finishes,swaps,screen.isOpen],[1,3,false]);
 });
 check('actual restart refreshes both fighter identities and return to selection removes the preview',()=>{
  const {screen,cards}=ui(),elements=new Map();

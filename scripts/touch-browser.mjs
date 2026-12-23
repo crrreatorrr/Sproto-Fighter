@@ -118,10 +118,11 @@ try {
   assert.doesNotMatch(await page.innerText('#overlay-moves'), /Shift|\bJ\b/, 'the move list names the touch buttons');
   await tap('#start');
   await steps(3);
+  // Only their pause button stays: a phone has no other.
   await page.keyboard.press('KeyJ');
-  await page.waitForFunction(() => { const el = document.querySelector('.touch-controls'); return el.hidden || getComputedStyle(el).display === 'none'; }, null, { timeout: 5000 });
+  await pausable();
   await page.touchscreen.tap(422, 200);
-  await page.waitForFunction(() => { const el = document.querySelector('.touch-controls'); return !el.hidden && getComputedStyle(el).display !== 'none'; }, null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector('.tc-pad').getClientRects().length > 0, null, { timeout: 5000 });
 
   // Switched off, the controls go but a phone keeps its pause button: nothing else there can stop a practice fight.
   const mode = value => page.evaluate(value => { const select = document.getElementById('touch-mode'); select.value = value; select.dispatchEvent(new Event('change')); }, value);
@@ -165,55 +166,132 @@ try {
     }
     await set('touch-size', { value: 'medium' }); await set('touch-mirrored', { checked: false }); await steps(3);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tablet-${width}.png` });
-    // Both buttons of the bar are in the pause menu; without the touch controls they are back in the bar.
+    // Both buttons of the bar are in the pause menu, and they stay out of the bar when something else than a finger is used.
     await tap('.tc-pause');
     await paused();
     for (const id of ['start', 'overlay-restart']) assert.equal(await page.locator(`#${id}`).isVisible(), true, `the pause menu offers #${id}`);
     await tap('#start'); await steps(3);
     await page.keyboard.press('KeyJ'); await steps(3);
-    for (const id of ['pause', 'reset']) assert.equal(await page.locator(`#${id}`).isVisible(), true, `#${id} is back for a keyboard`);
+    for (const id of ['pause', 'reset']) assert.equal(await page.locator(`#${id}`).isVisible(), false, `#${id} stays away on a tablet`);
+    await pausable();
     await page.touchscreen.tap(width / 2, 200); await steps(3);
   }
 
-  // Local versus with one controller connected: the card says whose it is, and only a finger on a fight control moves it.
+  // Local versus with one controller connected. It is player 2's here, says so, and one button changes that.
   await page.setViewportSize({ width: 568, height: 320 });
   await page.evaluate(() => {
-    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
-    window.__pad = { index: 0, id: 'check', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons };
-    Object.defineProperty(navigator, 'getGamepads', { value: () => [window.__pad], configurable: true });
+    window.__pad = { index: 0, id: 'check', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [window.__pad, window.__pad2 ?? null], configurable: true });
   });
+  const frames = n => page.evaluate(n => new Promise(done => { const next = () => n-- > 0 ? requestAnimationFrame(next) : done(); next(); }), n);
+  const hold = (index, on) => page.evaluate(([index, on]) => Object.assign(window.__pad.buttons[index], { pressed: on, value: +on }), [index, on]);
+  const press = async index => { await hold(index, true); await frames(3); await hold(index, false); await frames(3); };
+  const stick = x => page.evaluate(x => { window.__pad.axes[0] = x; }, x);
+  const reads = (selector, label) => page.waitForFunction(([selector, label]) => { const el = document.querySelector(selector); return el.getClientRects().length > 0 && el.textContent === label; }, [selector, label], { timeout: 5000 });
+  /** Whether a finger can hit all of this element where it is drawn. */
+  const reachable = selector => page.evaluate(selector => { const el = document.querySelector(selector), r = el.getBoundingClientRect(); return r.height >= 40 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && [[.05, .5], [.5, .1], [.5, .9], [.95, .5]].every(([x, y]) => el.contains(document.elementFromPoint(r.x + r.width * x, r.y + r.height * y))); }, selector);
+  /** Whether its words stay clear of the gems at both ends of its frame. */
+  const framed = selector => page.evaluate(selector => { const el = document.querySelector(selector), r = el.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(el); const words = range.getBoundingClientRect(); return words.left >= r.left + r.width * .14 && words.right <= r.right - r.width * .14 && words.height <= r.height * .75; }, selector);
+  const P1 = 'Controller: player 1. Change', P2 = 'Controller: player 2. Change', card = '.versus-screen:not([hidden])';
+  /** The bits both fighters are given during the next steps, and whether the fight controls stayed on the screen. */
+  const during = async (n, act = async () => undefined) => {
+    const from = await page.evaluate(() => { window.__gone = 0; clearInterval(window.__look); window.__look = setInterval(() => { if (!document.querySelector('.tc-pad').getClientRects().length) window.__gone++; }, 8); return window.__qa.frames().length; });
+    await act(); await steps(n);
+    return page.evaluate(from => { clearInterval(window.__look); const { left, light } = window.__qa.A, masks = window.__qa.frames().slice(from), any = (player, bit) => masks.some(frame => frame[player] & bit); return { p1: [any(0, left) && 'walks', any(0, light) && 'attacks'].filter(Boolean), p2: [any(1, left) && 'walks', any(1, light) && 'attacks'].filter(Boolean), controlsGone: window.__gone }; }, from);
+  };
+  const fighting = async () => { await page.waitForFunction(() => window.neonRelay.presentationSnapshot().phase === 'fight' && window.neonRelay.snapshot().frame > 0, null, { timeout: 60000 }); await steps(2); };
+
   await steps(3);
   await tap('.tc-pause');
   await paused();
+  assert.equal(await page.locator('#overlay-pads').isVisible(), false, 'a fight against the dummy says nothing about controllers');
   await tap('#overlay-select');
   await page.waitForFunction(() => document.getElementById('fight-view').hidden, null, { timeout: 10000 });
   await page.selectOption('#mode', 'versus');
   await tap('#start-fight');
   await page.waitForFunction(() => !document.getElementById('partner-picker').hidden, null, { timeout: 60000 });
-  await tap('#partner-confirm');
+  await frames(5);
+  // Player 2's controller starts the match; that must not make it player 1's.
+  await press(0);
+  if (await page.evaluate(() => !document.getElementById('partner-picker').hidden)) await tap('#partner-confirm');
   await page.waitForFunction(() => !!document.querySelector('.versus-screen:not([hidden])'), null, { timeout: 120000 });
-  await page.waitForFunction(() => /^Controller: player 1/.test(document.querySelector('.versus-hint').textContent), null, { timeout: 5000 });
-  const line = await page.evaluate(() => { const r = document.querySelector('.versus-hint').getBoundingClientRect(); return { inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, seen: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.className }; });
-  assert.deepEqual(line, { inside: true, seen: 'versus-hint' }, 'the line about the controller is readable');
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/versus-card.png` });
-  await tap('.versus-screen:not([hidden]) button');
-  await page.waitForFunction(() => window.neonRelay.presentationSnapshot().phase === 'fight' && window.neonRelay.snapshot().frame > 0, null, { timeout: 60000 });
-  /** Which of the two fighters is given something while a button of the controller is down. */
-  const padPress = async () => {
-    const from = await page.evaluate(() => { const button = window.__pad.buttons[5]; button.pressed = true; button.value = 1; return window.__qa.frames().length; });
-    await steps(4);
-    return page.evaluate(from => { const button = window.__pad.buttons[5]; button.pressed = false; button.value = 0; const masks = window.__qa.frames().slice(from); return [0, 1].map(player => masks.some(frame => frame[player] & ~window.__qa.A.block)); }, from);
+  await reads('.versus-swap', P2);
+  for (const [width, height] of [[568, 320], [844, 390], [390, 844], [1024, 768]]) {
+    await page.setViewportSize({ width, height }); await frames(4);
+    for (const selector of ['.versus-swap', '.versus-skip', '.tc-pause']) assert.equal(await reachable(selector), true, `${width}x${height}: ${selector} on the versus card can be tapped`);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/card-${width}x${height}.png` });
+  }
+  await page.setViewportSize({ width: 568, height: 320 }); await frames(4);
+  await tap('.versus-swap'); await reads('.versus-swap', P1);
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await reads('.versus-swap', P2);
+  await press(13); await press(0); await reads('.versus-swap', P1);
+  await tap('.versus-swap'); await reads('.versus-swap', P2);
+  await tap(`${card} .versus-skip`);
+  await fighting();
+
+  // Player 2 moves first and keeps the stick pushed; then player 1 lays a finger down. At the start, and after a Restart.
+  const player2First = async when => {
+    assert.deepEqual(await during(30, () => stick(-1)), { p1: [], p2: ['walks'], controlsGone: 0 }, `${when}: player 2 moves player 2, and the controls stay`);
+    at = await controls();
+    assert.deepEqual(await during(10, () => down(1, at.light)), { p1: ['attacks'], p2: ['walks'], controlsGone: 0 }, `${when}: player 1's finger works`);
+    await up(1); await stick(0); await steps(3);
   };
-  assert.deepEqual(await padPress(), [true, false], 'after nothing but taps on menus the controller is player 1\'s');
+  await player2First('first match');
+  // One of player 1's keys hides the controls when no finger is down. One tap undoes it, though the key stays down.
+  await page.keyboard.down('KeyL');
+  await pausable();
   await page.touchscreen.tap(284, 150);
   await page.waitForFunction(() => document.querySelector('.tc-pad').getClientRects().length > 0, null, { timeout: 5000 });
+  assert.equal((await during(30, async () => { for (let i = 0; i < 20; i++) await page.keyboard.down('KeyL'); })).controlsGone, 0, 'a repeating key does not hide them again');
+  await page.keyboard.up('KeyL');
+
+  // Player 2 pauses with Start. The pause menu has the same button, by touch, keyboard and controller.
+  await press(9);
+  await paused();
+  await reads('#overlay-pads', P2);
+  for (const [width, height] of [[568, 320], [390, 844], [1024, 768]]) {
+    await page.setViewportSize({ width, height }); await frames(4);
+    assert.deepEqual([await reachable('#overlay-pads'), await framed('#overlay-pads')], [true, true], `${width}x${height}: the button in the pause menu can be tapped and read`);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pause-${width}x${height}.png` });
+  }
+  await page.setViewportSize({ width: 568, height: 320 }); await frames(4);
+  await tap('#overlay-pads'); await reads('#overlay-pads', P1);
+  await page.locator('#start').focus();
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await reads('#overlay-pads', P2);
+  await page.locator('#start').focus();
+  await press(13); await press(0); await reads('#overlay-pads', P1);
+  await tap('#start'); await steps(5);
+  assert.deepEqual(await during(10, () => stick(-1)).then(({ p1, p2 }) => ({ p1, p2 })), { p1: ['walks'], p2: [] }, 'changed, the controller is player 1\'s');
+  await stick(0); await pausable();
+  await tap('.tc-pause'); await paused();
+  await tap('#overlay-pads'); await reads('#overlay-pads', P2);
+  await tap('#overlay-restart');
+  await page.waitForFunction(() => !!document.querySelector('.versus-screen:not([hidden])'), null, { timeout: 10000 });
+  await reads('.versus-swap', P2);
+  await tap(`${card} .versus-skip`);
+  await fighting();
+  await player2First('after a Restart');
+
+  // A second controller joins: it is player 1's, and the longer label still fits in both places.
+  const BOTH = 'Controllers: first player 2, second player 1. Change';
+  await page.evaluate(() => { window.__pad2 = { ...window.__pad, index: 1, axes: [0, 0, 0, 0], buttons: window.__pad.buttons.map(() => ({ pressed: false, value: 0 })) }; });
   await steps(3);
-  at = await controls();
-  await down(1, at.block); await steps(3);
-  assert.deepEqual(await padPress(), [false, true], 'with a finger on a fight control it is player 2\'s');
-  await page.keyboard.press('KeyL'); await steps(3);
-  assert.equal((await controls()).visible, true, 'player 2 hitting one of player 1\'s keys leaves the controls up');
-  await up(1); await steps(2);
+  assert.deepEqual(await during(10, () => page.evaluate(() => { window.__pad2.axes[0] = -1; })).then(({ p1, p2 }) => ({ p1, p2 })), { p1: ['walks'], p2: [] }, 'the second controller is player 1\'s');
+  await page.evaluate(() => { window.__pad2.axes[0] = 0; });
+  await tap('.tc-pause'); await paused(); await reads('#overlay-pads', BOTH);
+  for (const [width, height] of [[568, 320], [390, 844], [1024, 768]]) {
+    await page.setViewportSize({ width, height }); await frames(4);
+    assert.deepEqual([await reachable('#overlay-pads'), await framed('#overlay-pads')], [true, true], `${width}x${height}: the button for two controllers can be tapped and read`);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pause2-${width}x${height}.png` });
+  }
+  await tap('#overlay-restart');
+  await page.waitForFunction(() => !!document.querySelector('.versus-screen:not([hidden])'), null, { timeout: 10000 });
+  await reads('.versus-swap', BOTH);
+  for (const [width, height] of [[1024, 768], [390, 844], [568, 320]]) {
+    await page.setViewportSize({ width, height }); await frames(4);
+    for (const selector of ['.versus-swap', '.versus-skip', '.tc-pause']) assert.equal(await reachable(selector), true, `${width}x${height}: ${selector} on the card for two controllers can be tapped`);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/card2-${width}x${height}.png` });
+  }
 
   assert.deepEqual(errors, []);
   console.log('PASS: the whole fight is playable by finger, and every touch lets go cleanly');

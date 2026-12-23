@@ -60,6 +60,15 @@
 .versus-screen .versus-skip:active{transform:translateY(2px)}
 .versus-screen .versus-skip:focus-visible{outline:2px solid #f7d890;outline-offset:3px}
 .versus-hint{color:#c8badc;font-family:'Pixelify Sans',monospace}
+/* Whose the controller is, and the press that changes it. */
+.versus-screen .versus-swap{margin:0;min-height:44px;padding:8px 22px;border:2px solid #7d74a8;border-radius:0;color:#e9e2ff;background:#171233e6;font:700 14px/1.25 'Pixelify Sans',monospace;cursor:pointer}
+.versus-screen .versus-swap[hidden]{display:none}
+.versus-screen .versus-swap:hover{border-color:#f7d890}
+.versus-screen .versus-swap:focus-visible{outline:2px solid #f7d890;outline-offset:3px}
+@media(max-height:480px){
+ .versus-screen:has(.versus-swap:not([hidden])) .versus-hint{display:none}
+ .versus-screen:has(.versus-swap:not([hidden])) .versus-fighter img{height:22vh}
+}
 @media(max-width:550px){
  .versus-screen{border-width:10px;border-image-width:10px;padding:16px 8px}
  .versus-fighter{border-width:17px;border-image-width:17px;padding:5px;gap:9px}
