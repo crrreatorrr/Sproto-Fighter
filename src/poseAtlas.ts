@@ -253,8 +253,9 @@ function noteShown(fighters:readonly Fighter[]):void{
   const key=fighters.map(f=>cast(f).join('+')).join();
   if(key===shownKey)return;
   shownKey=key;shownBodies=new Set(fighters.flatMap(cast).flatMap(bodyAtlasIds));
-  // The next match is in the picture: what only the last one needed can go.
-  evictAtlases();
+  // The next match is in the picture: what only the last one needed can go. A whole roster loaded at once
+  // (loadPoseAtlases, for the review pages and checks) is no cache and stays.
+  if(latestSelectionBodies.size)evictAtlases();
 }
 /** Bodies of every request still loading: one it found in the cache must not be released while it waits for the others. */
 const pendingBodies=new Set<ReadonlySet<string>>();

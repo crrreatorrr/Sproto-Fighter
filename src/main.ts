@@ -991,7 +991,8 @@ function openSettings(page: SettingsPage) {
     // Back from Controller settings returns to Settings only when it was opened from there.
     controlsBackTo = wasOpen && settingsPage === 'settings' && page === 'controls' ? 'settings' : 'close';
     showSettingsPage(page);
-    (page === 'controls' ? $(`controls-p${controlsPlayer}`) : $('close-settings')).focus();
+    // On a small touch screen the focused tab would scroll the touch controls, which come first, out of sight.
+    (page === 'controls' ? $(`controls-p${controlsPlayer}`) : $('close-settings')).focus({ preventScroll: touchFirst });
 }
 $('settings').onclick = () => openSettings('settings');
 for (const id of ['controller-settings', 'overlay-controls', 'settings-controls', 'journey-controls', 'partner-controls']) $(id).onclick = () => openSettings('controls');

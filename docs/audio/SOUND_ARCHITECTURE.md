@@ -223,10 +223,12 @@ Engine-side ducks (no director involved):
   `neonRelay.audioErrors()`. The director and the trackers also catch internally and never throw.
 - **Failed files.** An HTTP error or a decode error marks the file dead: it is never fetched or decoded again, and its
   fallback chain plays. A network error is retried once its scope returns. `status().clipsFailed` counts them.
-- **Streamed beds.** At `navigator.deviceMemory ≤ 4` (`STREAM_BED_MEMORY_GB`) the arena beds play from a media element
+- **Streamed beds.** On phones, on devices short of memory (`lowMemory()` in `src/deviceProfile.ts`, which counts touch
+  devices that hide their memory) and with data saving on, the arena beds play from a media element
   through a `MediaElementAudioSourceNode` into the same fade, level and duck chain, so the ~140 MB of bed PCM never
   exists. The engine wraps the element at the bed's musical length each frame and keeps the bar clock on it (§10 item
-  6). Layers, ambience and stingers stay decoded. A stream error falls back to the synthesised fight loop.
+  6): drift over 0.08 s is corrected, and it pauses while the page is hidden. Two elements are opened in the first
+  gesture, for iOS. Layers, ambience and stingers stay decoded. A stream error falls back to the synthesised fight loop.
   `status().bedStreaming` reports it.
 - **Log.** `?audiolog=1` keeps up to `AUDIO_LOG_LIMIT` (500) entries in `window.__audioLog` (also `audio.log()`):
   `{ t, from, to, reason }` for director states, tracks, loops, ducks, the low-pass, context state and visibility.

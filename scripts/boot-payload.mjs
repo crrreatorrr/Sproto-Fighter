@@ -19,6 +19,7 @@
 // The first three are running totals. Bytes are transfer sizes; `groups` are the top-level
 // public folders and `folders` one level deeper. `repeated` lists files downloaded more than once.
 // `held` is what stays decoded at the end: fighter art and sound, from the game's own counters.
+// `decoded` adds up every sound decoded during the visit, whether it was kept or not.
 //
 // A development server sends the code as many unbundled modules (`src`, `node_modules`, `@vite`…)
 // and each fighter frame as its own PNG. A release sends one script and one packed sheet per body,
@@ -65,6 +66,8 @@ const context = await browser.newContext(phone ? { viewport: view, screen: view,
 // Chromium reports this computer's memory. A phone run hides it, as Safari does, unless --memory gives a number.
 const memory = arg('--memory') !== undefined ? Number(arg('--memory')) : phone ? null : undefined;
 await context.addInitScript(({ memory, saveData }) => {
+  const decoded = window.__decodedSound = [], decode = BaseAudioContext.prototype.decodeAudioData;
+  BaseAudioContext.prototype.decodeAudioData = function (...args) { return decode.apply(this, args).then(buffer => { decoded.push(buffer.length * buffer.numberOfChannels * 4); return buffer; }); };
   if (memory !== undefined) Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => memory ?? undefined });
   if (saveData) Object.defineProperty(Navigator.prototype, 'connection', { configurable: true, get: () => ({ saveData: true, effectiveType: '4g', addEventListener() {}, removeEventListener() {} }) });
 }, { memory, saveData: flag('--save-data') });
@@ -111,7 +114,11 @@ const summary = entries => {
     repeated: [...seen].filter(([, sizes]) => sizes.length > 1).map(([path, sizes]) => `${sizes.length}x ${path}`),
   };
 };
-const quiet = async () => { last = Date.now(); while (log.some(e => e.at === null && !e.media) || Date.now() - last < settle) await new Promise(r => setTimeout(r, 200)); };
+const quiet = async () => {
+  last = Date.now();
+  for (const end = last + 90000; log.some(e => e.at === null && !e.media) || Date.now() - last < settle; await new Promise(r => setTimeout(r, 200)))
+    if (Date.now() > end) return console.error(`Still not quiet after 90 s. Unfinished: ${log.filter(e => e.at === null && !e.media).map(pathOf).join(', ') || 'none'}`);
+};
 const press = selector => page.locator(selector).evaluate(button => button.click());
 
 const t0 = Date.now();
@@ -122,8 +129,17 @@ const readyMs = Date.now() - t0, ready = summary(snapshot());
 await quiet();
 const untouched = summary(snapshot());
 // A user gesture unlocks audio, as a real first click would.
-if (phone) await page.touchscreen.tap(5, 5); else await page.mouse.click(5, 5);
+// A browser moves a finger's tap to a control close by, so stay well clear of all of them.
+const [tapX, tapY] = await page.evaluate(() => {
+  const clear = (x, y) => !document.elementFromPoint(x, y)?.closest('a, button, input, select, label, summary, canvas, [tabindex], [role]');
+  for (const reach of [28, 16, 8]) for (let y = reach; y < innerHeight - reach; y += 6) for (let x = reach; x < innerWidth - reach; x += 6)
+    if ([-reach, -reach / 2, 0, reach / 2, reach].every(dy => [-reach, -reach / 2, 0, reach / 2, reach].every(dx => clear(x + dx, y + dy)))) return [x, y];
+  return [1, 1];
+});
+if (phone) await page.touchscreen.tap(tapX, tapY); else await page.mouse.click(tapX, tapY);
 await quiet();
+const reloads = log.filter(e => pathOf(e) === 'index.html').length - 1;
+if (reloads) console.error(`The page loaded ${reloads + 1} times: the tap at ${tapX},${tapY} left it.`);
 const before = log.length, idle = summary(snapshot());
 const pressed = Date.now();
 await press(story ? '#story-worlds' : '#start-fight');
@@ -147,9 +163,10 @@ const held = await page.evaluate(() => {
   const art = window.sprotoAtlasStatus?.(), sound = window.neonRelay?.audioStatus?.();
   return { artMB: art ? +(art.decodedBytes / 1e6).toFixed(1) : null, bodies: art?.ids ?? null, soundMB: sound?.pcmMB ?? null, clipMB: sound?.clipMB ?? null, bedStreaming: sound?.bedStreaming ?? null, context: sound?.context ?? null };
 });
+const decoded = await page.evaluate(() => { const mb = bytes => +(bytes / 1e6).toFixed(1), all = window.__decodedSound; return { soundMB: mb(all.reduce((a, b) => a + b, 0)), sounds: all.length, largestMB: mb(Math.max(0, ...all)) }; });
 const result = {
   build: remote ? target : resolve(target), device: phone ? 'phone' : 'desktop', memory: memory === undefined ? 'this computer' : memory, saveData: flag('--save-data'), firstFight: story ? 'story' : 'free',
-  readyMs, ready, untouched, idle, fight, held, failedUrls: log.filter(e => e.failed).map(e => e.url), pageErrors,
+  readyMs, ready, untouched, idle, fight, held, decoded, failedUrls: log.filter(e => e.failed).map(e => e.url), pageErrors,
 };
 console.log(JSON.stringify(result, null, 1));
 const out = arg('--out'); if (out) writeFileSync(out, JSON.stringify(result, null, 1) + '\n');

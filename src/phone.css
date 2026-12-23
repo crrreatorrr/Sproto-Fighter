@@ -44,6 +44,10 @@
     #selection-loading, .selection-hint, footer, .hub-label, .player-tab small, .binding-head, .controls-panel > .micro, .story-cutscene-card small,
     .campaign-help, .versus-side, .versus-hint, .eyebrow, .variation-heading h2, .selection-locations h2) { font-size: 12px; }
   #app .menu-instructions { display: none; }
+  #app .top-navigation .quiet { font-size: 12px; padding-inline: 16px; }
+  #app > .arena-header .brand { min-height: 44px; }
+  /* A key name that wraps stays one box. */
+  #overlay .move-list kbd { display: inline-block; margin-bottom: 2px; }
   /* What a finger does takes the place of the keyboard column; a controller can still be connected. */
   #app .fixed-row:has(> span:nth-child(4)) > span:nth-child(2) { display: none; }
   #app .fixed-row > span:nth-child(4) { display: block; }
@@ -55,7 +59,6 @@
 @media (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (max-width: 650px) {
   body { background-size: cover; }
   #app > .arena-header { padding: 4px 8px; gap: 8px; min-height: 0; box-shadow: none; }
-  #app > .arena-header .brand { min-height: 44px; }
   #app > .arena-header .brand-icon { width: 34px; height: 34px; }
   #app .top-navigation { flex: 1 1 auto; width: auto; flex-wrap: nowrap; gap: 4px; }
   #app .top-navigation .quiet, #app .system-menu .quiet {
@@ -91,7 +94,7 @@
   #selection-view .selection-locations { padding: 6px 8px; border: 1px solid #80704a; box-shadow: none; }
   #selection-view .selection-locations .selection-section-heading { min-height: 0; margin: 0 0 4px; flex-wrap: nowrap; }
   #selection-view .selection-locations .variation-heading { margin-top: 6px; }
-  #selection-view .text-button { padding: 4px 16px; }
+  #selection-view .text-button { padding: 4px 22px; }
   #selection-view .stage-rail { grid-auto-columns: 116px; padding-bottom: 4px; gap: 6px; }
   #selection-view .stage-choice, #zone-rail .zone-choice { height: 60px; }
   #selection-view .stage-choice small { display: none; }
@@ -102,6 +105,7 @@
   #selection-view .fighter-summary dd { font-size: 15px; white-space: nowrap; }
   #selection-view .fighter-summary dd small { display: inline; }
   /* The two of them leave the scrolling panel for the bar along the bottom edge. */
+  #selection-view .start-fight.start-fight:disabled { font-size: 14px; }
   #selection-view .start-fight { position: absolute; right: 0; bottom: 0; width: var(--phone-start); min-height: 48px; height: 48px; padding: 4px 16px; font-size: 18px; letter-spacing: 0; }
   #selection-view #selection-loading {
     position: absolute; left: 0; bottom: 0; width: calc(100% - var(--phone-start) - 10px); height: 48px; min-height: 0; margin: 0;
@@ -169,12 +173,12 @@
   #journey-dialog:has(.campaign) #journey-copy { grid-area: copy; margin: 0; font-size: 12px; line-height: 1.35; max-height: 34px; overflow-y: auto; overscroll-behavior: contain; }
   #journey-dialog .campaign-toolbar { grid-area: tools; display: flex; flex-wrap: nowrap; gap: 4px; padding: 0; }
   #journey-dialog .campaign-toolbar strong { display: none; }
-  #journey-dialog .campaign-toolbar button { flex: 1 0 auto; padding: 4px 14px; font-size: 13px; }
+  #journey-dialog .campaign-toolbar button { flex: 1 0 auto; padding: 4px 20px; font-size: 13px; }
   #journey-dialog .campaign-toolbar label { flex: 1 1 90px; flex-wrap: nowrap; gap: 4px; font-size: 0; }
   #journey-dialog .campaign-toolbar input { width: 100%; flex: 1 1 0; }
   #journey-dialog .campaign-zoom-value { font-size: 12px; }
   #journey-dialog .campaign-regions { grid-area: regions; display: flex; flex-wrap: nowrap; gap: 4px; padding: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; }
-  #journey-dialog .campaign-regions button { flex: 0 0 auto; padding: 4px 16px; font-size: 13px; white-space: nowrap; }
+  #journey-dialog .campaign-regions button { flex: 0 0 auto; padding: 4px 21px; font-size: 13px; white-space: nowrap; }
   #journey-dialog .campaign-window { grid-area: map; height: auto; min-height: 0; border: 1px solid #9c8050; }
   #journey-dialog .campaign-help { grid-area: map; align-self: end; z-index: 4; pointer-events: none; margin: 1px; padding: 2px 6px; font-size: 12px; line-height: 1.3; color: #dbe4f3; background: #080f1dd9; }
   #journey-dialog .campaign-rival { grid-area: rival; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border: 1px solid #94784b; background: #0a1224; }
@@ -193,7 +197,7 @@
   #journey-dialog:has(.story-cutscene) #journey-title { font-size: 17px; margin: 0; }
   #journey-dialog:has(.story-cutscene) #journey-content { grid-area: scene; min-height: 0; overflow: hidden; padding: 0; display: grid; }
   #journey-dialog:has(.story-cutscene) #journey-actions { grid-area: actions; position: static; width: auto; margin: 0; padding: 0; background: none; }
-  #journey-dialog:has(.story-cutscene) .story-scenery-choice { flex: 1 1 0; flex-wrap: nowrap; font-size: 0; }
+  #journey-dialog:has(.story-cutscene) .story-scenery-choice { flex: 1 1 0; flex-wrap: nowrap; gap: 0; font-size: 0; }
   #journey-dialog:has(.story-cutscene) .story-scenery-choice select { width: 100%; padding: 4px 8px; }
   .story-cutscene { margin: 0; min-height: 0; display: grid; }
   .story-cutscene-caption { overflow-y: auto; overscroll-behavior: contain; padding: 8px 12px; }
@@ -206,6 +210,9 @@
   .versus-screen .versus-lineup { flex: 0 1 auto; }
   .versus-screen .versus-fighter { border-width: 12px; border-image-width: 12px; padding: 2px 4px; gap: 4px; }
   .versus-screen .versus-fighter h3 { font-size: 16px; }
+  .versus-screen.versus-screen.versus-screen.versus-screen .versus-fighter img { height: var(--versus-art); }
+  /* These four pictures are twice as wide as the face, so theirs is cut to a square (versusScreen.css). */
+  .versus-screen.versus-screen.versus-screen.versus-screen .versus-fighter:is([data-fighter='vaudream'], [data-fighter='nick'], [data-fighter='highsproto'], [data-fighter='captain']) img { width: min(100%, var(--versus-art)); object-fit: cover; object-position: left center; }
   .versus-screen .versus-side { letter-spacing: .03em; }
   .versus-screen .versus-quote { font-size: 14px; line-height: 1.3; order: 3; }
   .versus-screen .versus-hint { order: 5; font-size: 12px; }
@@ -215,9 +222,9 @@
   #fight-view:not([hidden]) { position: relative; display: block; height: 100%; background: #04060c; }
   body:has(#fight-view:not([hidden])) #app, body:has(#fight-view:not([hidden])) #app main { padding: 0; }
   #fight-view .arena-bar, #fight-view .arena-footer, #fight-view #journey-status { display: none; }
-  /* An online match has no pause menu, so its way out stays on the screen. */
+  /* An online match has no pause menu, so its way out stays on the screen, between the health bars and the direction pad. */
   #fight-view .fight-heading { display: none; }
-  body.online-match #fight-view .fight-heading { display: block; position: absolute; z-index: 30; top: calc(4px + var(--safe-t)); left: calc(4px + var(--safe-l)); padding: 0; background: none; opacity: .85; }
+  body.online-match #fight-view .fight-heading { display: block; position: absolute; z-index: 30; top: 25dvh; left: calc(4px + var(--safe-l)); padding: 0; background: none; opacity: .85; }
   body.online-match #fight-view #back-select { padding: 4px 12px; font-size: 13px; }
   #fight-view .canvas-wrap { border: 0; }
   #story-animation-skip.quiet { right: auto; left: 50%; bottom: calc(8px + var(--safe-b)); transform: translateX(-50%); }
@@ -235,9 +242,12 @@
   #overlay p { font-size: 14px; line-height: 1.35; margin: 4px auto; max-width: 640px; }
   #overlay #start { min-height: 48px; margin: 4px 0 0; font-size: 18px; }
   #overlay .overlay-menu { gap: 6px; margin-top: 6px; }
-  #overlay .overlay-menu .quiet, #overlay .overlay-song-list .quiet { padding: 4px 10px; font-size: 13px; letter-spacing: 0; white-space: normal; min-width: 0; }
+  #overlay .overlay-menu .quiet, #overlay .overlay-song-list .quiet { padding: 4px 17%; font-size: 13px; line-height: 1.15; letter-spacing: 0; white-space: normal; min-width: 0; }
+  #overlay .overlay-song-list .quiet { padding-inline: 21px; }
   #overlay small { display: block; margin-top: 6px; font-size: 12px; }
   #overlay .move-list { max-height: none; overflow: visible; margin-top: 8px; padding: 8px 0 0; }
+  #overlay .move-list dl { grid-template-columns: minmax(0, 32%) minmax(0, 1fr); }
+  #overlay .move-list dt { white-space: normal; }
 }
 
 /* ---- Phone on its side ---- */
@@ -248,16 +258,19 @@
   #partner-picker .system-menu .quiet { padding-inline: 3.6%; }
   #partner-picker .partner-lineup img { width: 64px; height: 64px; }
   #journey-dialog[open]:has(.campaign) { grid-template: "top top" 44px "tools regions" 44px "map rival" minmax(0, 1fr) "map copy" auto "actions actions" 44px / minmax(0, 1fr) minmax(200px, 36%); }
-  #journey-dialog .campaign-rival { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 6px 8px; padding: 8px; }
-  #journey-dialog .campaign-rival > .campaign-rival-portraits { flex-direction: column; }
+  #journey-dialog .campaign-rival { display: grid; grid-template: "face words" minmax(0, 1fr) "go go" 44px / auto minmax(0, 1fr); align-items: start; gap: 4px 8px; padding: 6px 8px; overflow: hidden; }
+  #journey-dialog .campaign-rival > div:not(.campaign-rival-portraits) { grid-area: words; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  #journey-dialog .campaign-rival > .campaign-rival-portraits { grid-area: face; align-self: start; flex-direction: column; }
   #journey-dialog .campaign-rival-portraits img { width: 48px; height: 48px; }
-  #journey-dialog .campaign-rival button { grid-column: 1 / -1; width: 100%; }
+  #journey-dialog .campaign-rival button { grid-area: go; width: 100%; }
   #journey-dialog[open]:has(.story-cutscene) { grid-template: "top" auto "scene" minmax(0, 1fr) "actions" 44px / minmax(0, 1fr); }
   .story-cutscene { grid-template-columns: min(62%, calc((100dvh - 124px) * 16 / 9)) minmax(0, 1fr); }
   .story-cutscene-art { aspect-ratio: auto; min-height: 0; }
   .story-cutscene-caption { border-top: 0; border-left: 2px solid #7d6046; }
-  .versus-screen .versus-fighter img, .versus-screen:has(.versus-quote:not([hidden])) .versus-fighter img { height: min(38dvh, 170px); width: 100%; }
-  .versus-screen:has(.versus-quote:not([hidden])) .versus-fighter img { height: min(28dvh, 130px); }
+  /* The heading's line is as tall as the pause button beside it. */
+  .versus-screen { --versus-art: min(38dvh, 170px); }
+  .versus-screen h2 { line-height: 32px; }
+  .versus-screen:has(.versus-quote:not([hidden])) { --versus-art: min(28dvh, 130px); }
   #fight-view .canvas-wrap { height: 100%; }
   #training-controls:not([hidden]) { top: 25dvh; }
   #app .story-bark { max-width: 42vw; }
@@ -265,28 +278,40 @@
   #overlay .move-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+@media (pointer: coarse) and (max-width: 700px) and (orientation: landscape) {
+  #app .top-navigation .quiet, #app .system-menu .quiet, #partner-picker .system-menu .quiet { font-size: 12px; padding-inline: 13px; background-size: 116% 100%; }
+  #selection-view .side-tab { font-size: 13px; padding-inline: 18px; background-size: 118% 100%; }
+  #journey-dialog #journey-actions .quiet.quiet { font-size: 13px; padding-inline: 20px; }
+  #journey-dialog .campaign-toolbar button { flex: 0 1 auto; padding-inline: 18px; line-height: 1.15; white-space: normal; }
+}
 @media (pointer: coarse) and (max-width: 640px) and (orientation: landscape) {
-  #app .top-navigation .quiet, #app .system-menu .quiet, #partner-picker .system-menu .quiet { font-size: 12px; padding-inline: 8px; }
+  /* The rival's card needs the width and the height of the story line under it. */
+  #journey-dialog[open]:has(.campaign) { grid-template-columns: minmax(0, 1fr) 46%; }
+  #journey-dialog:has(.campaign) #journey-copy { display: none; }
+  #journey-dialog .campaign-rival p { line-height: 1.3; }
+  #overlay .move-list { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- Phone held upright ---- */
 @media (pointer: coarse) and (max-width: 650px) and (orientation: portrait) {
-  /* One word a line keeps five labels inside their frames. */
-  #app .top-navigation .quiet, #app .system-menu .quiet { font-size: 12px; line-height: 1.05; padding: 2px 4px; word-spacing: 100vw; }
+  /* One word a line, and only the middle of the ornate frame: five labels need the room its gems take. */
+  #app .top-navigation .quiet, #app .system-menu .quiet { font-size: 12px; line-height: 1.05; padding: 2px 4px; word-spacing: 100vw; background-size: 150% 100%; border-inline: 1px solid #80704a; }
   #app > .arena-header .brand { display: none; }
   #selection-view:not([hidden]) { --phone-start: 52%; --phone-stage: 132px; grid-template: "setup" minmax(0, .8fr) "roster" minmax(0, 1fr) "bar" 48px / minmax(0, 1fr); }
   #partner-picker:not([hidden]) { grid-template: "back menu" 44px "lineup lineup" auto "roster roster" minmax(0, 1fr) "confirm confirm" 48px / 64px minmax(0, 1fr); }
   #journey-dialog[open]:has(.campaign) { grid-template: "top" 44px "copy" auto "tools" 44px "regions" 44px "map" minmax(120px, 1fr) "rival" auto "actions" auto / minmax(0, 1fr); }
   #journey-dialog .campaign-rival { max-height: 34dvh; padding: 8px; gap: 6px 10px; }
   #journey-dialog:has(.campaign) #journey-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #journey-dialog #journey-actions .quiet.quiet { font-size: 13px; padding-inline: 20px; }
   #journey-dialog[open]:has(.story-cutscene) { grid-template: "top" auto "scene" minmax(0, 1fr) "actions" auto / minmax(0, 1fr); }
   #journey-dialog:has(.story-cutscene) #journey-actions { flex-wrap: wrap; }
-  #journey-dialog:has(.story-cutscene) .story-scenery-choice { flex-basis: 100%; }
+  #journey-dialog:has(.story-cutscene) .story-scenery-choice { flex-basis: 100%; margin: 0; }
   .story-cutscene { align-self: start; max-height: 100%; grid-template-rows: auto minmax(0, 1fr); }
-  .versus-screen { justify-content: safe center; }
+  /* Below the pause button, which hangs under the place of the fight picture. */
+  .versus-screen { --versus-art: 34vw; padding-top: calc(56.25vw + 60px + var(--safe-t)); }
   /* The picture along the top edge; the rest of the screen belongs to the thumbs, and a spoken line may hang below the picture. */
   #fight-view .canvas-wrap { overflow: visible; height: auto; margin-top: var(--safe-t); aspect-ratio: 16 / 9; }
-  #training-controls:not([hidden]) { top: calc(var(--safe-t) + 56.25vw + 6px); }
+  #training-controls:not([hidden]), body.online-match #fight-view .fight-heading { top: calc(var(--safe-t) + 56.25vw + 6px); }
   #overlay .overlay-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #overlay .move-list { grid-template-columns: minmax(0, 1fr); }
 }

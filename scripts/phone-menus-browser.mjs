@@ -12,7 +12,8 @@ function look(least) {
   const name = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : '')) + ` "${(el.textContent || '').trim().slice(0, 24)}"`;
   const dialog = [...document.querySelectorAll('dialog[open]')].at(-1), overlay = document.querySelector('#overlay:not([hidden])'), versus = document.querySelector('.versus-screen:not([hidden]):not(.is-suspended)');
   const scope = dialog ?? overlay ?? versus ?? document.body;
-  const scroller = el => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflow) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1)) return p.getBoundingClientRect(); return null; };
+  // Every panel around it that scrolls: a rail of zones lies inside the panel of settings.
+  const scrollers = el => { const all = []; for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflow) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1)) all.push(p.getBoundingClientRect()); return all; };
   if (dialog) {
     const r = dialog.getBoundingClientRect();
     if (r.left > .5 || r.top > .5 || r.right < wide - .5 || r.bottom < tall - .5) found.push(`the dialog leaves an edge free: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
@@ -22,22 +23,25 @@ function look(least) {
     const r = box(el);
     // The map's numbers are small on purpose: a tap near one counts (campaignMap.ts).
     if (!r || el.matches('.campaign-node')) continue;
-    const target = el.matches('[type=checkbox]') ? (el.closest('label') ?? el).getBoundingClientRect() : r, inside = scroller(el);
+    const target = el.matches('[type=checkbox]') ? (el.closest('label') ?? el).getBoundingClientRect() : r, inside = scrollers(el);
     if (target.height < least - .5) found.push(`${name(el)} is ${Math.round(target.height)}px tall`);
     if (el.matches('button') && el.scrollWidth > el.clientWidth + 2) found.push(`${name(el)} cuts its label off`);
     if (el.matches('select, input, textarea') && parseFloat(getComputedStyle(el).fontSize) < 16) found.push(`${name(el)} would make Safari zoom in`);
-    if (!inside && (r.left < -1 || r.top < -1 || r.right > wide + 1 || r.bottom > tall + 1)) found.push(`${name(el)} is off the screen: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+    if (!inside.length && (r.left < -1 || r.top < -1 || r.right > wide + 1 || r.bottom > tall + 1)) found.push(`${name(el)} is off the screen: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
     const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
-    if (el.disabled || x < 0 || y < 0 || x > wide || y > tall || (inside && (x < inside.left || x > inside.right || y < inside.top || y > inside.bottom))) continue;
+    if (el.disabled || x < 0 || y < 0 || x > wide || y > tall || inside.some(p => x < p.left || x > p.right || y < p.top || y > p.bottom)) continue;
     const top = document.elementFromPoint(x, y);
     if (top && !el.contains(top) && !top.contains(el) && !el.closest('label')?.contains(top)) found.push(`${name(el)} lies under ${name(top)}`);
   }
   const words = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT), seen = new Set();
   while (words.nextNode()) {
     const el = words.currentNode.parentElement;
-    if (!words.currentNode.textContent.trim() || seen.has(el) || el.matches('option, script, style, .campaign-node')) continue;
+    // The captions on the touch buttons grow and shrink with the buttons (Controller settings > Size).
+    if (!words.currentNode.textContent.trim() || seen.has(el) || el.matches('option, script, style, .campaign-node, .tc-label')) continue;
     seen.add(el);
-    if (box(el) && parseFloat(getComputedStyle(el).fontSize) < 12) found.push(`${name(el)} is ${getComputedStyle(el).fontSize} text`);
+    // Words at 0 are left out on purpose where the control beside them says enough.
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    if (box(el) && size > 0 && size < 12) found.push(`${name(el)} is ${size}px text`);
   }
   return found;
 }
@@ -53,7 +57,9 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
     const visible = selector => page.waitForFunction(s => { const el = document.querySelector(s); return !!el && !el.closest('[hidden]') && el.getClientRects().length > 0; }, selector, { timeout: 90000 });
     await check('fighter select');
     await tap('#settings'); await check('settings'); await tap('#close-settings');
-    await tap('#controller-settings'); await check('controller settings'); await tap('#close-settings');
+    await tap('#controller-settings'); await check('controller settings');
+    assert.equal(await page.evaluate(() => { const r = document.getElementById('touch-mode').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), true, `${size}: Controller settings opens at the touch controls`);
+    await tap('#close-settings');
     await tap('#story-worlds'); await visible('#partner-confirm'); await check('partner select');
     await tap('#partner-confirm'); await visible('.campaign-window'); await check('story map');
     // A tap on the whole map zooms in, and the rival's Challenge button stays in reach.

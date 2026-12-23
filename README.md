@@ -338,7 +338,11 @@ bands that must fall as difficulty rises.
   manifest with `build-sheets.py --strip-frames`, and the menu's standing poses
   come from lossless `dist/fighters/previews/<id>.webp`). The bodies of the
   match being played are pinned; other bodies are
-  released past 16 bodies or 160 MB. See [loading measurements](docs/perf/README.md).
+  released past 16 bodies or 160 MB. A phone downloads about 6 MB before START FIGHT
+  is ready (standing poses only), 5.5 MB in the background while choosing (sounds, then the
+  player's own fighter) and 7 MB for the first free fight, with its music streamed. With data
+  saving on, the background part waits until it is needed. On a device short of memory the
+  caches are smaller too (8 bodies or 56 MB). See [loading measurements](docs/perf/README.md).
 - `src/storyProgress.ts`, `storyMode.ts`, `campaignMap.ts`: saves, progression,
   28 illustrated cutscenes (`storyCutsceneCatalog.ts`) and a map with one marker for
   each of the 248 encounters. `stageVariants.ts` maps approved
@@ -370,6 +374,10 @@ npm run test:fast  # the same without the four slow roster-wide audits
 node scripts/run-all.mjs throw duo   # only checks whose name matches; a check that skips itself says SKIP
 QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   # one fixed dev-server port per worker
 ```
+
+`touch-browser`, `touch-story-browser` and `phone-menus-browser` play and measure the
+game on emulated phones with several fingers (`scripts/lib/touch-phone.mjs`), and
+`online-locked-browser` walks through a duel the hub cancels with `fighter_locked`.
 
 GitHub Actions runs the typecheck, vitest, the build and every check on each
 push to main and each pull request. Two checks guard art loading:

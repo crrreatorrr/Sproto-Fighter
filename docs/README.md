@@ -19,7 +19,7 @@ by relative path. Use this page to find the current material first.
 | [WEAPON-SCALE-QA-20261104.md](WEAPON-SCALE-QA-20261104.md) | Weapon-wielder sprite size repair, `walkRegistration`, Anni size and the GodsSon rename |
 | [INTEGRATION-20261103.md](INTEGRATION-20261103.md) | Latest integration: 131 fighters, 73 stages, hub adapter, checks run |
 | [GITHUB-INTEGRATION-20261103.md](GITHUB-INTEGRATION-20261103.md) | How the full history reached GitHub; repository size |
-| [perf/README.md](perf/README.md) | Fighter-art loading: trimmed sprite sheets, menu previews, cache, budgets; before/after measurements |
+| [perf/README.md](perf/README.md) | Fighter-art loading: trimmed sprite sheets, menu previews, cache, budgets, what a phone downloads; before/after measurements |
 | [MULTIPLAYER-PLAN.md](MULTIPLAYER-PLAN.md) | Online play design and implementation status: rollback, transport, loading, trusted results, 10-Ticket wagers |
 | [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md) | Running handoff log (older counts; read its newest notes first) |
 | [STORY-UI-UPDATE.md](STORY-UI-UPDATE.md), [CAMPAIGN-EXPANSION-UPDATE.md](CAMPAIGN-EXPANSION-UPDATE.md) | Campaign, saves, map and story UI |
