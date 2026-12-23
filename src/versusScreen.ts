@@ -2,6 +2,8 @@ import {ROSTER,isPairedFighter,type PlayableFighterId} from './core';
 import {portraitLarge} from './portraits';
 import {uiSound} from './uiSounds';
 
+/** A phone or tablet: the words have to work for a finger, and for a controller that may be connected to it. */
+const byTouch=()=>!!globalThis.matchMedia?.('(pointer: coarse)').matches;
 /** Explicit confirmation only; never enters the deterministic combat/replay stream. */
 export function createVersusScreen(host:HTMLElement,onFinish:()=>void){
  const root=document.createElement('section');root.className='versus-screen';root.hidden=true;
@@ -20,8 +22,8 @@ export function createVersusScreen(host:HTMLElement,onFinish:()=>void){
  const versus=document.createElement('strong');versus.className='versus-mark';versus.textContent='VS';versus.setAttribute('aria-hidden','true');
  lineup.append(sides[0].card,versus,sides[1].card);
  const quote=document.createElement('p');quote.className='versus-quote';quote.hidden=true;
- const skip=document.createElement('button');skip.type='button';skip.className='versus-skip';skip.textContent='Continue · Enter / A';
- const hint=document.createElement('p');hint.className='versus-hint';hint.textContent='Press Enter or A when you’re ready · Esc pauses';
+ const skip=document.createElement('button');skip.type='button';skip.className='versus-skip';skip.textContent=byTouch()?'Continue':'Continue · Enter / A';
+ const hint=document.createElement('p');hint.className='versus-hint';hint.textContent=byTouch()?'Tap Continue, or press A or Enter, when you’re ready':'Press Enter or A when you’re ready · Esc pauses';
  root.append(heading,lineup,skip,hint,quote);host.append(root);
  let suspended=false;
  function suspend(value:boolean){suspended=value;root.classList.toggle('is-suspended',value);root.setAttribute('aria-hidden',String(value));}

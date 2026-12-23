@@ -1,0 +1,317 @@
+/*
+ * Phones and tablets. Everything here hangs on the main pointer being a finger, so a desktop, a laptop with a
+ * touch screen and a small desktop window keep the layout of the files loaded before this one. A phone gets one
+ * screen per menu: the parts that matter stay in place, long lists scroll in their own panel, and nothing needs
+ * a hover, a key or a second finger. `#app#app` only outweighs the ids in fullscreen.css.
+ */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px);
+}
+
+/* Settings that index.html gained with the touch controls. */
+.touch-settings label, .graphics-settings label { justify-content: space-between; margin: 8px 0; }
+.touch-settings label.touch-swap { justify-content: flex-start; }
+.touch-settings select, .graphics-settings select { max-width: 60%; min-width: 0; }
+.touch-settings input[type=range] { width: 55%; }
+.touch-settings .quiet { margin-top: 12px; }
+/* The touch column of the fixed controls (main.ts writes it last). */
+.fixed-row > span:nth-child(4) { display: none; }
+
+@media (pointer: coarse) {
+  /* The page reaches under the notch and the home bar (viewport-fit=cover), its contents do not. Where there are none, these are 0. */
+  #app { padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
+  #app#app dialog { max-width: calc(100vw - 24px - var(--safe-l) - var(--safe-r)); max-height: calc(100dvh - 24px - var(--safe-t) - var(--safe-b)); }
+  #hub-toast { right: calc(18px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); }
+  /* One finger scrolls. Pinch and double-tap zoom are off: they would leave a menu half off the screen. */
+  html, body, #app, #app :is(button, a, select, label, dialog) { touch-action: pan-x pan-y; }
+  #fight-view, #fight-view :is(button, canvas) { touch-action: none; }
+  #overlay, #overlay *, #fight-view .versus-screen, #fight-view .versus-screen * { touch-action: pan-y; }
+  /* A long press on a button is a slow tap, not a text selection. */
+  #app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #app :is(input, textarea, [contenteditable], #qa-status, #training-readout) { -webkit-user-select: text; user-select: text; }
+  /* Under 16px Safari zooms the page when a field gets the focus. */
+  #app :is(select, textarea, input) { font-size: 16px; }
+  #app#app :is(.quiet, .primary, .text-button, .side-tab, .start-fight, .player-tab, .versus-skip, select),
+  #training-controls button { min-height: 44px; }
+  #app input[type=range] { height: 44px; min-width: 0; }
+  #app input[type=checkbox] { width: 24px; height: 24px; flex: none; }
+  #app label:has(> input[type=checkbox]), #app .god-mode-control > span { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  /* A tapped button would keep its hover look until the next tap somewhere else. */
+  #app :is(.quiet, .primary, .text-button, .start-fight):hover { filter: none; }
+  #app#app :is(.text-button, .side-tab, .summary-top, .summary-top small, .fighter-summary dt, .fighter-summary dd small, .fighter-summary > p, #zone-stage-count, .stage-choice small,
+    .side-marker, .portrait-name, .random-choice > span, .stage-swipe-cue, #roster-heading, .selection-launch label, .god-mode-control small,
+    #selection-loading, .selection-hint, footer, .hub-label, .player-tab small, .binding-head, .controls-panel > .micro, .story-cutscene-card small,
+    .campaign-help, .versus-side, .versus-hint, .eyebrow, .variation-heading h2, .selection-locations h2) { font-size: 12px; }
+  #app .menu-instructions { display: none; }
+  #app .top-navigation .quiet { font-size: 12px; padding-inline: 16px; }
+  #app > .arena-header .brand { min-height: 44px; }
+  /* A key name that wraps stays one box. */
+  #overlay .move-list kbd { display: inline-block; margin-bottom: 2px; }
+  /* What a finger does takes the place of the keyboard column; a controller can still be connected. */
+  #app .fixed-row:has(> span:nth-child(4)) > span:nth-child(2) { display: none; }
+  #app .fixed-row > span:nth-child(4) { display: block; }
+  .settings-page[data-page=controls] { display: flex; flex-direction: column; }
+  .settings-page[data-page=controls] > .touch-settings { order: -1; margin-top: 12px; }
+}
+
+/* ---- Every phone, either way up ---- */
+@media (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (max-width: 650px) {
+  body { background-size: cover; }
+  #app > .arena-header { padding: 4px 8px; gap: 8px; min-height: 0; box-shadow: none; }
+  #app > .arena-header .brand-icon { width: 34px; height: 34px; }
+  #app .top-navigation { flex: 1 1 auto; width: auto; flex-wrap: nowrap; gap: 4px; }
+  #app .top-navigation .quiet, #app .system-menu .quiet {
+    flex: 1 1 0; min-width: 0; max-width: none; padding: 4px 2.4%; font-size: 13px; line-height: 1.1; letter-spacing: 0; white-space: normal; overflow-wrap: normal;
+  }
+  #app main { padding: 4px 8px; }
+  #app main > footer { display: none; }
+  /* A message goes under the header, off the main button of every menu. */
+  #hub-toast { top: calc(54px + var(--safe-t)); right: auto; bottom: auto; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(340px, calc(100vw - 32px)); z-index: 70; font-size: 13px; padding: 8px 12px; }
+
+  /* Fighter select: the picture and its choices in one panel, the roster in another, START FIGHT always in reach. */
+  #selection-view:not([hidden]) {
+    position: relative; overflow: hidden; padding: 0; gap: 6px 10px; background: none;
+    display: grid;
+  }
+  #selection-view::before, #app .arcade-echoes, #app .preview-shade, #app .match-preview::after, #app .selection-locations::after, #app .selection-launch::after,
+  #app .fighter-summary::before, #app .selection-roster > .selection-section-heading::after, #app .stage-swipe-cue { display: none; }
+  #selection-view .selection-heading { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  #selection-view .selection-setup {
+    grid-area: setup; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 6px;
+  }
+  #selection-view .selection-setup > *, #selection-stage { grid-column: 1 / -1; min-width: 0; }
+  #selection-view .match-preview { display: contents; }
+  #selection-stage { position: static; order: -2; height: var(--phone-stage, 116px); border: 1px solid #9a8158; }
+  #selection-view .selection-launch { order: -1; position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; padding: 6px 8px; border: 1px solid #80704a; box-shadow: none; }
+  #selection-view .selection-launch label { min-width: 0; flex: none; letter-spacing: .5px; }
+  #selection-view .selection-launch label[for=mode] { grid-column: 1 / -1; }
+  #selection-view .selection-launch select { margin-top: 2px; padding: 4px 6px; }
+  #selection-view .selection-launch .god-mode-control { grid-column: 1 / -1; max-width: none; gap: 0; }
+  /* Until the campaign is cleared it does nothing, and it would push the zones out of sight. */
+  #selection-view .selection-launch .god-mode-control:has(input:disabled) { display: none; }
+  #selection-view .selection-locations { padding: 6px 8px; border: 1px solid #80704a; box-shadow: none; }
+  #selection-view .selection-locations .selection-section-heading { min-height: 0; margin: 0 0 4px; flex-wrap: nowrap; }
+  #selection-view .selection-locations .variation-heading { margin-top: 6px; }
+  #selection-view .text-button { padding: 4px 22px; }
+  #selection-view .stage-rail { grid-auto-columns: 116px; padding-bottom: 4px; gap: 6px; }
+  #selection-view .stage-choice, #zone-rail .zone-choice { height: 60px; }
+  #selection-view .stage-choice small { display: none; }
+  #selection-view .fighter-summary { position: static; width: auto; min-width: 0; max-width: none; height: auto; min-height: 0; padding: 8px; }
+  #selection-view .fighter-summary dl, #selection-view[data-paired=true] .fighter-summary dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  #selection-view .fighter-summary dl > div, #selection-view[data-paired=true] .fighter-summary dl > div { display: flex; flex-direction: row; align-items: center; justify-content: space-between; min-height: 24px; padding: 2px 6px; }
+  #selection-view .fighter-summary dt { width: auto; min-height: 0; text-align: left; letter-spacing: 0; }
+  #selection-view .fighter-summary dd { font-size: 15px; white-space: nowrap; }
+  #selection-view .fighter-summary dd small { display: inline; }
+  /* The two of them leave the scrolling panel for the bar along the bottom edge. */
+  #selection-view .start-fight.start-fight:disabled { font-size: 14px; }
+  #selection-view .start-fight { position: absolute; right: 0; bottom: 0; width: var(--phone-start); min-height: 48px; height: 48px; padding: 4px 16px; font-size: 18px; letter-spacing: 0; }
+  #selection-view #selection-loading {
+    position: absolute; left: 0; bottom: 0; width: calc(100% - var(--phone-start) - 10px); height: 48px; min-height: 0; margin: 0;
+    display: flex; align-items: safe center; overflow-y: auto; text-align: left; line-height: 1.25; letter-spacing: 0;
+  }
+  #selection-view .selection-roster { grid-area: roster; margin: 0; min-height: 0; }
+  #selection-view .selection-roster > .selection-section-heading { margin: 0 0 6px; padding: 0; border: 0; background: none; }
+  #selection-view .side-switch { gap: 6px; }
+  #selection-view .side-tab { min-height: 44px; padding: 4px 14px; }
+  #selection-view .selection-roster #roster-heading { display: none; }
+  #selection-view .selection-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); grid-auto-rows: 106px; gap: 6px; padding: 3px; }
+  #app#app #selection-view .portrait-choice .portrait-name { font-size: 12px; height: 32px; padding-inline: 0; letter-spacing: -.2px; }
+  #selection-view #selection-announcement { margin: 4px 0 0; line-height: 1.3; max-height: 32px; overflow-y: auto; }
+
+  /* Partner select: it has its own way to every menu, so the header steps aside. */
+  body:has(#partner-picker:not([hidden])) #app > .arena-header { display: none; }
+  body:has(#partner-picker:not([hidden])) #app main { padding-top: 6px; }
+  #partner-picker:not([hidden]) { min-height: 0; overflow: hidden; padding: 0; display: grid; gap: 6px 10px; }
+  #partner-picker .selection-heading { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  #partner-picker .partner-actions { display: contents; }
+  #partner-back { grid-area: back; padding: 4px 10px; }
+  #partner-picker .system-menu { grid-area: menu; flex-wrap: nowrap; gap: 4px; }
+  #partner-confirm { grid-area: confirm; min-width: 0; min-height: 48px; padding: 4px 16px; font-size: 18px; }
+  #partner-picker .partner-lineup { grid-area: lineup; min-height: 0; gap: 6px; }
+  #partner-picker .partner-lineup > div { padding: 6px 8px; }
+  #partner-picker .partner-lineup strong { font-size: 15px; line-height: 1.2; overflow-wrap: anywhere; }
+  #partner-picker .selection-roster { grid-area: roster; margin: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #partner-picker .selection-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); grid-auto-rows: minmax(112px, auto); gap: 6px; padding: 3px; }
+
+  /* Settings, Controller settings and every story page fill the screen and scroll as one page. */
+  #app#app dialog {
+    width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; box-shadow: none;
+    padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) calc(8px + var(--safe-b)) calc(12px + var(--safe-l));
+  }
+  #app dialog .dialog-top { display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 6px; }
+  #app dialog .dialog-top > div { flex: none; }
+  #app dialog .system-menu { order: -1; flex-wrap: nowrap; gap: 4px; }
+  #app dialog h2 { font-size: 20px; line-height: 1.15; margin: 2px 0; }
+  #app dialog p { font-size: 14px; line-height: 1.4; }
+  #app .testing-settings { padding: 10px 12px; margin: 10px 0; }
+  #app .testing-settings h3 { margin: 0 0 4px; }
+  #app .binding-row { font-size: 13px; gap: 6px; }
+  #app .binding-row .quiet { font-size: 13px; padding: 4px 8px; }
+  #app .player-tab { padding: 4px 10px; }
+  #app .dialog-bottom { flex-wrap: wrap; font-size: 13px; }
+  #app dialog :is(.dialog-bottom, .touch-settings) .quiet { padding-inline: 44px; }
+  #app .touch-settings label { flex-wrap: wrap; }
+  #app .touch-settings select { max-width: 100%; }
+  /* The story's own choices stay at the bottom edge while its text scrolls behind them. */
+  #journey-dialog #journey-actions { position: sticky; bottom: calc(-8px - var(--safe-b)); z-index: 5; display: flex; gap: 6px; margin: 8px calc(-12px - var(--safe-r)) calc(-8px - var(--safe-b)) calc(-12px - var(--safe-l)); padding: 6px calc(12px + var(--safe-r)) calc(6px + var(--safe-b)) calc(12px + var(--safe-l)); background: #0b0f1bf5; }
+  #journey-dialog #journey-actions .quiet.quiet { flex: 1 1 0; min-width: 0; min-height: 44px; margin: 0; padding: 4px 10px; font-size: 14px; line-height: 1.15; letter-spacing: 0; white-space: normal; }
+  #app .world-grid { gap: 8px; margin: 8px 0; }
+  #app .world-card { padding: 10px 12px; gap: 6px; }
+  #app .world-card strong { font-size: 18px; }
+  #app .story-slate { min-height: 0; margin: 8px 0; padding: 12px; }
+  #app .story-slate strong { font-size: 20px; margin: 6px 0; }
+  #app .story-lines p { font-size: 14px; }
+  #app .story-cutscene-gallery { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+
+  /* Story map: the rival's card keeps its Challenge button in view while its text scrolls. */
+  #journey-dialog[open]:has(.campaign) { height: 100dvh; max-height: none; display: grid; gap: 6px; overflow: hidden; }
+  #journey-dialog:has(.campaign) .dialog-top { grid-area: top; }
+  #journey-dialog:has(.campaign) .dialog-top > div:first-child { display: none; }
+  #journey-dialog:has(.campaign) #journey-content, #journey-dialog #journey-content > .campaign { display: contents; }
+  #journey-dialog:has(.campaign) #journey-copy { grid-area: copy; margin: 0; font-size: 12px; line-height: 1.35; max-height: 34px; overflow-y: auto; overscroll-behavior: contain; }
+  #journey-dialog .campaign-toolbar { grid-area: tools; display: flex; flex-wrap: nowrap; gap: 4px; padding: 0; }
+  #journey-dialog .campaign-toolbar strong { display: none; }
+  #journey-dialog .campaign-toolbar button { flex: 1 0 auto; padding: 4px 20px; font-size: 13px; }
+  #journey-dialog .campaign-toolbar label { flex: 1 1 90px; flex-wrap: nowrap; gap: 4px; font-size: 0; }
+  #journey-dialog .campaign-toolbar input { width: 100%; flex: 1 1 0; }
+  #journey-dialog .campaign-zoom-value { font-size: 12px; }
+  #journey-dialog .campaign-regions { grid-area: regions; display: flex; flex-wrap: nowrap; gap: 4px; padding: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  #journey-dialog .campaign-regions button { flex: 0 0 auto; padding: 4px 21px; font-size: 13px; white-space: nowrap; }
+  #journey-dialog .campaign-window { grid-area: map; height: auto; min-height: 0; border: 1px solid #9c8050; }
+  #journey-dialog .campaign-help { grid-area: map; align-self: end; z-index: 4; pointer-events: none; margin: 1px; padding: 2px 6px; font-size: 12px; line-height: 1.3; color: #dbe4f3; background: #080f1dd9; }
+  #journey-dialog .campaign-rival { grid-area: rival; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border: 1px solid #94784b; background: #0a1224; }
+  #journey-dialog .campaign-rival h3 { font-size: 16px; }
+  #journey-dialog .campaign-rival p { font-size: 13px; }
+  #journey-dialog .campaign-rival button { position: sticky; bottom: 0; flex: none; min-height: 44px; margin: 0; padding: 4px 14px; font-size: 15px; }
+  #journey-dialog:has(.campaign) #journey-actions { grid-area: actions; position: static; margin: 0; padding: 0; background: none; }
+
+  /* The story's pictures: Main menu, settings and the hub are one step away on the map, so only Back stays here. */
+  #journey-dialog[open]:has(.story-cutscene) { --cutscene-width: 100%; padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) calc(8px + var(--safe-b)) calc(12px + var(--safe-l)); display: grid; gap: 6px; overflow: hidden; }
+  #journey-dialog:has(.story-cutscene) .dialog-top { grid-area: top; display: flex; flex-direction: row; align-items: center; }
+  #journey-dialog:has(.story-cutscene) .dialog-top > div:first-child { flex: 1 1 0; }
+  #journey-dialog:has(.story-cutscene) .system-menu { display: flex; order: 0; }
+  #journey-dialog:has(.story-cutscene) .system-menu .quiet:not(#journey-back) { display: none; }
+  #journey-dialog:has(.story-cutscene) #journey-back { min-width: 84px; font-size: 13px; }
+  #journey-dialog:has(.story-cutscene) #journey-title { font-size: 17px; margin: 0; }
+  #journey-dialog:has(.story-cutscene) #journey-content { grid-area: scene; min-height: 0; overflow: hidden; padding: 0; display: grid; }
+  #journey-dialog:has(.story-cutscene) #journey-actions { grid-area: actions; position: static; width: auto; margin: 0; padding: 0; background: none; }
+  #journey-dialog:has(.story-cutscene) .story-scenery-choice { flex: 1 1 0; flex-wrap: nowrap; gap: 0; font-size: 0; }
+  #journey-dialog:has(.story-cutscene) .story-scenery-choice select { width: 100%; padding: 4px 8px; }
+  .story-cutscene { margin: 0; min-height: 0; display: grid; }
+  .story-cutscene-caption { overflow-y: auto; overscroll-behavior: contain; padding: 8px 12px; }
+  .story-cutscene-meta { font-size: 12px; letter-spacing: .04em; }
+  #journey-dialog .story-cutscene-line { font-size: 14px; line-height: 1.45; min-height: 0; }
+
+  /* Versus card: Continue never leaves the screen, whatever the rival has to say. */
+  .versus-screen { border: 0; padding: calc(8px + var(--safe-t)) calc(14px + var(--safe-r)) calc(8px + var(--safe-b)) calc(14px + var(--safe-l)); gap: 6px; justify-content: flex-start; z-index: 60; }
+  .versus-screen h2 { font-size: 15px; }
+  .versus-screen .versus-lineup { flex: 0 1 auto; }
+  .versus-screen .versus-fighter { border-width: 12px; border-image-width: 12px; padding: 2px 4px; gap: 4px; }
+  .versus-screen .versus-fighter h3 { font-size: 16px; }
+  .versus-screen.versus-screen.versus-screen.versus-screen .versus-fighter img { height: var(--versus-art); }
+  /* These four pictures are twice as wide as the face, so theirs is cut to a square (versusScreen.css). */
+  .versus-screen.versus-screen.versus-screen.versus-screen .versus-fighter:is([data-fighter='vaudream'], [data-fighter='nick'], [data-fighter='highsproto'], [data-fighter='captain']) img { width: min(100%, var(--versus-art)); object-fit: cover; object-position: left center; }
+  .versus-screen .versus-side { letter-spacing: .03em; }
+  .versus-screen .versus-quote { font-size: 14px; line-height: 1.3; order: 3; }
+  .versus-screen .versus-hint { order: 5; font-size: 12px; }
+  .versus-screen .versus-skip.versus-skip { order: 4; position: sticky; bottom: 0; flex: none; min-height: 48px; width: min(100%, 340px); margin: 0; padding: 4px 30px; font-size: 18px; }
+
+  /* The fight: nothing but the picture. The controls lie over it (touchControls.css) and bring their own pause button. */
+  #fight-view:not([hidden]) { position: relative; display: block; height: 100%; background: #04060c; }
+  body:has(#fight-view:not([hidden])) #app, body:has(#fight-view:not([hidden])) #app main { padding: 0; }
+  #fight-view .arena-bar, #fight-view .arena-footer, #fight-view #journey-status { display: none; }
+  /* An online match has no pause menu, so its way out stays on the screen, between the health bars and the direction pad. */
+  #fight-view .fight-heading { display: none; }
+  body.online-match #fight-view .fight-heading { display: block; position: absolute; z-index: 30; top: 25dvh; left: calc(4px + var(--safe-l)); padding: 0; background: none; opacity: .85; }
+  body.online-match #fight-view #back-select { padding: 4px 12px; font-size: 13px; }
+  #fight-view .canvas-wrap { border: 0; }
+  #story-animation-skip.quiet { right: auto; left: 50%; bottom: calc(8px + var(--safe-b)); transform: translateX(-50%); }
+  #app .story-bark { font-size: 14px; padding: 4px 10px; border-width: 2px; bottom: calc(8px + var(--safe-b)); }
+
+  /* Practice tools: three buttons over the fight. The wall of figures needs a bigger screen. */
+  #training-readout { display: none; }
+  #training-controls:not([hidden]) { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; max-height: none; opacity: .85; }
+  #training-controls button { padding: 4px 10px; font-size: 12px; color: #e7efff; background: #18283e; border: 1px solid #7c93b4; }
+
+  /* Pause and result menu. */
+  #overlay { position: fixed; z-index: 60; padding: calc(6px + var(--safe-t)) calc(10px + var(--safe-r)) calc(6px + var(--safe-b)) calc(10px + var(--safe-l)); }
+  #overlay > div { width: 100%; padding: 10px 14px; border-width: 2px; box-shadow: none; }
+  #overlay h2 { font-size: 22px; margin: 2px 0; }
+  #overlay p { font-size: 14px; line-height: 1.35; margin: 4px auto; max-width: 640px; }
+  #overlay #start { min-height: 48px; margin: 4px 0 0; font-size: 18px; }
+  #overlay .overlay-menu { gap: 6px; margin-top: 6px; }
+  #overlay .overlay-menu .quiet, #overlay .overlay-song-list .quiet { padding: 4px 17%; font-size: 13px; line-height: 1.15; letter-spacing: 0; white-space: normal; min-width: 0; }
+  #overlay .overlay-song-list .quiet { padding-inline: 21px; }
+  #overlay small { display: block; margin-top: 6px; font-size: 12px; }
+  #overlay .move-list { max-height: none; overflow: visible; margin-top: 8px; padding: 8px 0 0; }
+  #overlay .move-list dl { grid-template-columns: minmax(0, 32%) minmax(0, 1fr); }
+  #overlay .move-list dt { white-space: normal; }
+}
+
+/* ---- Phone on its side ---- */
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  #selection-view:not([hidden]) { --phone-start: calc(51% - 5px); grid-template: "setup roster" minmax(0, 1fr) "bar bar" 48px / minmax(0, .98fr) minmax(0, 1.02fr); }
+  #partner-picker:not([hidden]) { grid-template: "back menu" 44px "lineup roster" minmax(0, 1fr) "confirm roster" 48px / minmax(0, .7fr) minmax(0, 1.3fr); }
+  #partner-picker .partner-lineup { grid-template-columns: minmax(0, 1fr); }
+  #partner-picker .system-menu .quiet { padding-inline: 3.6%; }
+  #partner-picker .partner-lineup img { width: 64px; height: 64px; }
+  #journey-dialog[open]:has(.campaign) { grid-template: "top top" 44px "tools regions" 44px "map rival" minmax(0, 1fr) "map copy" auto "actions actions" 44px / minmax(0, 1fr) minmax(200px, 36%); }
+  #journey-dialog .campaign-rival { display: grid; grid-template: "face words" minmax(0, 1fr) "go go" 44px / auto minmax(0, 1fr); align-items: start; gap: 4px 8px; padding: 6px 8px; overflow: hidden; }
+  #journey-dialog .campaign-rival > div:not(.campaign-rival-portraits) { grid-area: words; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  #journey-dialog .campaign-rival > .campaign-rival-portraits { grid-area: face; align-self: start; flex-direction: column; }
+  #journey-dialog .campaign-rival-portraits img { width: 48px; height: 48px; }
+  #journey-dialog .campaign-rival button { grid-area: go; width: 100%; }
+  #journey-dialog[open]:has(.story-cutscene) { grid-template: "top" auto "scene" minmax(0, 1fr) "actions" 44px / minmax(0, 1fr); }
+  .story-cutscene { grid-template-columns: min(62%, calc((100dvh - 124px) * 16 / 9)) minmax(0, 1fr); }
+  .story-cutscene-art { aspect-ratio: auto; min-height: 0; }
+  .story-cutscene-caption { border-top: 0; border-left: 2px solid #7d6046; }
+  /* The heading's line is as tall as the pause button beside it. */
+  .versus-screen { --versus-art: min(38dvh, 170px); }
+  .versus-screen h2 { line-height: 32px; }
+  .versus-screen:has(.versus-quote:not([hidden])) { --versus-art: min(28dvh, 130px); }
+  #fight-view .canvas-wrap { height: 100%; }
+  #training-controls:not([hidden]) { top: 25dvh; }
+  #app .story-bark { max-width: 42vw; }
+  #overlay .overlay-menu { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #overlay .move-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (pointer: coarse) and (max-width: 700px) and (orientation: landscape) {
+  #app .top-navigation .quiet, #app .system-menu .quiet, #partner-picker .system-menu .quiet { font-size: 12px; padding-inline: 13px; background-size: 116% 100%; }
+  #selection-view .side-tab { font-size: 13px; padding-inline: 18px; background-size: 118% 100%; }
+  #journey-dialog #journey-actions .quiet.quiet { font-size: 13px; padding-inline: 20px; }
+  #journey-dialog .campaign-toolbar button { flex: 0 1 auto; padding-inline: 18px; line-height: 1.15; white-space: normal; }
+}
+@media (pointer: coarse) and (max-width: 640px) and (orientation: landscape) {
+  /* The rival's card needs the width and the height of the story line under it. */
+  #journey-dialog[open]:has(.campaign) { grid-template-columns: minmax(0, 1fr) 46%; }
+  #journey-dialog:has(.campaign) #journey-copy { display: none; }
+  #journey-dialog .campaign-rival p { line-height: 1.3; }
+  #overlay .move-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- Phone held upright ---- */
+@media (pointer: coarse) and (max-width: 650px) and (orientation: portrait) {
+  /* One word a line, and only the middle of the ornate frame: five labels need the room its gems take. */
+  #app .top-navigation .quiet, #app .system-menu .quiet { font-size: 12px; line-height: 1.05; padding: 2px 4px; word-spacing: 100vw; background-size: 150% 100%; border-inline: 1px solid #80704a; }
+  #app > .arena-header .brand { display: none; }
+  #selection-view:not([hidden]) { --phone-start: 52%; --phone-stage: 132px; grid-template: "setup" minmax(0, .8fr) "roster" minmax(0, 1fr) "bar" 48px / minmax(0, 1fr); }
+  #partner-picker:not([hidden]) { grid-template: "back menu" 44px "lineup lineup" auto "roster roster" minmax(0, 1fr) "confirm confirm" 48px / 64px minmax(0, 1fr); }
+  #journey-dialog[open]:has(.campaign) { grid-template: "top" 44px "copy" auto "tools" 44px "regions" 44px "map" minmax(120px, 1fr) "rival" auto "actions" auto / minmax(0, 1fr); }
+  #journey-dialog .campaign-rival { max-height: 34dvh; padding: 8px; gap: 6px 10px; }
+  #journey-dialog:has(.campaign) #journey-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #journey-dialog #journey-actions .quiet.quiet { font-size: 13px; padding-inline: 20px; }
+  #journey-dialog[open]:has(.story-cutscene) { grid-template: "top" auto "scene" minmax(0, 1fr) "actions" auto / minmax(0, 1fr); }
+  #journey-dialog:has(.story-cutscene) #journey-actions { flex-wrap: wrap; }
+  #journey-dialog:has(.story-cutscene) .story-scenery-choice { flex-basis: 100%; margin: 0; }
+  .story-cutscene { align-self: start; max-height: 100%; grid-template-rows: auto minmax(0, 1fr); }
+  /* Below the pause button, which hangs under the place of the fight picture. */
+  .versus-screen { --versus-art: 34vw; padding-top: calc(56.25vw + 60px + var(--safe-t)); }
+  /* The picture along the top edge; the rest of the screen belongs to the thumbs, and a spoken line may hang below the picture. */
+  #fight-view .canvas-wrap { overflow: visible; height: auto; margin-top: var(--safe-t); aspect-ratio: 16 / 9; }
+  #training-controls:not([hidden]), body.online-match #fight-view .fight-heading { top: calc(var(--safe-t) + 56.25vw + 6px); }
+  #overlay .overlay-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #overlay .move-list { grid-template-columns: minmax(0, 1fr); }
+}

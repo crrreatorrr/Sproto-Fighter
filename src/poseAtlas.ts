@@ -4,7 +4,7 @@ const asset=(path:string)=>{
  return base+path.replace(/^\/+/, '');
 };
 import { EVENT_CLIP_LENGTHS, ACTION_CLIP_LENGTHS, ASSIST_CLIP_LENGTHS, IDENTITY_CLIP_LENGTHS, entranceFrame, deathFrame, introFrame, defeatFrame, specialFrame, castFrame, recoilFrame, type AtlasClipName, type RoundPresentation } from './animationEvents';
-import { A, ROSTER, COMBAT_STYLES, hasAuthoredProjectile, CHARACTER_ACTIONS, DUO_SPREAD, FLOOR, WIDTH, getMove, bodyAtlasIds, bodyOffsets, specialPartnerIds, PARTNER_ATTACKS, partnerContactIndex, isPairedFighter, isCrouchingSpit, type Fighter, type ThrowState } from './core';
+import { A, ROSTER, COMBAT_STYLES, hasAuthoredProjectile, CHARACTER_ACTIONS, DUO_SPREAD, FLOOR, WIDTH, getMove, bodyAtlasIds, bodyOffsets, specialPartnerIds, fighterPartner, PARTNER_ATTACKS, partnerContactIndex, isPairedFighter, isCrouchingSpit, type Fighter, type ThrowState } from './core';
 
 /** Complete-character frames, never articulated cutouts. Thirty-two authored poses
  * cover shared actions only; this does not invent missing per-character animation. */
@@ -243,23 +243,40 @@ let selectionManifest:Promise<PoseAtlasManifest>|null=null;
 const bodyLoads=new Map<string,Promise<Atlas>>();
 const bodyConfigs=new Map<string,Promise<PoseAtlasConfig>>();
 let latestSelectionBodies=new Set<string>();
-/** Bodies of the match being played (or about to be): never evicted, so a frame
- * on screen can never be released. Replaced by the next pinned request. */
+/** Bodies of the match being played (or about to be): never evicted. Replaced by the next pinned request. */
 let pinnedBodies=new Set<string>();
+/** Bodies in the picture now: the fighters last drawn, and the partner a Team Special brings in. A finished match
+ * stays on screen while the next one loads, when the pin has already moved on, so these are never evicted either. */
+let shownBodies=new Set<string>(),shownKey='';
+function noteShown(fighters:readonly Fighter[]):void{
+  const cast=(f:Fighter)=>f.move?.id==='special'?[f.id,fighterPartner(f)]:[f.id];
+  const key=fighters.map(f=>cast(f).join('+')).join();
+  if(key===shownKey)return;
+  shownKey=key;shownBodies=new Set(fighters.flatMap(cast).flatMap(bodyAtlasIds));
+  // The next match is in the picture: what only the last one needed can go. A whole roster loaded at once
+  // (loadPoseAtlases, for the review pages and checks) is no cache and stays.
+  if(latestSelectionBodies.size)evictAtlases();
+}
 /** Bodies of every request still loading: one it found in the cache must not be released while it waits for the others. */
 const pendingBodies=new Set<ReadonlySet<string>>();
 /** Recent-body cache limits: older bodies are released, least recently requested
- * first, while more than 16 bodies or this many decoded bytes are held. The pinned
- * and currently requested bodies, and those of requests still loading, are always
- * kept, even past the limits. */
+ * first, while more than this many bodies or decoded bytes are held. The pinned,
+ * drawn and currently requested bodies, and those of requests still loading, are
+ * always kept, even past the limits. */
+export interface PoseAtlasCacheLimits { readonly bodies: number; readonly bytes: number }
 export const POSE_ATLAS_CACHE_BYTES=160*1024*1024;
+export const POSE_ATLAS_CACHE:PoseAtlasCacheLimits={bodies:16,bytes:POSE_ATLAS_CACHE_BYTES};
+/** For a device short of memory: about one match (4 to 8 bodies of about 6 MB) and the picks before it. */
+export const POSE_ATLAS_CACHE_SMALL:PoseAtlasCacheLimits={bodies:8,bytes:56*1024*1024};
+let cacheLimits=POSE_ATLAS_CACHE;
+export function setPoseAtlasCache(limits:PoseAtlasCacheLimits):void {cacheLimits=limits;evictAtlases();}
 const expandBodies=(ids:readonly Fighter['id'][])=>new Set(ids.flatMap(id=>[...bodyAtlasIds(id),...specialPartnerIds(id).flatMap(bodyAtlasIds)]));
 function evictAtlases():void{
-  const keep=(id:string)=>latestSelectionBodies.has(id)||pinnedBodies.has(id)||[...pendingBodies].some(bodies=>bodies.has(id));
+  const keep=(id:string)=>latestSelectionBodies.has(id)||pinnedBodies.has(id)||shownBodies.has(id)||[...pendingBodies].some(bodies=>bodies.has(id));
   let bytes=[...atlases.values()].reduce((sum,a)=>sum+a.bytes,0);
   // Map order is least recently requested first.
   for(const [id,atlas] of [...atlases]){
-    if(atlases.size<=16&&bytes<=POSE_ATLAS_CACHE_BYTES)break;
+    if(atlases.size<=cacheLimits.bodies&&bytes<=cacheLimits.bytes)break;
     if(keep(id))continue;
     atlases.delete(id);bytes-=atlas.bytes;
     movementFormations.clear(); dashFormations.clear();
@@ -338,7 +355,8 @@ function previewEntry(manifest:PoseAtlasManifest,id:string):PreviewEntry{
 export async function ensurePosePreviews(ids:readonly Fighter['id'][]):Promise<void>{
   selectionManifest??=loadSelectionManifest().catch(error=>{selectionManifest=null;throw error;});
   const manifest=await selectionManifest;
-  await Promise.all([...expandBodies(ids)].map(id=>{
+  // Only the picks' own bodies stand in the menu; Team Special partners load with the full bodies.
+  await Promise.all([...new Set(ids.flatMap(bodyAtlasIds))].map(id=>{
     if(atlases.has(id)||previews.has(id))return undefined;
     if(!previewLoads.has(id))previewLoads.set(id,(async()=>{
       const entry=previewEntry(manifest,id),f=typeof entry.frame==='string'?{url:entry.frame}:entry.frame;
@@ -383,7 +401,7 @@ let throwScene: {state:ThrowState; fighters:readonly Fighter[]}|null = null;
 export function setPoseAtlasThrowState(state:ThrowState|null,fighters:readonly Fighter[]):void { throwScene=state?{state,fighters}:null; }
 let presentationScene:{presentation:RoundPresentation;fighters:readonly Fighter[]}|null=null;
 /** Stable actual fighter identities prevent presentation clips affecting assists. */
-export function setPoseAtlasPresentation(presentation:RoundPresentation|null,fighters:readonly Fighter[]):void {presentationScene=presentation?{presentation,fighters}:null;}
+export function setPoseAtlasPresentation(presentation:RoundPresentation|null,fighters:readonly Fighter[]):void {presentationScene=presentation?{presentation,fighters}:null;noteShown(fighters);}
 const assistTiming=new WeakMap<Fighter,readonly number[]>();
 const assistStarts=new WeakMap<Fighter,number>();
 /** Each twin's fixed identity owns alternating contacts in either facing. */
@@ -970,9 +988,16 @@ function paint(c: CanvasRenderingContext2D, f: Fighter, slot: PoseSlot, ghost: b
   // Hit flash keeps the filter: an additive second draw is cheaper, but sprite-sheet
   // regions drawn with 'lighter' sample differently from whole PNGs in Chromium, so
   // it would change the flash's pixels (scripts/sheet-render-qa.mjs caught this).
-  if (f.flash > 0 && f.flash % 4 < 2) c.filter = 'brightness(1.8)';
-  drawFrame(c, source, -source.anchor[0]-transform.pivotX, -source.anchor[1]-transform.pivotY); c.restore(); return true;
+  const flash = f.flash > 0 && f.flash % 4 < 2, x = -source.anchor[0]-transform.pivotX, y = -source.anchor[1]-transform.pivotY;
+  if (flash && !additiveFlash) c.filter = 'brightness(1.8)';
+  drawFrame(c, source, x, y);
+  // The body once more at .8, added to itself: 1.8 times as bright, as the filter makes it.
+  if (flash && additiveFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha *= .8; drawFrame(c, source, x, y); }
+  c.restore(); return true;
 }
+let additiveFlash=false;
+/** Draw the hit flash as a second, additive draw instead of a canvas filter: for browsers without canvas filters (Safari shows no flash at all) and slow devices. */
+export function setAdditiveHitFlash(on:boolean):void {additiveFlash=on;}
 /** False means no installed complete atlas; caller decides the fallback. */
 export function drawPoseAtlas(c: CanvasRenderingContext2D, f: Fighter, frame: number, ghost = false, frozen = false): boolean {
   if (!atlases.has(f.id)) return false;

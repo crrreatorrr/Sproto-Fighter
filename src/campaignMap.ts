@@ -14,11 +14,20 @@ import {storyLocationForEncounter} from './stageVariants';
 import {CAMPAIGN_MAP_TITLE} from './storyDialogue';
 import {uiSound} from './uiSounds';
 
+/** A finger this close (CSS pixels) to an encounter still means it: the numbers on the map are smaller than a fingertip. */
+const TAP_REACH=34;
+/** The encounter nearest to a tap, given every encounter's centre in the same pixels. Beyond `reach` it is no encounter at all; Infinity takes the nearest. */
+export function nearestEncounter(x:number,y:number,centres:readonly (readonly [number,number])[],reach:number):number|null{
+ let best:number|null=null,nearest=reach;
+ for(const [i,[cx,cy]] of centres.entries()){const distance=Math.hypot(cx-x,cy-y);if(distance<nearest){nearest=distance;best=i;}}
+ return best;
+}
 /** One button per actual encounter; artwork never defines save order or adds rivals. */
 export function mountCampaignMap(parent:HTMLElement,progress:StoryProgress,choose:(encounter:Encounter)=>void){
  const save=progress.snapshot(),points=campaignMapPoints(STORY_ENCOUNTERS),root=document.createElement('section');root.className='campaign is-overview';
- const markerLayout=campaignMapMarkerLayout(points),legend=save.openRoute?' God Mode: violet encounters are open too.':'';
- root.innerHTML='<div class="campaign-toolbar"><strong>'+CAMPAIGN_MAP_TITLE+'</strong><button class="quiet campaign-current">Find next fight</button><button class="quiet campaign-fit">Fit map</button><label>Map zoom <input class="campaign-zoom" type="range" min="100" max="800" step="25" value="100"><output class="campaign-zoom-value">Fit</output></label></div><p class="campaign-help">The full map is visible. Select a rival or region to zoom in. Arrow keys move between rivals; Enter selects. Gold is next, green is cleared, grey is locked.</p><div class="campaign-regions" aria-label="Jump to a map region"></div><div class="campaign-window" tabindex="0" aria-label="Scrollable campaign map"><div class="campaign-land"><img class="campaign-art" src="'+asset('/story/campaign-map-250.webp')+'" alt="Expanded pixel world: trench villages, neon city, Bitcoin yacht marina, castle, Sproto Ranch, HPOS10i Club, a separate alien Hatchery island and the final Verse portal." draggable="false"><svg class="campaign-trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div class="campaign-nodes" role="group"></div></div></div><div class="campaign-rival" aria-live="polite"></div>';
+ const markerLayout=campaignMapMarkerLayout(points),legend=' Gold is next, green is cleared, grey is locked.'+(save.openRoute?' God Mode: violet encounters are open too.':'');
+ const touch=!!globalThis.matchMedia?.('(pointer: coarse)').matches;
+ root.innerHTML='<div class="campaign-toolbar"><strong>'+CAMPAIGN_MAP_TITLE+'</strong><button class="quiet campaign-current">Find next fight</button><button class="quiet campaign-fit">Fit map</button><label>Map zoom <input class="campaign-zoom" type="range" min="100" max="800" step="25" value="100"><output class="campaign-zoom-value">Fit</output></label></div><p class="campaign-help"></p><div class="campaign-regions" aria-label="Jump to a map region"></div><div class="campaign-window" tabindex="0" aria-label="Scrollable campaign map"><div class="campaign-land"><img class="campaign-art" src="'+asset('/story/campaign-map-250.webp')+'" alt="Expanded pixel world: trench villages, neon city, Bitcoin yacht marina, castle, Sproto Ranch, HPOS10i Club, a separate alien Hatchery island and the final Verse portal." draggable="false"><svg class="campaign-trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div class="campaign-nodes" role="group"></div></div></div><div class="campaign-rival" aria-live="polite"></div>';
  parent.append(root);
  const chapters=parent.querySelector<HTMLElement>('.campaign-chapter-list');if(chapters)chapters.hidden=true;
  const viewport=root.querySelector<HTMLElement>('.campaign-window')!;
@@ -28,6 +37,8 @@ export function mountCampaignMap(parent:HTMLElement,progress:StoryProgress,choos
  const zoomValue=root.querySelector<HTMLOutputElement>('.campaign-zoom-value')!,help=root.querySelector<HTMLElement>('.campaign-help')!;
  const trail=root.querySelector<SVGElement>('.campaign-trail')!;
  trail.innerHTML=campaignMapPaths(STORY_ENCOUNTERS).map(path=>`<polyline points="${path.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#0c1428" stroke-width=".28"/><polyline points="${path.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#f9d987" stroke-width=".09" stroke-dasharray=".22 .16"/>`).join('');
+ const helpText=(fit:boolean)=>(touch?(fit?'Tap the map or a region to zoom in.':'Drag to explore, tap a rival to choose it.'):fit?'The full map is visible. Select a rival or region to zoom in. Arrow keys move between rivals; Enter selects.':'Scroll to explore. Arrow keys move between rivals; Enter selects. Fit map shows the whole world.')+legend;
+ help.textContent=helpText(true);
  let selected=save.nextIndex??0;
  const buttons:HTMLButtonElement[]=[];
  const pan=()=>viewport.scrollTo({left:points[selected][0]*land.clientWidth/100-viewport.clientWidth/2,top:points[selected][1]*land.clientHeight/100-viewport.clientHeight/2});
@@ -40,7 +51,7 @@ export function mountCampaignMap(parent:HTMLElement,progress:StoryProgress,choos
   land.style.setProperty('--map-node-size',nodeSize+'px');land.style.setProperty('--map-node-font',Math.max(8,Math.min(size.nodeFont,nodeSize/2.4))+'px');
   root.classList.toggle('is-overview',size.overview||size.width*markerLayout.minGapRatio<24);
   zoomValue.value=size.zoom===100?'Fit':size.zoom+'%';zoom.setAttribute('aria-valuetext',size.zoom===100?'Entire map':size.zoom+' percent');
-  help.textContent=size.zoom===100?'The full map is visible. Select a rival or region to zoom in. Arrow keys move between rivals; Enter selects. Gold is next, green is cleared, grey is locked.'+legend:'Scroll to explore. Arrow keys move between rivals; Enter selects. Fit map shows the whole world. Gold is next, green is cleared, grey is locked.'+legend;
+  help.textContent=helpText(size.zoom===100);
   if(size.zoom===100)viewport.scrollTo({left:0,top:0});else if(centerSelected)pan();
  }
  function detail(){
@@ -69,6 +80,15 @@ export function mountCampaignMap(parent:HTMLElement,progress:StoryProgress,choos
  }
  const regionLabels:Record<string,string>={trenches:'Trenches',circuit:'City',yacht:'Marina',ranch:'Sproto Ranch',throne:'Castle'};
  for(const stage of [...new Set(STORY_ENCOUNTERS.map(e=>e.stage))]){const b=document.createElement('button');b.className='quiet';b.textContent=regionLabels[stage]??STAGES.find(s=>s.id===stage)!.name;b.onclick=()=>focus(STORY_ENCOUNTERS.findIndex(e=>e.stage===stage));regionBar.append(b);}
+ // A finger that misses the small numbers still chooses the nearest one; on the whole map, where they are only dots, it zooms in there.
+ let finger=false;
+ viewport.addEventListener('pointerdown',event=>{finger=event.pointerType==='touch';});
+ viewport.addEventListener('click',event=>{
+  if(!finger||(event.target instanceof Element&&event.target.closest('.campaign-node')&&!root.classList.contains('is-overview')))return;
+  const box=land.getBoundingClientRect();
+  const index=nearestEncounter(event.clientX-box.left,event.clientY-box.top,points.map(([x,y])=>[x*box.width/100,y*box.height/100] as const),root.classList.contains('is-overview')?Infinity:TAP_REACH);
+  if(index!==null){event.stopPropagation();focus(index);}
+ },true);
  zoom.oninput=()=>resize();
  root.querySelector<HTMLButtonElement>('.campaign-fit')!.onclick=()=>{zoom.value='100';resize();};
  root.querySelector<HTMLButtonElement>('.campaign-current')!.onclick=()=>focus(progress.snapshot().nextIndex??0);

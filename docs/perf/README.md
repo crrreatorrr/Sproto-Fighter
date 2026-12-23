@@ -32,7 +32,8 @@ old build fetched (it kept up to 16), which is how that loader stored frames.
 - **Selection menu** loads each pick's standing pose only (one ~20 KB image);
   full bodies load after a pick has settled for 300 ms, and only for the latest pick.
 - **Cache**: the bodies of the match in play are pinned; others are released
-  (bitmaps closed) past 16 bodies or 160 MB.
+  (bitmaps closed) past 16 bodies or 160 MB (8 or 56 MB on a device short of
+  memory since 2026-12-23, below).
 - `?atlas=frames` ignores sheets and loads each frame PNG, for field debugging.
 
 ## How it is verified
@@ -55,4 +56,68 @@ old build fetched (it kept up to 16), which is how that loader stored frames.
 Replacing the hit-flash `brightness()` filter with an additive second draw was
 about twice as fast, but in Chromium a sheet region drawn with `lighter`
 samples differently from a whole PNG, so it changed flash pixels.
-`sheet-render-qa` caught it and the filter stays.
+`sheet-render-qa` caught it and the filter stays, except on Low graphics and in
+browsers without canvas filters, where the additive draw is used since 2026-12-23.
+
+## 2026-12-23: what a phone downloads and decodes
+
+Measured with `scripts/boot-payload.mjs`: headless Chromium on a Mac, a release
+build of each version from a local server, empty cache, no throttling. The phone is
+emulated (844x390, touch, memory hidden as on an iPhone). Megabytes are transfer
+sizes without gzip, so a real host sends less script. Load times were not compared,
+because the Mac was busy. "Before" is main at f409fd81.
+
+| Phone | Before | After |
+|---|---|---|
+| Until START FIGHT is ready | 13.7 MB, 309 files | 5.8 MB, 180 files |
+| Until the network is quiet, nothing pressed | 13.8 MB | 11.3 MB (5.8 MB with data saving) |
+| Quiet again after the first tap | 13.8 MB | 11.3 MB (8.9 MB with data saving) |
+| Added by the first fight, default picks | 11.2 MB | 7.4 MB (9.8 MB with data saving) |
+| Added by the first fight, story encounter 1 | 21.4 MB | 17.8 MB |
+| Sound decoded by then, default picks | 213 MB | 71 MB, 49 MB still held in the fight |
+| Fighter art held in that fight | 24 MB, 4 bodies | the same |
+
+With 4 GB reported (`--memory 4`) the old build already streamed its music. There
+the menu needs 5.8 MB instead of 13.7 MB, and menu plus fight 18.7 MB instead of
+about 19.4 MB.
+
+Desktop control run: 14.1 MB until ready in both builds, and the first fight adds
+10.8 MB instead of 11.2 MB. Sound and art decoded are the same.
+
+The fight rows need care: a streamed song is counted only as far as the browser had
+read it when the network went quiet (3.2 MB of 8.8 MB). A long fight still
+downloads all of it, but never decodes it whole.
+
+What changed:
+
+- **Menu first.** A phone or tablet, or any device with data saving on, needs only
+  the standing poses for the menu. Sounds follow, then the player's own fighter; the
+  rival loads with the fight. With data saving on, sounds wait for the first tap and
+  both fighters for the fight.
+- **Music** streams on phones, on devices short of memory and with data saving. The
+  menu theme's decoded copy is dropped during a fight there.
+- **Power sprites** load per projectile, on every device (0.44 MB instead of
+  0.87 MB for the default picks).
+- **Smaller caches** on a device short of memory: 8 bodies or 56 MB, 2 stage
+  backgrounds and 2 story sceneries. Sceneries are kept at the 1280x720 they are
+  drawn at (3.7 MB instead of 16.3 MB each, calculated from their size). The bodies
+  on screen stay until the next match is drawn.
+
+Still large:
+
+- `story/campaign-map-250.webp` is 4.1 MB and 33 MB decoded (calculated), the
+  largest file before the first story fight. A smaller copy for phones would help most.
+- Menu frames and backdrop 1.6 MB, stage previews 1.5 MB, portraits 1.2 MB.
+- Story bosses: the Vela chain's sheets decode to about 219 MB (calculated).
+
+Not measured: a real phone. That leaves Safari's own memory limit, starting
+streamed music from a tap on iOS, and load times on a mobile network.
+
+How the builds were made: public files were linked, not copied, and only the nine
+bodies these visits load were packed into sheets, with the functions of
+`scripts/build-sheets.py`. To repeat on a full release build:
+
+```bash
+node scripts/boot-payload.mjs dist --phone            # also --story, --save-data, --memory 4
+node scripts/boot-payload.mjs https://example.com/ --phone
+```

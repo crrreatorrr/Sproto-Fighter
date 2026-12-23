@@ -57,6 +57,16 @@ export class DoubleTapDash {
   }
 }
 
+/**
+ * The keys held right now. Every place that drops held input (a pause, a dialog, a new round, the page losing
+ * focus) calls `clear()`; `onClear` lets the touch controls let go at the same moments, so no finger that is
+ * still down can keep a move going behind a menu.
+ */
+export class HeldInputs extends Set<string> {
+  onClear: () => void = () => undefined;
+  override clear(): void { super.clear(); this.onClear?.(); }
+}
+
 /** Input bits for the keys currently held under one set of bindings. */
 export function keyboardMask(held: ReadonlySet<string>, bindings: Readonly<Record<Action, string>>): number {
   let mask = 0;

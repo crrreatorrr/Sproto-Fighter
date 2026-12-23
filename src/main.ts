@@ -1,9 +1,9 @@
-import { enableMatchDepth, nextMatchRound, type MatchModifier } from './core';
+import { COMBAT_STYLES, enableMatchDepth, nextMatchRound, type MatchModifier } from './core';
 import { storyChapterRule } from './storyRules';
 import { TrainingRecorder, drawTrainingGeometry, trainingReadout } from './training';
 import { TutorialCoach, drawTutorial } from './tutorial';
 import { fighterMoves, sharedTechniques, type MoveRow } from './moveList';
-import { ensurePoseAtlases, ensurePosePreviews, getPoseAtlasLoadStatus } from './poseAtlas';
+import { POSE_ATLAS_CACHE_SMALL, ensurePoseAtlases, ensurePosePreviews, getPoseAtlasLoadStatus, setAdditiveHitFlash, setPoseAtlasCache } from './poseAtlas';
 import { createSelectionMenu, type MenuMode, type SelectionSetup } from './selectionMenu';
 import './style.css';
 import './arcadeSelection.css';
@@ -13,24 +13,30 @@ import './campaignMap.css';
 import './versusScreen.css';
 import './fullscreen.css';
 import './storyCutscene.css';
+import './phone.css';
+import './touchControls.css';
 import {createVersusScreen} from './versusScreen';
 import {createFightCountdown} from './fightCountdown';
 import {mountCampaignMap} from './campaignMap';
-import { DoubleTapDash, FEEDBACK_KEY, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, pressedMask, padMask, rebindKey, rebindPad, resolveKeyConflicts, restoreKeyDefaults } from './localInput';
+import { DoubleTapDash, FEEDBACK_KEY, HeldInputs, P2_KEYS, PAD_ACTIONS, PAD_DEFAULTS, UNBOUND, keyboardMask, menuKeyDirection, pressedMask, padMask, rebindKey, rebindPad, resolveKeyConflicts, restoreKeyDefaults } from './localInput';
 import { PAD, PadInput, MenuRepeat, menuDirection, padButtonName, canBindPadButton, clampDeadzone, LEFT_STICK_DEADZONE, type MenuDirection, type PadView } from './gamepad';
 import { keepTabInOverlay, scrollMoveList } from './overlayFocus';
 import { FIXED_CONTROLS, loadControls, saveControls } from './controlsStorage';
+import { TOUCH_DEFAULTS, createTouchControls, loadTouchSettings, saveTouchSettings, touchPrompt, type TouchSettings } from './touchControls';
+import { deviceClass, lowMemory, readDeviceHints } from './deviceProfile';
+import { VIEW_HEIGHT, VIEW_WIDTH, createGraphics, effectsReduced } from './graphics';
+import { installPageGuards } from './pageGuards';
 import { bindFullscreenButtons, escapeLeavesFullscreenOnly } from './fullscreen';
 import { A, ROSTER, PLAYABLE_FIGHTERS, TICK_RATE, createState, cpuInput, step, type Action, type PlayableFighterId as FighterId, type Mode, type CombatState } from './core';
-import { render } from './render';
+import { PHONE_SMALLEST_TEXT, render, setSmallestText } from './render';
 import { ensurePowerArt } from './powerArt';
 import { playRetainCallout, setRetainPlayer } from './characterVoice';
 import { createRoundPresentation, advanceRoundPresentation, beginRoundOutro, type RoundPresentation } from './animationEvents';
-import { STAGES, setStage, loadStageArt, loadStagePreviews, getStageArtStatus, type StageId } from './stage';
+import { STAGES, STAGE_IMAGE_CACHE_SMALL, setStage, setStageImageCache, loadStageArt, loadStagePreviews, getStageArtStatus, type StageId } from './stage';
 import { STAGE_ZONES, stageZone } from './stageGroups';
 import {STORY_ENCOUNTERS} from './storyProgress';
 import {saveBeforeLeaving,storyProgress} from './accountProgress';
-import {storyLocationForEncounter,loadStoryLocation,setActiveStoryLocation} from './stageVariants';
+import {STORY_IMAGE_CACHE_SMALL,storyLocationForEncounter,loadStoryLocation,setActiveStoryLocation,setStoryImageCache} from './stageVariants';
 import {bossFightInput,bossKeyInput,drawMovingStoryBoss,drawStoryBossAttacks,drawStoryBossPose,loadStoryBossArt,startStoryBoss,stepStoryBoss,storyBossPlayerPose,storyBossTitle,type StoryBoss,type BossForm} from './storyBoss';
 import {createStoryAnimation,storyAnimationPlan} from './storyAnimation';
 import { createStoryMode } from './storyMode';
@@ -42,6 +48,7 @@ import { BELT_OPPONENT, BELT_WORLD, STORY_BOSSES } from './hub/config';
 import { OnlineMatch } from './net/onlineMatch';
 import type { DuelOutcome } from './net/hubDuel';
 import { isFighterAvailable, fighterLockReason, readRelicCache, writeRelicCache } from './hub/roster';
+import { duelLockNotice } from './hub/duelLock';
 import { crashGuard, createFrameLoop } from './crash';
 import { createAudio, fightBedForZone, isRecordedBed, type MusicCueInput } from './audio';
 import { createFightSongChoice, fightLoops } from './fightSong';
@@ -69,6 +76,9 @@ const defaults: Record<Action, string> = { left: 'KeyA', right: 'KeyD', up: 'Key
 // Controller defaults for both players; see PAD_DEFAULTS for the reasoning.
 const padDefaults: Partial<Record<Action, number>> = PAD_DEFAULTS;
 const labels: Record<Action, string> = { left: 'Move left', right: 'Move right', up: 'Jump', down: 'Crouch', light: 'Light', medium: 'Medium', heavy: 'Finisher', launcher: 'Launcher', bolt: 'Ranged power', grab: 'Grab', special: 'Team special', block: 'Block', dash: 'Dash (or double-tap ← / →)' };
+// Phones: no accidental zoom or scroll, and a canvas no larger than the device can fill smoothly.
+installPageGuards();
+if (deviceClass() === 'phone') setSmallestText(PHONE_SMALLEST_TEXT);
 // Player 1 and player 2 (local versus) each have their own keyboard and gamepad mappings,
 // saved with the left-stick dead zone on this browser (src/controlsStorage.ts).
 const controlsStore = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -76,6 +86,16 @@ const savedControls = loadControls(controlsStore, { keys: { ...defaults }, padKe
 let keys: Record<Action, string> = savedControls.keys, padKeys = savedControls.padKeys;
 let keys2: Record<Action, string> = savedControls.keys2, padKeys2 = savedControls.padKeys2;
 let stickDeadzone = savedControls.stickDeadzone;
+const graphics = createGraphics(canvas, ctx, controlsStore, undefined, () => showGraphicsLevel());
+/** Settings shows the choice, and what Automatic made of it on this device. */
+function showGraphicsLevel() {
+    // Safari has no canvas filters, so its fighters never flashed when hit; on Low the filter costs too much.
+    setAdditiveHitFlash(!('filter' in ctx) || effectsReduced());
+    $<HTMLSelectElement>('graphics-level').value = graphics.setting;
+    $('graphics-note').textContent = graphics.note;
+}
+$<HTMLSelectElement>('graphics-level').onchange = () => graphics.choose($<HTMLSelectElement>('graphics-level').value);
+showGraphicsLevel();
 const depthParams = new URLSearchParams(location.search);
 const depthEnabled = depthParams.has('matchDepth');
 const depthModifiers: MatchModifier[] = ['none','double-meter','low-gravity','specials-only','sudden-death','reflect-projectiles'];
@@ -105,14 +125,23 @@ const padInput = new PadInput(), menuRepeat = new MenuRepeat();
 padInput.deadzone = stickDeadzone;
 /** Player 2's controller as of the last poll (local versus). */
 let padP2: PadView | null = null;
-/** The device the player last used; decides which prompts the fight screen shows. */
-let lastDevice: 'key' | 'pad' = 'key';
+/** The main pointer is a finger (a phone or tablet): prompts start with the touch controls instead of keys. */
+const touchFirst = deviceClass() !== 'desktop';
+/** On-screen fight controls: when they show, how large and how solid (Controller settings). */
+let touchSettings: TouchSettings = loadTouchSettings(controlsStore);
+type InputDevice = 'key' | 'pad' | 'touch';
+/** What the player plays with when no key or controller is in use. */
+const restingDevice = (): InputDevice => touchFirst && touchSettings.mode !== 'off' ? 'touch' : 'key';
+/** The device the player last used; decides which prompts the fight screen shows, and whether the touch controls do. */
+let lastDevice: InputDevice = restingDevice();
+/** A finger has pressed a fight control in this match. */
+let fingerFights = false;
 let resumeAfterSettings = false, accumulator = 0, lastTime = 0, previousPad: number[] = [], previousPad2: number[] = [], previousStart = false;
 let visualFrame = 0;
 /** Presentation only: the final hit plays at reduced speed. Fixed steps and replay inputs are unchanged. */
 const KO_SLOW_FRAMES = 20, KO_SLOW_RATE = .4;
 let koSlow = 0, koSeen = false;
-const held = new Set<string>();
+const held = new HeldInputs();
 const blockedKeys = new Set<string>();
 let queued = 0, queued2 = 0; // presses since the last frame, per playerqueued2=0;
 /** Double-tap dash detection per player (src/localInput.ts), fed every simulation frame. */
@@ -129,6 +158,9 @@ canvas.parentElement!.append(sceneSkip);
 const countdown=createFightCountdown(canvas.parentElement!);
 const fightCaption=createFightBark(canvas.parentElement!);
 let barkShown='';
+// Fingers become the same action bits as keys (stepTo). Whatever drops held keys lets go of the touch controls too.
+const touch=createTouchControls($('fight-view'),{onPause:()=>pause(),onTouch:()=>{fingerFights=true;},settings:touchSettings});
+held.onClear=()=>touch.release();
 const dialogueJournal=gameDialogueJournal();
 function storyQuote(rivalId: string): string | undefined {
     const fromStory = story.versusLine(rivalId);
@@ -338,13 +370,19 @@ const lockedFighter=(id:FighterId)=>fighterLockReason(id,storyProgress.isUnlocke
  * loading once a pick has settled for a moment, so they are usually ready by Start;
  * picks the player has already moved past are never loaded. */
 const PICK_SETTLE_MS=300;
+/** The player asked the browser to save data: nothing is fetched on a guess, only when Start Fight is pressed. */
+const savesData=readDeviceHints().saveData;
+/** Touch devices and players saving data do not download the default rival before anyone chose it. */
+const loadsLate=savesData||deviceClass()!=='desktop';
+// An iPhone reloads a page that holds too much decoded art: keep the match and little else.
+if(lowMemory()){setPoseAtlasCache(POSE_ATLAS_CACHE_SMALL);setStageImageCache(STAGE_IMAGE_CACHE_SMALL);setStoryImageCache(STORY_IMAGE_CACHE_SMALL,true);}
 let pickPrefetch:ReturnType<typeof setTimeout>|undefined,pickGeneration=0;
 async function prepareSelectionArt(ids:FighterId[]):Promise<void>{
     const generation=++pickGeneration;
     clearTimeout(pickPrefetch);
     await ensurePosePreviews(ids);
     // An earlier pick's preview can finish after a later pick started: only the latest arms the prefetch.
-    if(generation!==pickGeneration)return;
+    if(generation!==pickGeneration||savesData)return;
     pickPrefetch=setTimeout(()=>{audio.prepareFighters(ids);void ensurePoseAtlases(ids).catch(error=>console.warn('Fighter art prefetch failed; Start will retry.',error));},PICK_SETTLE_MS);
 }
 const partnerPicker=createPartnerPicker(canPlayFighter);
@@ -353,8 +391,11 @@ const selection = createSelectionMenu({
     prepare:prepareSelectionArt,canPlay:canPlayFighter,locked:lockedFighter,
 });
 async function chooseFightPartner(setup:SelectionSetup){
-    noteMissingControls();
+    noteMissingControls(setup.mode);
     if(setup.mode==='online'||setup.mode==='online-wager'){await launchSelection(setup);return;}
+    // Start Fight settled who fights and where: load it while the player chooses a partner.
+    const pair=[setup.fighter,setup.opponent];audio.prepareFighters(pair);
+    void Promise.all([ensurePoseAtlases(pair),loadStageArt([setup.stage])]).catch(()=>undefined);
     const partner=await partnerPicker.choose(setup.fighter,setup.partner);
     if(!partner)return;
     // A story fight still loading gives way to this one.
@@ -363,11 +404,12 @@ async function chooseFightPartner(setup:SelectionSetup){
 }
 let toastTimer=0;
 let keyboardSeen=false;
-/** The fight has no touch controls: say so on a touch-only device before it starts, unless a keyboard or controller is in use. */
-function noteMissingControls(){
+/** What a touch-only device is missing for this fight, said once it is chosen: the touch controls play player 1 only. */
+function noteMissingControls(fightMode:MenuMode){
  if(keyboardSeen||!matchMedia('(any-pointer: coarse)').matches||matchMedia('(any-pointer: fine)').matches)return;
- if(Array.from(navigator.getGamepads?.()||[]).some(Boolean))return;
- hubToast('Keyboard or controller needed',' There are no touch controls yet. Connect one to this device to fight.');
+ const pads=Array.from(navigator.getGamepads?.()||[]).filter(Boolean).length;
+ if(touchSettings.mode==='off'&&!pads)hubToast('Touch controls are off',' Turn them on in Controller settings, or connect a keyboard or controller.');
+ else if(fightMode==='versus'&&!pads)hubToast('Player 2 needs a controller',' The touch controls play player 1. Connect a controller or a keyboard for player 2.');
 }
 let controllerAudioHinted=false;
 /**
@@ -376,7 +418,7 @@ let controllerAudioHinted=false;
  */
 function hintControllerAudio(){
  if(controllerAudioHinted)return;controllerAudioHinted=true;
- window.setTimeout(()=>guardAudio(()=>{if(audio.status().context!=='running')hubToast('Sound is off',' Browsers start sound only after a key press or a click. Press any key or click once to turn it on.');},'controllerHint'),800);
+ window.setTimeout(()=>guardAudio(()=>{if(audio.status().context!=='running')hubToast('Sound is off',touchFirst?' The browser starts sound only after a tap. Tap the screen once to turn it on.':' Browsers start sound only after a key press or a click. Press any key or click once to turn it on.');},'controllerHint'),800);
 }
 /** Whether any controller button or direction was held last frame: the unlock is tried on each new press, not every frame. */
 let padAudioHeld=false;
@@ -569,7 +611,7 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
     const sceneryLoad=scenery?loadStoryLocation(scenery).then(()=>true,error=>{console.warn('Story scenery unavailable; using the original arena.',error);return false;}):Promise.resolve(false);
     const stageLoad=sceneryLoad.then(ok=>ok?undefined:loadStageArt([setup.stage]));
     // Usually already prefetched; otherwise the rest of the bodies load now.
-    const fightersLoad=Promise.all([ensurePoseAtlases(requiredFighters,{pin:true}),ensurePowerArt()]).then(()=>null,(error:unknown)=>({error}));
+    const fightersLoad=Promise.all([ensurePoseAtlases(requiredFighters,{pin:true}),ensurePowerArt(requiredFighters.map(id=>COMBAT_STYLES[id].projectile.shape))]).then(()=>null,(error:unknown)=>({error}));
     const storyLoad=(async()=>{
         const bossArt=plan.form?await loadStoryBossArt(plan.form):null;
         await storyAnimation.load(plan);
@@ -604,7 +646,7 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
     updateStage(setup.stage);setActiveStoryLocation(scenery);
     if(scenery)$('stage-subtitle').textContent=' / '+scenery.title.toUpperCase();
     selection.setSetup({...setup,mode:trainingRound?'training':tutorialRound?'tutorial':mode});selection.hide();$('fight-view').hidden=false;
-    started=false;restart();
+    started=false;fingerFights=false;restart();
     delete state.fighters[0].partner;
     if(selectedPartner&&selectedPartner!==ROSTER[chosen].partner)state.fighters[0].partner=selectedPartner;
     // This fight's own art is in, whatever the overlay's button was waiting for.
@@ -662,8 +704,9 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCo
 function save(restored?: 1 | 2) {
     saveControls(controlsStore, { keys, padKeys, keys2, padKeys2, stickDeadzone }, restored);
 }
-/** Player 1's control for `action` in the current prompt device (keyboard key or controller button). */
+/** Player 1's control for `action` in the current prompt device (keyboard key, controller button or touch button). */
 function controlPrompt(action: Action): string {
+    if (lastDevice === 'touch') return touchPrompt(action);
     if (lastDevice === 'key') return keyName(keys[action]);
     if (action === 'left' || action === 'right') return 'Stick / D-pad ' + (action === 'left' ? '←' : '→');
     if (action === 'up' || action === 'down') return action === 'up' ? '↑' : '↓';
@@ -671,7 +714,7 @@ function controlPrompt(action: Action): string {
 }
 /** How player 1 dashes: a double-tap, plus the optional Dash button when one is mapped. */
 function dashPrompt(direction = '← / →'): string {
-    const button = lastDevice === 'key' ? (keys.dash === UNBOUND ? '' : keyName(keys.dash)) : (padKeys.dash === undefined ? '' : padButtonName(padKeys.dash));
+    const button = lastDevice === 'touch' ? touchPrompt('dash') : lastDevice === 'key' ? (keys.dash === UNBOUND ? '' : keyName(keys.dash)) : (padKeys.dash === undefined ? '' : padButtonName(padKeys.dash));
     return `double-tap ${direction}${button ? ' or ' + button : ''}`;
 }
 /** Whether R restarts in a boss form: not when the player has put an action on it. */
@@ -681,9 +724,9 @@ function updatePrompts() {
     const p = controlPrompt;
     $('directional-help').textContent = `${p('up')} + ${p('light')}: Rising strike · ${p('up')} + forward + ${p('medium')}: Diagonal · ${p('down')} + ${p('medium')}/${p('heavy')}: Low / dive · ${p('bolt')}: Horizontal spit (${p('down')}: crouch low / ${p('up')}: jump high) / aim other powers · ${p('block')} or hold away: Block · ${dashPrompt()}: Dash (${dashPrompt('forward')} after a hit: Dash cancel)`;
 
-    $('controls-strip').innerHTML = `<span class="control"><kbd>${lastDevice === 'pad' ? 'Stick / D-pad' : escapeHtml(keyName(keys.left) + ' ' + keyName(keys.right))}</kbd> Move · double-tap: Dash</span>` + (['up', 'down', 'light', 'medium', 'heavy', 'launcher', 'bolt', 'grab', 'special', 'block'] as Action[]).map(a => `<span class="control"><kbd>${lastDevice === 'pad' && (a === 'up' || a === 'down') ? 'Stick ' + p(a) : escapeHtml(p(a))}</kbd>${labels[a]}</span>`).join('') + (lastDevice === 'pad' ? '<span class="control"><kbd>Start</kbd>Pause</span>' : '');
-    $('controls-strip').setAttribute('aria-label', lastDevice === 'pad' ? 'Current controller bindings' : 'Current keyboard bindings');
-    $('pause').innerHTML = `Pause <kbd>${lastDevice === 'pad' ? 'Start' : 'Esc'}</kbd>`;
+    $('controls-strip').innerHTML = lastDevice === 'touch' ? '<span class="control"><kbd>Pad</kbd> Move, jump and crouch · double-tap: Dash</span><span class="control"><kbd>Buttons</kbd> Slide a thumb from one to the next to chain</span>' : `<span class="control"><kbd>${lastDevice === 'pad' ? 'Stick / D-pad' : escapeHtml(keyName(keys.left) + ' ' + keyName(keys.right))}</kbd> Move · double-tap: Dash</span>` + (['up', 'down', 'light', 'medium', 'heavy', 'launcher', 'bolt', 'grab', 'special', 'block'] as Action[]).map(a => `<span class="control"><kbd>${lastDevice === 'pad' && (a === 'up' || a === 'down') ? 'Stick ' + p(a) : escapeHtml(p(a))}</kbd>${labels[a]}</span>`).join('') + (lastDevice === 'pad' ? '<span class="control"><kbd>Start</kbd>Pause</span>' : '');
+    $('controls-strip').setAttribute('aria-label', lastDevice === 'touch' ? 'Touch controls' : lastDevice === 'pad' ? 'Current controller bindings' : 'Current keyboard bindings');
+    $('pause').innerHTML = lastDevice === 'touch' ? 'Pause' : `Pause <kbd>${lastDevice === 'pad' ? 'Start' : 'Esc'}</kbd>`;
 }
 function updateControls() {
     updatePrompts();
@@ -870,7 +913,7 @@ const story = createStoryMode({
     pause: () => { resumeAfterJourney = running; showOverlay('Choose your next destination.', 'Your current round is paused while you browse worlds and levels.', 'Resume', 'COMBAT LAB / PAUSED', false, true); },
     resume: () => { if (started && story.roundOver) offerStoryFight(); else if (resumeAfterJourney && started && (presentation.phase !== 'result'||storyAnimation.active)) start(); },
     launch: async (stage, isStory, storyOpponent, difficulty, startWithCountdown) => {
-        noteMissingControls();
+        noteMissingControls(isStory?'cpu':selection.getSetup().mode);
         if(isStory)freePlayMode??=selection.getSetup().mode;
         const setup=selection.getSetup();
         if(storyOpponent)setup.opponent=storyOpponent;
@@ -948,7 +991,8 @@ function openSettings(page: SettingsPage) {
     // Back from Controller settings returns to Settings only when it was opened from there.
     controlsBackTo = wasOpen && settingsPage === 'settings' && page === 'controls' ? 'settings' : 'close';
     showSettingsPage(page);
-    (page === 'controls' ? $(`controls-p${controlsPlayer}`) : $('close-settings')).focus();
+    // On a small touch screen the focused tab would scroll the touch controls, which come first, out of sight.
+    (page === 'controls' ? $(`controls-p${controlsPlayer}`) : $('close-settings')).focus({ preventScroll: touchFirst });
 }
 $('settings').onclick = () => openSettings('settings');
 for (const id of ['controller-settings', 'overlay-controls', 'settings-controls', 'journey-controls', 'partner-controls']) $(id).onclick = () => openSettings('controls');
@@ -993,7 +1037,7 @@ $('defaults').onclick = () => {
     stickDeadzone = LEFT_STICK_DEADZONE; syncDeadzone();
     resolveKeyConflicts(keys, keys2); remapping = null; save(controlsPlayer); updateControls();
 };
-// ---- Controller settings: left-stick dead zone (both players and the menus) and the fixed keys and buttons ----
+// ---- Controller settings: left-stick dead zone (both players and the menus) and the fixed keys and buttons (phone.css shows the touch column in place of the keyboard's) ----
 const deadzoneSlider = $<HTMLInputElement>('stick-deadzone');
 function syncDeadzone() {
     padInput.deadzone = stickDeadzone;
@@ -1004,7 +1048,7 @@ deadzoneSlider.oninput = () => { stickDeadzone = clampDeadzone(Number(deadzoneSl
 syncDeadzone();
 $('fixed-controls').replaceChildren(...FIXED_CONTROLS.map(row => {
     const line = document.createElement('div'); line.className = 'binding-row fixed-row';
-    for (const text of [row.action, row.keyboard, row.controller]) { const cell = document.createElement('span'); cell.textContent = text; line.append(cell); }
+    for (const text of [row.action, row.keyboard, row.controller, row.touch]) { const cell = document.createElement('span'); cell.textContent = text; line.append(cell); }
     return line;
 }));
 // ---- Full screen: every menu's toggle (the Fullscreen API needs the click or key press itself) ----
@@ -1092,6 +1136,8 @@ window.addEventListener('keydown', e => {
 // Browsers usually keep the Escape that ends full screen to themselves, so the keydown above may never arrive.
 // Leaving full screen while a local round runs pauses it either way (only while running: pause() toggles).
 document.addEventListener('fullscreenchange', () => {
+    // A phone held upright turns the game sideways, where the browser allows it (Android); iPhones have no full screen.
+    if (document.fullscreenElement && deviceClass() === 'phone') void (screen.orientation as { lock?: (to: string) => Promise<void> } | undefined)?.lock?.('landscape')?.catch(() => undefined);
     if (!document.fullscreenElement && running && started && !online) pause();
 });
 window.addEventListener('blur', () => {
@@ -1120,7 +1166,8 @@ function pollPad(): number {
     // Outside a match a lone player 2 pad moves up to player 1; inside one, assignments stay put.
     const frame = padInput.poll(pads, !started || selection.isOpen);
     padP2 = frame.p2;
-    if (frame.active) noteDevice('pad');
+    // Player 2's own controller does not take the screen from player 1's finger (`typeof` for the versus harness).
+    if (frame.active && (frame.activeP1 || typeof touchPlaysP1 !== 'function' || !touchPlaysP1())) noteDevice('pad');
     // A controller unplugged mid-round pauses it (player 2's only matters in local versus).
     if (running && started && (frame.lost.includes(1) || (mode === 'versus' && frame.lost.includes(2)))) pause();
     const pad = frame.p1, second = frame.p2;
@@ -1128,9 +1175,10 @@ function pollPad(): number {
     const wasPartnerOpen=!!document.querySelector?.('#partner-picker:not([hidden])')&&!dialog.open;
     selection.pollPad(pad);
     if (!pad) {
-        if (!online) $('device').textContent = 'KEYBOARD READY';
-        // No controller is left: the prompts go back to keys.
-        if (!second) noteDevice('key');
+        // `typeof` so the versus harness can run this function without main's input state.
+        if (!online) $('device').textContent = typeof lastDevice !== 'undefined' && lastDevice === 'touch' ? 'TOUCH READY' : 'KEYBOARD READY';
+        // No controller is left: the prompts go back to keys or the touch controls.
+        if (!second && typeof lastDevice !== 'undefined' && lastDevice === 'pad') noteDevice(restingDevice());
         previousPad = [];
         return 0;
     }
@@ -1210,7 +1258,7 @@ function pollPad(): number {
     }
     previousStart = menu;
     previousPad = buttons;
-    return padMask(pad, padKeys);
+    return padMask(pad, typeof rivalHasPad === 'function' && rivalHasPad() ? padKeys2 : padKeys);
 }
 /**
  * Controller focus inside an open dialog. Up/down step through the tabbable
@@ -1242,13 +1290,59 @@ function navigateDialog(dialog: HTMLDialogElement, direction: MenuDirection) {
     const index = active ? controls.indexOf(active) : -1;
     controls[index < 0 ? (step > 0 ? 0 : controls.length - 1) : (index + step + controls.length) % controls.length].focus();
 }
-/** Switch on-screen prompts between keyboard keys and controller buttons. */
-function noteDevice(device: 'key' | 'pad') {
-    if (device === lastDevice) return;
+/**
+ * In a local versus fight played by finger, player 1 is the finger: a single controller or the keyboard beside it is
+ * player 2's. On a computer with a touch screen, only once a finger has used a fight control: a tap on Resume must not
+ * hand player 1's controller to player 2. An online match also runs as `versus`, but both devices there are the player's.
+ */
+const touchPlaysP1 = () => lastDevice === 'touch' && mode === 'versus' && !online && (touchFirst || fingerFights) && started && !selection.isOpen;
+const rivalHasPad = () => touchPlaysP1() && !padP2;
+/** Switch on-screen prompts between keyboard keys, controller buttons and the touch controls. */
+function noteDevice(device: InputDevice) {
+    if (device === lastDevice || (device === 'pad' && rivalHasPad())) return;
     lastDevice = device;
+    document.body.classList.toggle('touch-ui', device === 'touch');
     updatePrompts();
 }
-window.addEventListener('keydown', () => { keyboardSeen = true; noteDevice('key'); });
+document.body.classList.toggle('touch-device', touchFirst);
+document.body.classList.toggle('touch-ui', lastDevice === 'touch');
+window.addEventListener('keydown', event => { keyboardSeen = true; if (!touchPlaysP1() || Object.values(keys).includes(event.code)) noteDevice('key'); });
+// A finger anywhere brings the touch controls and their names back, unless they are switched off.
+window.addEventListener('pointerdown', event => { if (event.pointerType === 'touch' && touchSettings.mode !== 'off') noteDevice('touch'); }, { capture: true, passive: true });
+/**
+ * The touch controls show while a finger could use them: only over a round in play, and in Automatic only while touch is
+ * the last device used. A phone or tablet has no other pause button, so that one also shows when the controls are
+ * switched off, and over the versus card and the story's scenes, which Escape can pause too.
+ */
+function updateTouchControls() {
+    const playing = running && started && !selection.isOpen && !dialog.open && !story.isOpen && !partnerPicker.isOpen && !feedbackHold;
+    const wanted = touchSettings.mode === 'on' || (touchSettings.mode === 'auto' && lastDevice === 'touch');
+    const pauseOnly = !wanted || versus.isOpen || !!storyAnimation.active;
+    touch.update({
+        visible: playing && (!pauseOnly || (touchFirst && !online && (wanted || touchSettings.mode === 'off'))),
+        pauseOnly,
+        boss: !!storyBoss,
+        specialReady: state.fighters[online?.start?.seat ?? 0].pips === 3,
+        canPause: !online,
+    });
+    document.body.classList.toggle('online-match', !!online && !selection.isOpen);
+}
+{
+    const modeSelect = $<HTMLSelectElement>('touch-mode'), size = $<HTMLSelectElement>('touch-size'), opacity = $<HTMLInputElement>('touch-opacity'), mirrored = $<HTMLInputElement>('touch-mirrored');
+    const show = () => { modeSelect.value = touchSettings.mode; size.value = touchSettings.size; opacity.value = String(Math.round(touchSettings.opacity * 100)); mirrored.checked = touchSettings.mirrored; };
+    const apply = (next: TouchSettings) => {
+        touchSettings = next;
+        saveTouchSettings(controlsStore, next); touch.setSettings(next); show();
+        // Switched off, the prompts must not name buttons that are gone; switched on again, a finger is what changed it.
+        if (next.mode === 'off' ? lastDevice === 'touch' : touchFirst && lastDevice === 'key') noteDevice(restingDevice());
+    };
+    modeSelect.onchange = () => apply({ ...touchSettings, mode: modeSelect.value as TouchSettings['mode'] });
+    size.onchange = () => apply({ ...touchSettings, size: size.value as TouchSettings['size'] });
+    opacity.oninput = () => apply({ ...touchSettings, opacity: Number(opacity.value) / 100 });
+    mirrored.onchange = () => apply({ ...touchSettings, mirrored: mirrored.checked });
+    $('touch-defaults').onclick = () => apply({ ...TOUCH_DEFAULTS });
+    show();
+}
 // Optional, visible read-only diagnostics for manual QA; never changes combat state.
 /**
  * QA URL switches (`?qa` diagnostics with freeze and single-step, `?autoplay`) exist only in the dev server and tests.
@@ -1315,6 +1409,8 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
     // A local fight still loading must not land on top of the online match, and Restart is for local rounds.
     leaveGeneration++; story.leaveStory(); $('reset').hidden = true;
     storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;confirmedKoInfo=null;
+    // The last fight's result is over: left in place, it would hide every notice below, and a cancelled search would seem to go on.
+    presentation = createRoundPresentation();
     if (online) { await online.leave(); online = null; }
     const wager = setup.mode === 'online-wager';
     const match = new OnlineMatch({
@@ -1330,7 +1426,8 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
             }
             else if (phase === 'queued') showOnlineOverlay('Finding an opponent…', wager ? 'Both players stake 10 Tickets; the winner takes 20. The hub verifies the result before paying.' : 'Looking for another player. Pick “Main menu” to stop searching.', 'Searching…', 'ONLINE', null);
             if (phase === 'failed') onlineCue(match, 'ui_connection_lost');
-            if (phase === 'failed' && presentation.phase !== 'result') showOnlineOverlay('Online match unavailable', onlineFailureText(detail) + (match.start?.wager && !match.outcome ? ' The hub settles a wagered match it started without you: one that is left counts as a forfeit.' : ''), 'Back to fighter select', 'ONLINE', returnToSelection);
+            if (phase === 'failed' && detail === 'fighter_locked' && !match.start) showDuelLock(setup.fighter, wager);
+            else if (phase === 'failed' && presentation.phase !== 'result') showOnlineOverlay('Online match unavailable', onlineFailureText(detail) + (match.start?.wager && !match.outcome ? ' The hub settles a wagered match it started without you: one that is left counts as a forfeit.' : ''), 'Back to fighter select', 'ONLINE', returnToSelection);
             // After the KO, still waiting for the verdict: "Waiting for the hub" would never change.
             else if (phase === 'failed' && match.start && !match.outcome) showOnlineOverlay('Connection lost', `The hub connection dropped before the result arrived. The hub settles this match from its own simulation${match.start.wager ? ' and pays or refunds the stakes there' : ''}.`, 'Back to fighter select', match.start.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', returnToSelection);
         },
@@ -1355,6 +1452,15 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
     selection.hide(); $('fight-view').hidden = false;
     showOnlineOverlay('Connecting to the hub…', '', 'Connecting…', 'ONLINE', null);
     await match.queue({ wager, fighter: setup.fighter, stage: setup.stage, rematchOf });
+}
+/** The hub refused a fighter its player has not unlocked. Say whose and what to do; the button leads to the fighter select, where the advice stays readable. */
+function showDuelLock(fighter: FighterId, wager: boolean) {
+    const notice = duelLockNotice(fighter, hubRelics, wager), mine = notice.whose === 'mine';
+    showOnlineOverlay(notice.title, notice.copy, mine ? 'Choose another fighter' : 'Back to fighter select', wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE', () => {
+        returnToSelection();
+        if (mine) $('choose-player').click();
+        $('selection-announcement').textContent = notice.copy;
+    });
 }
 function onlineFailureText(reason?: string) {
     const known: Record<string, string> = {
@@ -1391,7 +1497,7 @@ async function beginOnline(match: OnlineMatch, fighters: [FighterId, FighterId],
     audio.prepareFighters(fighters); audio.prepareBed(fightBedForZone(stageZone(stage)));
     await Promise.all([
         loadStageArt([stage]),ensurePoseAtlases(fighters,{pin:true}).catch(()=>undefined),
-        ensurePowerArt().catch(()=>undefined),
+        ensurePowerArt(fighters.map(id=>COMBAT_STYLES[id].projectile.shape)).catch(()=>undefined),
     ]);
     if (match !== online || !match.session) return;
     chosen = fighters[0]; opponent = fighters[1]; mode = 'versus';
@@ -1607,8 +1713,11 @@ function stepTo(now: number): number | null {
         let steps = 0;
         while (accumulator >= 1 / 60) {
             // Boss forms reuse the fight buttons and keys for their own actions (see bossFightInput).
-            let input = (storyBoss ? bossFightInput(pad) : pad) | queued;
-            let p2 = mode === 'versus' ? padMask(padP2, padKeys2) | queued2 | keyboardMask(held, withoutP1Keys(keys2)) : undefined;
+            // Taken once per step, so a tap shorter than a frame still counts. `typeof` so a harness can run this without the touch controls.
+            const fingers = typeof touch === 'undefined' ? 0 : touch.take(), rivalPad = typeof rivalHasPad === 'function' && rivalHasPad() ? pad : 0;
+            const pressed = (rivalPad ? 0 : pad) | fingers;
+            let input = (storyBoss ? bossFightInput(pressed) : pressed) | queued;
+            let p2 = mode === 'versus' ? padMask(padP2, padKeys2) | rivalPad | queued2 | keyboardMask(held, withoutP1Keys(keys2)) : undefined;
             queued = 0;queued2=0;
             if(storyBoss){
                 for(const code of held)input|=bossKeyInput(code,keys);
@@ -1673,9 +1782,11 @@ function frameTick(now: number): boolean {
         effects:[],projectiles:[],freeze:0,throwState:null,
     }:state;
     const displayPresentation=bossScene?undefined:presentation;
+    // Everything below is drawn in 1280 x 720 coordinates, whatever size the graphics level gives the canvas.
+    graphics.frame(now, selection.isOpen ? 'menu' : running && presentation.phase === 'fight' && !versus.isOpen ? 'fight' : null);
     if(!selection.isOpen&&storyAnimation.blackingOut){
         ctx.fillStyle='#000';
-        ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.fillRect(0,0,VIEW_WIDTH,VIEW_HEIGHT);
     }else if(!selection.isOpen) render(ctx,displayState,displayPresentation,visualFrame,
         (c,x,y,facing)=>{
             const boss=storyBoss,art=storyBossArt;
@@ -1686,17 +1797,18 @@ function frameTick(now: number): boolean {
             return storyAnimation.draw(c,x,y,facing,boss?.form);
         },
         // On a controller the fixed boss keys (X shield, C beam, V ball) would name the wrong buttons: X fires the beam there.
-        storyBoss&&storyBossArt?(c)=>drawStoryBossAttacks(c,state,storyBoss!,storyBossArt!,lastDevice==='pad'?{shield:padButtonName(padKeys.heavy),beam:padButtonName(padKeys.light),ball:padButtonName(padKeys.medium)}:undefined):undefined,
+        // The touch buttons are labelled Shield, Beam and Ball themselves.
+        storyBoss&&storyBossArt?(c)=>drawStoryBossAttacks(c,state,storyBoss!,storyBossArt!,lastDevice==='pad'?{shield:padButtonName(padKeys.heavy),beam:padButtonName(padKeys.light),ball:padButtonName(padKeys.medium)}:lastDevice==='touch'?{shield:'',beam:'',ball:''}:undefined):undefined,
         storyBoss?storyBossTitle(storyBoss.form):undefined,storyAnimation.portalPull(),recovery);
     if(!selection.isOpen&&storyAnimation.bossRevealOpacity>0){
         const opacity=storyAnimation.bossRevealOpacity;
-        const x=canvas.width/2,y=canvas.height*.62;
+        const x=VIEW_WIDTH/2,y=VIEW_HEIGHT*.62;
         const reveal=ctx.createRadialGradient(x,y,0,x,y,Math.hypot(x,y));
         reveal.addColorStop(0,`rgba(0,0,0,${opacity**1.65})`);
         reveal.addColorStop(.58,`rgba(0,0,0,${opacity})`);
         reveal.addColorStop(1,`rgba(0,0,0,${opacity**.65})`);
         ctx.save();ctx.fillStyle=reveal;
-        ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.fillRect(0,0,VIEW_WIDTH,VIEW_HEIGHT);
         ctx.restore();
     }
     const showTraining = trainingActive();
@@ -1713,12 +1825,13 @@ function frameTick(now: number): boolean {
             overlayAction = () => { overlayAction = null; tutorialCoach.begin(); restart(); start(); };
         }
     }
+    updateTouchControls();
     if (online) updateOnlineStatus();
     if(trainingPlayButton)trainingPlayButton.disabled = mode!=='dummy' || story.isActive || !!online;
     if (showTraining) trainingPanel.textContent = 'TRAINING · looping requires Standing dummy\nGreen: hurtbox · red: active hitbox · blue: projectile · gray: strike invulnerability\n' + trainingReadout(state) + `\nRecording ${trainingRecorder.recording ? 'ON' : 'off'} · ${trainingRecorder.frames.length} frames · playback ${trainingRecorder.playing ? 'ON' : 'off'}`;
     if(qaPanel)qaPanel.textContent=`MANUAL QA · frame ${state.frame} · ${qaFrozen?'QA frozen':running?'running':'paused'}\n`+state.fighters.map((f,i)=>`P${i+1} ${f.id}: x=${f.x.toFixed(1)} y=${f.y.toFixed(1)} vx=${f.vx.toFixed(2)} vy=${f.vy.toFixed(2)} ${f.move?.id??'neutral'} t=${f.move?.t??0} input=${f.input} hp=${f.hp} combo=${f.combo} best=${f.best} pips=${f.pips} reaction=${f.reaction?.kind??'-'}/${f.reaction?.phase??'-'}:${f.reaction?.t??0}`).join('\n')+'\nPresentation: '+JSON.stringify(presentation)+'\nReplay frames: '+frames.length+'\nThrow: '+JSON.stringify(state.throwState)+'\nProjectiles: '+state.projectiles.map(p=>`${p.shape} x=${p.x.toFixed(1)} y=${p.y.toFixed(1)} vx=${p.vx.toFixed(2)} vy=${p.vy.toFixed(2)}`).join('; ')+'\n'+qaEvents.join('\n');
     const padName = (a: Action) => padButtonName(padKeys[a]);
-    $('coach').textContent = storyBoss ? (lastDevice === 'pad' ? `Auto-fire · stick / D-pad move · ↑ or ${padName('launcher')} double-jump · double-tap ← / → dash · ${padName('light')} beam · ${padName('medium')} ball · ${padName('heavy')} or ${padName('block')} shield · Start pauses (Restart is in the menu)` : `Auto-fire · A/D or arrows move · W or ↑ double-jump · double-tap ← / → dash · ${keyName(keys.light)} or C beam · ${keyName(keys.medium)} or V ball · ${keyName(keys.heavy)}, ${keyName(keys.block)} or X shield${bossRetryKey() ? ' · R retry' : ''}`) : mode === 'versus' && lastDevice === 'pad' ? `Controller 1 plays P1, controller 2 plays P2 · ${padName('light')} ${padName('medium')} ${padName('heavy')} attack · ${padName('block')} block · double-tap to dash · either Start pauses. Remap both in Settings.` : mode === 'versus' ? `P1: ${keyName(keys.left)}/${keyName(keys.right)} move, ${keyName(keys.light)} ${keyName(keys.medium)} ${keyName(keys.heavy)} attack, ${keyName(keys.block)} block · P2: ${keyName(keys2.left)}/${keyName(keys2.right)} move, ${keyName(keys2.light)} ${keyName(keys2.medium)} ${keyName(keys2.heavy)} attack, ${keyName(keys2.block)} block · double-tap a direction to dash. A second controller plays P2. Remap both in Settings.` : state.fighters[0].pips === 3 ? `Relay ready — press ${controlPrompt('special')} for your Team Special.` : mode === 'guard' ? 'Throws beat guard. Crouch bolts. Air attacks beat low guard.' : 'Light → Medium → Finisher earns one charge.';
+    $('coach').textContent = storyBoss ? (lastDevice === 'touch' ? 'Auto-fire · the pad moves · ↑ or Jump double-jumps · Dash or double-tap ← / → dashes · Shield stops shots · Pause has Restart' : lastDevice === 'pad' ? `Auto-fire · stick / D-pad move · ↑ or ${padName('launcher')} double-jump · double-tap ← / → dash · ${padName('light')} beam · ${padName('medium')} ball · ${padName('heavy')} or ${padName('block')} shield · Start pauses (Restart is in the menu)` : `Auto-fire · A/D or arrows move · W or ↑ double-jump · double-tap ← / → dash · ${keyName(keys.light)} or C beam · ${keyName(keys.medium)} or V ball · ${keyName(keys.heavy)}, ${keyName(keys.block)} or X shield${bossRetryKey() ? ' · R retry' : ''}`) : mode === 'versus' && lastDevice === 'touch' ? 'The touch controls play P1. A controller or a keyboard plays P2.' : mode === 'versus' && lastDevice === 'pad' ? `Controller 1 plays P1, controller 2 plays P2 · ${padName('light')} ${padName('medium')} ${padName('heavy')} attack · ${padName('block')} block · double-tap to dash · either Start pauses. Remap both in Settings.` : mode === 'versus' ? `P1: ${keyName(keys.left)}/${keyName(keys.right)} move, ${keyName(keys.light)} ${keyName(keys.medium)} ${keyName(keys.heavy)} attack, ${keyName(keys.block)} block · P2: ${keyName(keys2.left)}/${keyName(keys2.right)} move, ${keyName(keys2.light)} ${keyName(keys2.medium)} ${keyName(keys2.heavy)} attack, ${keyName(keys2.block)} block · double-tap a direction to dash. A second controller plays P2. Remap both in Settings.` : state.fighters[0].pips === 3 ? `Relay ready — press ${controlPrompt('special')} for your Team Special.` : mode === 'guard' ? 'Throws beat guard. Crouch bolts. Air attacks beat low guard.' : 'Light → Medium → Finisher earns one charge.';
     return frameJudged(steps);
 }
 /** Always reschedules, even when a frame throws; a throw ends that frame's fixed steps.
@@ -1730,8 +1843,17 @@ $('start').textContent='Loading fighter sprites…';
 // The menu is ready once the default picks' standing poses are in (one small image each);
 // Start Fight loads the full bodies itself. Resume plays the demo bodies, so it waits for them.
 let bootArtFailed=false,bootArtReady=false;
-ensurePosePreviews(['highsproto','vela']).then(()=>{if(!bootArtFailed)selection.setReady(true);}).catch(error=>console.warn('Standing previews unavailable; waiting for the full bodies.',error));
-ensurePoseAtlases(['highsproto','vela'],{pin:true}).then(()=>{bootArtReady=true;if(!online){$('start').removeAttribute('disabled');$('start').textContent='Resume';}selection.setReady(true);}).catch(error=>{bootArtFailed=true;const message='Fighter art could not load. Restart the local server and reload.';$('overlay-copy').textContent=message;selection.setReady(false,message);crashGuard.report(error,'boot');});
+const bootPicks:FighterId[]=['highsproto','vela'];
+const bootDone=()=>{bootArtReady=true;if(!online){$('start').removeAttribute('disabled');$('start').textContent='Resume';}selection.setReady(true);audio.preload();},bootBroke=(error:unknown)=>{bootArtFailed=true;const message='Fighter art could not load. Restart the local server and reload.';$('overlay-copy').textContent=message;selection.setReady(false,message);crashGuard.report(error,'boot');};
+if(loadsLate){
+    // The menu needs the standing poses only, and Start Fight loads both fighters itself. Once the menu is up, the default
+    // player's own bodies follow (story fights use them too) unless another pick came first.
+    ensurePosePreviews(bootPicks).catch(error=>{console.warn('Standing previews unavailable; waiting for the full bodies.',error);return ensurePoseAtlases(bootPicks);})
+        .then(()=>{bootDone();if(!savesData&&!pickGeneration)pickPrefetch=setTimeout(()=>{void ensurePoseAtlases([bootPicks[0]]).catch(()=>undefined);},PICK_SETTLE_MS);}).catch(bootBroke);
+}else{
+    ensurePosePreviews(bootPicks).then(()=>{if(!bootArtFailed)selection.setReady(true);}).catch(error=>console.warn('Standing previews unavailable; waiting for the full bodies.',error));
+    ensurePoseAtlases(bootPicks,{pin:true}).then(bootDone).catch(bootBroke);
+}
 document.fonts.load('600 16px "Pixelify Sans"').then(()=>selection.refresh());
 // The zone rail shows one preview per zone; the open zone's own stages load with the menu (selectionMenu.ts).
 loadStagePreviews(STAGE_ZONES.map(zone=>zone.id)).then(()=>selection.refresh()).catch(error=>console.warn('Stage preview uses local fallback.',error));

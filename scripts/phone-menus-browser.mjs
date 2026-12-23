@@ -1,0 +1,84 @@
+// Every menu on phone-sized screens, both ways up: nothing important off the screen or under something else, targets a
+// finger can hit, text that can be read, and dialogs that fill the screen. PHONE_SHOTS=<folder> keeps the pictures.
+import assert from 'node:assert/strict';
+let chromium;
+try { ({ chromium } = await import('playwright')); } catch { console.log('SKIP: playwright not installed.'); process.exit(0); }
+const { openPhone } = await import('./lib/touch-phone.mjs');
+const problems = [];
+/** Runs in the page. What is wrong with the screen as it stands, for a finger at least `least` pixels tall. */
+function look(least) {
+  const wide = innerWidth, tall = innerHeight, found = [];
+  const box = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width < 1 || r.height < 1 || s.visibility === 'hidden' || +s.opacity === 0 ? null : r; };
+  const name = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : '')) + ` "${(el.textContent || '').trim().slice(0, 24)}"`;
+  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1), overlay = document.querySelector('#overlay:not([hidden])'), versus = document.querySelector('.versus-screen:not([hidden]):not(.is-suspended)');
+  const scope = dialog ?? overlay ?? versus ?? document.body;
+  // Every panel around it that scrolls: a rail of zones lies inside the panel of settings.
+  const scrollers = el => { const all = []; for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflow) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1)) all.push(p.getBoundingClientRect()); return all; };
+  if (dialog) {
+    const r = dialog.getBoundingClientRect();
+    if (r.left > .5 || r.top > .5 || r.right < wide - .5 || r.bottom < tall - .5) found.push(`the dialog leaves an edge free: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+    if (dialog.scrollWidth > dialog.clientWidth + 1) found.push('the dialog scrolls sideways');
+  }
+  for (const el of scope.querySelectorAll('button, select, input, textarea, a')) {
+    const r = box(el);
+    // The map's numbers are small on purpose: a tap near one counts (campaignMap.ts).
+    if (!r || el.matches('.campaign-node')) continue;
+    const target = el.matches('[type=checkbox]') ? (el.closest('label') ?? el).getBoundingClientRect() : r, inside = scrollers(el);
+    if (target.height < least - .5) found.push(`${name(el)} is ${Math.round(target.height)}px tall`);
+    if (el.matches('button') && el.scrollWidth > el.clientWidth + 2) found.push(`${name(el)} cuts its label off`);
+    if (el.matches('select, input, textarea') && parseFloat(getComputedStyle(el).fontSize) < 16) found.push(`${name(el)} would make Safari zoom in`);
+    if (!inside.length && (r.left < -1 || r.top < -1 || r.right > wide + 1 || r.bottom > tall + 1)) found.push(`${name(el)} is off the screen: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+    const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+    if (el.disabled || x < 0 || y < 0 || x > wide || y > tall || inside.some(p => x < p.left || x > p.right || y < p.top || y > p.bottom)) continue;
+    const top = document.elementFromPoint(x, y);
+    if (top && !el.contains(top) && !top.contains(el) && !el.closest('label')?.contains(top)) found.push(`${name(el)} lies under ${name(top)}`);
+  }
+  const words = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT), seen = new Set();
+  while (words.nextNode()) {
+    const el = words.currentNode.parentElement;
+    // The captions on the touch buttons grow and shrink with the buttons (Controller settings > Size).
+    if (!words.currentNode.textContent.trim() || seen.has(el) || el.matches('option, script, style, .campaign-node, .tc-label')) continue;
+    seen.add(el);
+    // Words at 0 are left out on purpose where the control beside them says enough.
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    if (box(el) && size > 0 && size < 12) found.push(`${name(el)} is ${size}px text`);
+  }
+  return found;
+}
+for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
+  const phone = await openPhone(chromium, { width, height }), { page, tap } = phone, size = `${width}x${height}`;
+  try {
+    const check = async screen => {
+      await page.waitForTimeout(250);
+      if (process.env.PHONE_SHOTS) await page.screenshot({ path: `${process.env.PHONE_SHOTS}/${size}-${screen}.png` });
+      // The shortest phones may give up a few pixels.
+      for (const problem of await page.evaluate(look, height < 330 ? 40 : 44)) problems.push(`${size} ${screen}: ${problem}`);
+    };
+    const visible = selector => page.waitForFunction(s => { const el = document.querySelector(s); return !!el && !el.closest('[hidden]') && el.getClientRects().length > 0; }, selector, { timeout: 90000 });
+    await check('fighter select');
+    await tap('#settings'); await check('settings'); await tap('#close-settings');
+    await tap('#controller-settings'); await check('controller settings');
+    assert.equal(await page.evaluate(() => { const r = document.getElementById('touch-mode').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), true, `${size}: Controller settings opens at the touch controls`);
+    await tap('#close-settings');
+    await tap('#story-worlds'); await visible('#partner-confirm'); await check('partner select');
+    await tap('#partner-confirm'); await visible('.campaign-window'); await check('story map');
+    // A tap on the whole map zooms in, and the rival's Challenge button stays in reach.
+    await tap('.campaign-window');
+    assert.equal(await page.evaluate(() => document.querySelector('.campaign').classList.contains('is-overview')), false, `${size}: a tap on the map zooms in`);
+    await check('story map, zoomed'); await visible('.campaign-rival button');
+    await tap('#journey-actions button:has-text("Continue story")'); await visible('.story-cutscene-line'); await check('scene');
+    await tap('#journey-back'); await visible('.campaign-window'); await tap('#journey-actions button:has-text("Back to arena")');
+    await tap('#start-fight'); await visible('#partner-confirm'); await tap('#partner-confirm');
+    await visible('.versus-skip'); await check('versus card'); await tap('.versus-skip');
+    await page.waitForFunction(() => window.neonRelay.snapshot().frame > 0, null, { timeout: 90000 });
+    await check('fight');
+    // The picture fills the height of a phone on its side, and the width of one held upright.
+    const picture = await page.evaluate(() => { const r = document.getElementById('game').getBoundingClientRect(); return [r.width, r.height]; });
+    assert.ok(width > height ? picture[1] >= height - 1 : picture[0] >= width - 1, `${size}: the fight picture is ${picture}`);
+    await page.keyboard.press('Escape'); await visible('#overlay-select'); await check('pause menu');
+    problems.push(...phone.errors.map(error => `${size}: ${error}`));
+  } finally { await phone.close(); }
+}
+assert.deepEqual(problems, []);
+console.log('Phone menus: ten screens at three sizes, nothing off the screen, covered, cut off or too small.');
+process.exit(0);

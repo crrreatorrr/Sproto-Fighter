@@ -135,20 +135,21 @@ export function saveControls(storage: Store | null, controls: ControlsSnapshot, 
 }
 
 /**
- * What the keys and buttons that cannot be remapped do. The Controller settings screen lists
- * these under the remappable fight actions, so every key and button the game reads is shown.
+ * What the keys and buttons that cannot be remapped do, and the finger that does the same. The Controller
+ * settings screen lists these under the remappable fight actions, so every key and button the game reads is
+ * shown. On a phone the touch column takes the place of the other two (phone.css).
  */
-export const FIXED_CONTROLS: readonly { readonly action: string; readonly keyboard: string; readonly controller: string }[] = [
-    { action: 'Move, jump, crouch', keyboard: 'The keys above (the arrow keys also work in story-boss forms)', controller: 'Left stick or D-pad (not remappable)' },
-    { action: 'Dash', keyboard: 'Double-tap left or right (toward the rival dashes in, away dashes back)', controller: 'Double-tap the stick or D-pad left or right' },
-    { action: 'Pause / resume', keyboard: 'Escape', controller: 'Start (either controller in local versus)' },
-    { action: 'Send feedback', keyboard: 'N twice', controller: 'Send feedback in the pause menu' },
-    { action: 'Menu: move focus', keyboard: 'Arrow keys or W A S D (Tab also works)', controller: 'D-pad or left stick' },
-    { action: 'Menu: confirm', keyboard: 'Enter or Space', controller: 'A' },
-    { action: 'Menu: back / close', keyboard: 'Escape', controller: 'B' },
-    { action: 'Fighter select: switch P1 / rival', keyboard: 'P1 and rival tabs', controller: 'X' },
-    { action: 'Fighter select: jump to Start Fight', keyboard: 'Tab to Start Fight', controller: 'Start' },
-    { action: 'Versus preview: continue', keyboard: 'Enter', controller: 'A' },
-    { action: 'Story boss: beam / ball / shield / retry', keyboard: 'C / V / X or Shift / R (and the fight keys)', controller: 'Light / Medium / Finisher (Restart in the pause menu)' },
-    { action: 'Cancel a remap', keyboard: 'Escape', controller: 'Start (B also cancels a key remap)' },
+export const FIXED_CONTROLS: readonly { readonly action: string; readonly keyboard: string; readonly controller: string; readonly touch: string }[] = [
+    { action: 'Move, jump, crouch', keyboard: 'The keys above (the arrow keys also work in story-boss forms)', controller: 'Left stick or D-pad (not remappable)', touch: 'The direction pad: up jumps, down crouches' },
+    { action: 'Dash', keyboard: 'Double-tap left or right (toward the rival dashes in, away dashes back)', controller: 'Double-tap the stick or D-pad left or right', touch: 'Double-tap the direction pad left or right' },
+    { action: 'Pause / resume', keyboard: 'Escape', controller: 'Start (either controller in local versus)', touch: 'The pause button at the top of the fight, then Resume' },
+    { action: 'Send feedback', keyboard: 'N twice', controller: 'Send feedback in the pause menu', touch: 'Send feedback in the pause menu' },
+    { action: 'Menu: move focus', keyboard: 'Arrow keys or W A S D (Tab also works)', controller: 'D-pad or left stick', touch: 'Not needed: tap what you want, drag to scroll' },
+    { action: 'Menu: confirm', keyboard: 'Enter or Space', controller: 'A', touch: 'Tap it' },
+    { action: 'Menu: back / close', keyboard: 'Escape', controller: 'B', touch: 'Tap Back or Close' },
+    { action: 'Fighter select: switch P1 / rival', keyboard: 'P1 and rival tabs', controller: 'X', touch: 'Tap the P1 or rival tab' },
+    { action: 'Fighter select: jump to Start Fight', keyboard: 'Tab to Start Fight', controller: 'Start', touch: 'Tap Start Fight' },
+    { action: 'Versus preview: continue', keyboard: 'Enter', controller: 'A', touch: 'Tap Continue' },
+    { action: 'Story boss: beam / ball / shield / retry', keyboard: 'C / V / X or Shift / R (and the fight keys)', controller: 'Light / Medium / Finisher (Restart in the pause menu)', touch: 'The Light, Medium and Finisher buttons (Restart in the pause menu)' },
+    { action: 'Cancel a remap', keyboard: 'Escape', controller: 'Start (B also cancels a key remap)', touch: 'Not used: on-screen buttons keep their actions' },
 ];

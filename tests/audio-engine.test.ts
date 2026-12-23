@@ -5,9 +5,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     BUS_LIMITS, FIGHT_BED_SPECS, GLOBAL_VOICE_LIMIT, HIDE_FADE_SECONDS, KO_GATE, MUTE_RAMP_SECONDS, OUTPUT_LIMIT, REPEAT_GAP_SECONDS, SFX_LIMIT,
-    SHOW_FADE_SECONDS, STEAL_FADE_SECONDS, STINGER_DUCK, VOICE_DUCK, createAudio, dbToGain, prefersStreamedBeds, readVolume, AUDIO_SETTINGS_KEY,
+    SHOW_FADE_SECONDS, STEAL_FADE_SECONDS, STINGER_DUCK, STREAM_DRIFT_SECONDS, VOICE_DUCK, createAudio, dbToGain, holdsSoundFiles, prefersStreamedBeds, readVolume,
+    AUDIO_SETTINGS_KEY, MENU_MUSIC_PATH,
 } from '../src/audio';
 import type { MusicDirective, SoundId } from '../src/audioTypes';
+import type { DeviceHints } from '../src/deviceProfile';
 import { SOUND_CATALOG, type SoundCatalogEntry } from '../src/soundCatalog';
 import { FakeContext, FakeMediaElement, type FakeCompressor, type FakeGain, type FakeNode, type FakeSource, fetched, flush, installFakes, removeFakes, serve } from './audio-engine-fake';
 
@@ -25,12 +27,12 @@ function catalogWith(over: Partial<Record<SoundId, Partial<SoundCatalogEntry>>>)
     }
     return copy;
 }
-async function engine(options: { catalog?: Record<SoundId, SoundCatalogEntry>; saved?: Record<string, string>; random?: () => number; streamBeds?: boolean } = {}) {
+async function engine(options: { catalog?: Record<SoundId, SoundCatalogEntry>; saved?: Record<string, string>; random?: () => number; streamBeds?: boolean; frugal?: boolean } = {}) {
     installFakes();
     serve(() => true);
     const saved = options.saved ?? {};
     const audio = createAudio({ getItem: key => saved[key] ?? null, setItem: (key, value) => { saved[key] = value; } },
-        { catalog: options.catalog ?? DELIVERED, random: options.random ?? (() => .5), log: true, streamBeds: options.streamBeds ?? false });
+        { catalog: options.catalog ?? DELIVERED, random: options.random ?? (() => .5), log: true, streamBeds: options.streamBeds ?? false, frugal: options.frugal ?? false });
     audio.unlock();
     await flush();
     const ctx = FakeContext.last!;
@@ -495,14 +497,155 @@ describe('scopes and the directive', () => {
     });
 });
 
-describe('streamed beds on low-memory devices', () => {
-    it('chooses streaming at 4 GB of device memory or less', () => {
+const DESKTOP: DeviceHints = { touchFirst: false, shortSide: 900, memory: null, cores: 8, saveData: false };
+const IPHONE: DeviceHints = { ...DESKTOP, touchFirst: true, shortSide: 390 };
+
+describe('sound files and the menu (phones)', () => {
+    it('keeps them back on touch devices and when the player saves data, never on a desktop', () => {
+        expect(holdsSoundFiles(DESKTOP)).toBe(false);
+        expect(holdsSoundFiles(IPHONE)).toBe(true);
+        expect(holdsSoundFiles({ ...IPHONE, shortSide: 820 })).toBe(true);
+        expect(holdsSoundFiles({ ...DESKTOP, saveData: true })).toBe(true);
+    });
+
+    it('asks for no sound before preload() or the first gesture, then for everything a desktop asks for at once', async () => {
+        installFakes(); serve(() => true);
+        createAudio(null, { catalog: DELIVERED, streamBeds: false, holdFiles: false }).prepareFighters(['vela']);
+        const all = [...fetched].sort();
+        expect(all).toContain(MENU_MUSIC_PATH);
+        for (const release of ['preload', 'unlock'] as const) {
+            fetched.length = 0;
+            const audio = createAudio(null, { catalog: DELIVERED, streamBeds: false, holdFiles: true });
+            audio.prepareFighters(['vela']);
+            await flush();
+            expect(fetched).toEqual([]);
+            expect(audio.status().filesHeld).toBe(true);
+            audio[release]();
+            expect([...fetched].sort()).toEqual(all);
+            audio[release]();
+            expect(fetched).toHaveLength(all.length);
+        }
+        // A fight being loaded needs them too, whatever started it.
+        fetched.length = 0;
+        createAudio(null, { catalog: DELIVERED, streamBeds: false, holdFiles: true }).prepareBed('bar');
+        expect(fetched).toContain(MENU_MUSIC_PATH);
+        expect(fetched).toContain(FIGHT_BED_SPECS.bar.path);
+    });
+
+    it('waits for the gesture itself when the player saves data', async () => {
+        installFakes(); serve(() => true);
+        vi.stubGlobal('navigator', { connection: { saveData: true } });
+        const audio = createAudio(null, { catalog: DELIVERED, streamBeds: false });
+        audio.preload();
+        await flush();
+        expect(fetched).toEqual([]);
+        audio.unlock();
+        expect(fetched).toContain(MENU_MUSIC_PATH);
+    });
+
+    it('drops the decoded menu theme for a fight on a device short of memory, and plays it again in the menu without a new download', async () => {
+        for (const frugal of [true, false]) {
+            const { audio, ctx } = await engine({ frugal });
+            const decodes = () => ctx.decoded.filter(path => path === MENU_MUSIC_PATH).length;
+            audio.music('menu');
+            await flush();
+            expect(audio.status()).toMatchObject({ menuStarts: 1, pcmMB: { menu: 22.12 } });
+            audio.fightBed('trenches');
+            audio.music('fight');
+            await flush();
+            expect(audio.status().pcmMB.menu).toBe(frugal ? 0 : 22.12);
+            expect(decodes()).toBe(1);
+            audio.music('menu');
+            await flush();
+            audio.music('menu');
+            expect(audio.status()).toMatchObject({ menuStarts: 2, pcmMB: { menu: 22.12 } });
+            expect(decodes()).toBe(frugal ? 2 : 1);
+            expect(fetched.filter(path => path === MENU_MUSIC_PATH)).toHaveLength(1);
+        }
+    });
+});
+
+describe('streamed beds on phones and low-memory devices', () => {
+    it('chooses streaming at 4 GB of device memory or less, on a touch device that hides its memory, on phones and when saving data', () => {
         vi.stubGlobal('navigator', { deviceMemory: 4 });
         expect(prefersStreamedBeds()).toBe(true);
         vi.stubGlobal('navigator', { deviceMemory: 8 });
         expect(prefersStreamedBeds()).toBe(false);
         vi.stubGlobal('navigator', {});
         expect(prefersStreamedBeds()).toBe(false);
+        expect(prefersStreamedBeds(IPHONE)).toBe(true);
+        expect(prefersStreamedBeds({ ...IPHONE, shortSide: 820 })).toBe(true);
+        expect(prefersStreamedBeds({ ...IPHONE, memory: 8 })).toBe(true);
+        expect(prefersStreamedBeds({ ...IPHONE, memory: 8, shortSide: 820 })).toBe(false);
+        expect(prefersStreamedBeds({ ...DESKTOP, saveData: true })).toBe(true);
+    });
+
+    it('plays on iOS, where an element starts outside a gesture only once a gesture has opened it', async () => {
+        (globalThis as Record<string, unknown>).Audio = FakeMediaElement;
+        installFakes(); serve(() => true);
+        FakeMediaElement.strict = true;
+        const activation = { isActive: false };
+        vi.stubGlobal('navigator', { userActivation: activation });
+        const audio = createAudio(null, { catalog: DELIVERED, streamBeds: true, holdFiles: false });
+        // pointerdown is not a gesture on iOS; touchend is.
+        audio.unlock();
+        expect(FakeMediaElement.all).toHaveLength(0);
+        activation.isActive = FakeMediaElement.gesture = true;
+        audio.unlock();
+        activation.isActive = FakeMediaElement.gesture = false;
+        await flush();
+        for (const bed of ['bar', 'trenches', 'bar'] as const) {
+            audio.prepareBed(bed);
+            audio.direct(directive({ bed }));
+            await flush();
+            // The bed before it may still be fading out on the other element.
+            expect(FakeMediaElement.all.filter(element => !element.paused).map(element => element.src)).toContainEqual(expect.stringContaining(FIGHT_BED_SPECS[bed].path));
+        }
+        // The two opened elements serve every bed.
+        expect(FakeMediaElement.all).toHaveLength(2);
+        audio.music(null);
+    });
+
+    it('asks a refused element again at the next gesture, not on every frame', async () => {
+        (globalThis as Record<string, unknown>).Audio = FakeMediaElement;
+        const { audio } = await engine({ streamBeds: true });
+        FakeMediaElement.strict = true;
+        audio.prepareBed('bar');
+        const d = directive({ bed: 'bar' }), [element] = FakeMediaElement.all;
+        for (let frame = 0; frame < 5; frame++) { audio.direct(d); await flush(); }
+        expect(element).toMatchObject({ plays: 1, paused: true });
+        FakeMediaElement.gesture = true;
+        audio.unlock();
+        expect(element).toMatchObject({ plays: 2, paused: false });
+        audio.music(null);
+    });
+
+    it('stops while the tab is hidden and goes on where it was, with the bar clock on what is heard', async () => {
+        (globalThis as Record<string, unknown>).Audio = FakeMediaElement;
+        const { audio, ctx } = await engine({ streamBeds: true });
+        audio.prepareBed('bar');
+        ctx.currentTime = 1;
+        const d = directive({ bed: 'bar' }), [element] = FakeMediaElement.all;
+        audio.direct(d);
+        // The song came in half a second late: small differences are left alone, this one moves the clock.
+        element.currentTime = 1; ctx.currentTime = 2 + STREAM_DRIFT_SECONDS / 2;
+        audio.direct(d);
+        expect(audio.bedClock()!.startedAt).toBe(1);
+        element.currentTime = 1.5; ctx.currentTime = 3;
+        element.readyState = 2; audio.direct(d);
+        expect(audio.bedClock()!.startedAt).toBe(1);
+        element.readyState = 4; audio.direct(d);
+        expect(audio.bedClock()!.startedAt).toBeCloseTo(1.5, 9);
+        audio.setHidden(true);
+        await new Promise(resolve => setTimeout(resolve, HIDE_FADE_SECONDS * 1000 + 60));
+        expect(element.paused).toBe(true);
+        audio.direct(d);
+        expect(element.paused).toBe(true);
+        audio.setHidden(false);
+        await flush();
+        audio.direct(d);
+        expect(element).toMatchObject({ paused: false, currentTime: 1.5 });
+        audio.music(null);
     });
 
     it('plays the arena bed from a media element through the same chain, wraps it at its loop length, and keeps the layer decoded and on the bar clock', async () => {

@@ -123,6 +123,13 @@ describe('PadInput frames', () => {
     expect(input.poll([pad([], [0, .8])], true).active).toBe(true);
   });
 
+  it('tells whose controller was pressed', () => {
+    const input = new PadInput();
+    input.poll([pad(), pad()], true);
+    expect(input.poll([pad(), pad([PAD.a])], true)).toMatchObject({ active: true, activeP1: false });
+    expect(input.poll([pad([PAD.a]), pad([PAD.a])], true)).toMatchObject({ active: true, activeP1: true });
+  });
+
   it('hot-plugs: reports lost players, latches reconnects and fills player 2', () => {
     const input = new PadInput();
     expect(input.poll([], true)).toMatchObject({ p1: null, p2: null, count: 0, lost: [] });
