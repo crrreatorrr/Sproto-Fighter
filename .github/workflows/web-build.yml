@@ -48,6 +48,8 @@ jobs:
           name: balance-report
           path: docs/balance/ci.*
           if-no-files-found: warn
+      # No VITE_NAKAMA_SERVER_KEY here: the local hub downloads this artifact and signs in with
+      # the localhost fallback key. `npm test` proves a keyed build (tests/keyed-build.test.ts).
       - run: npm run build
       # One trimmed sprite sheet per body instead of 100-140 frame requests (about a
       # quarter of the decoded memory); every frame verified unchanged.
