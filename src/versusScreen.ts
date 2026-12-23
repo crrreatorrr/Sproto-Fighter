@@ -23,7 +23,7 @@ export function createVersusScreen(host:HTMLElement,onFinish:()=>void){
  lineup.append(sides[0].card,versus,sides[1].card);
  const quote=document.createElement('p');quote.className='versus-quote';quote.hidden=true;
  const skip=document.createElement('button');skip.type='button';skip.className='versus-skip';skip.textContent=byTouch()?'Continue':'Continue · Enter / A';
- const hint=document.createElement('p');hint.className='versus-hint';hint.textContent=byTouch()?'Tap Continue, or press A or Enter, when you’re ready':'Press Enter or A when you’re ready · Esc pauses';
+ const hint=document.createElement('p');hint.className='versus-hint';const ready=byTouch()?'Tap Continue, or press A or Enter, when you’re ready':'Press Enter or A when you’re ready · Esc pauses';hint.textContent=ready;
  root.append(heading,lineup,skip,hint,quote);host.append(root);
  let suspended=false;
  function suspend(value:boolean){suspended=value;root.classList.toggle('is-suspended',value);root.setAttribute('aria-hidden',String(value));}
@@ -46,6 +46,8 @@ export function createVersusScreen(host:HTMLElement,onFinish:()=>void){
   /** Always consumes the frame in which the preview closes. */
   advance(){return !root.hidden;},
   skip:finish,
+  /** Whose the connected controllers are, in place of the usual line; empty for the usual line. Fine to call every frame. */
+  controllers(note:string){const text=note||ready;if(hint.textContent!==text)hint.textContent=text;},
   suspend,
   hide,
  };

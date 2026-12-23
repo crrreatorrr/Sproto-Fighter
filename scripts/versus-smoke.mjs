@@ -105,6 +105,11 @@ check('a resting right stick or axis-reported trigger does not hold the fight co
  current.buttons[0].pressed=false;c.pollPad();c.padNeedsRelease=true;current.axes=[.8,0,0,0,0];c.pollPad();
  assert.equal(c.padNeedsRelease,true,'a held left stick still has to be released');
 });
+check('the line about connected controllers replaces the usual hint and gives it back',()=>{
+ const {screen,root}=ui(),hint=root.children[3],usual=hint.textContent;assert.equal(hint.className,'versus-hint');assert.ok(usual);
+ screen.show('guest08','guest09');screen.controllers('Controller: player 1');assert.equal(hint.textContent,'Controller: player 1');
+ screen.controllers('');assert.equal(hint.textContent,usual);
+});
 check('actual restart refreshes both fighter identities and return to selection removes the preview',()=>{
  const {screen,cards}=ui(),elements=new Map();
  const c={...optionalMainState(),storyBoss:null,storyBossArt:null,bossStarts:[],godModeChanges:[],storyAnimation:{active:null,reset(){},clear(){},start(){return false;},replaceDefeat:false},online:null,matchCpuSkill:4,matchDifficultyAssist:false,...core,...events,countdown:{hide(){}},versus:screen,chosen:'guest08',opponent:'guest09',mode:'dummy',testingGodMode:false,matchEarnedGodMode:false,matchTesting:false,matchGodMode:false,state:core.createState(),presentation:events.createRoundPresentation(),frames:[],qaEvents:[],accumulator:0,held:new Set(),queued:0,started:false,running:false,qaSingleStep:false,resumeAfterSettings:false,resumeAfterJourney:false,story:{leaveStory(){}},selection:{show(){}},updateGodModeLabel(){},start(){},$:id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);}};

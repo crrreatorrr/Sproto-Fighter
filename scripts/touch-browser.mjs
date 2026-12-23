@@ -140,6 +140,81 @@ try {
   for (let i = 1; i <= 6; i++) { await move(1, { x: 380 - i * 20, y: 200 }); await move(2, { x: 460 + i * 20, y: 200 }); }
   await up(1); await up(2);
   assert.deepEqual(await page.evaluate(() => [Math.round(visualViewport.scale * 100), scrollX, scrollY]), [100, 0, 0], 'no zoom and no scroll');
+
+  // A tablet held sideways has room for the bar under the picture. A thumb that misses a fight control must not land
+  // on a button there: Restart ends the bout at once. Asked of the page itself, all round every control.
+  const set = (id, change) => page.evaluate(([id, change]) => { const field = document.getElementById(id); Object.assign(field, change); field.dispatchEvent(new Event('change')); }, [id, change]);
+  for (const [width, height] of [[1180, 745], [1024, 600]]) {
+    await page.setViewportSize({ width, height });
+    for (const size of ['small', 'medium', 'large']) for (const checked of [false, true]) {
+      await set('touch-size', { value: size }); await set('touch-mirrored', { checked });
+      await page.waitForTimeout(150); await steps(3);
+      const near = await page.evaluate(() => {
+        const footer = document.querySelector('.arena-footer').getBoundingClientRect(), found = new Set();
+        const controls = [...document.querySelectorAll('.tc-pad, .tc-button:not([hidden])')].map(el => [el.dataset.action ?? 'pad', el.getBoundingClientRect()]);
+        for (const [name, r] of controls) for (let beyond = 0; beyond <= 40; beyond += 4) for (let turn = 0; turn < 48; turn++) {
+          const x = r.x + r.width / 2 + Math.cos(turn * Math.PI / 24) * (r.width / 2 + beyond), y = r.y + r.height / 2 + Math.sin(turn * Math.PI / 24) * (r.height / 2 + beyond);
+          const button = document.elementFromPoint(x, y)?.closest('button');
+          if (button && !button.closest('.touch-controls')) found.add(`${name} is beside #${button.id}`);
+        }
+        return { controls: controls.length, footer: footer.height > 20 && footer.top < innerHeight, found: [...found] };
+      });
+      const label = `${width}x${height} ${size}${checked ? ' mirrored' : ''}`;
+      assert.ok(near.controls >= 10 && near.footer, `${label}: the controls and the bar are both on the screen`);
+      assert.deepEqual(near.found, [], `${label}: no other button is in a thumb's reach`);
+    }
+    await set('touch-size', { value: 'medium' }); await set('touch-mirrored', { checked: false }); await steps(3);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tablet-${width}.png` });
+    // Both buttons of the bar are in the pause menu; without the touch controls they are back in the bar.
+    await tap('.tc-pause');
+    await paused();
+    for (const id of ['start', 'overlay-restart']) assert.equal(await page.locator(`#${id}`).isVisible(), true, `the pause menu offers #${id}`);
+    await tap('#start'); await steps(3);
+    await page.keyboard.press('KeyJ'); await steps(3);
+    for (const id of ['pause', 'reset']) assert.equal(await page.locator(`#${id}`).isVisible(), true, `#${id} is back for a keyboard`);
+    await page.touchscreen.tap(width / 2, 200); await steps(3);
+  }
+
+  // Local versus with one controller connected: the card says whose it is, and only a finger on a fight control moves it.
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.evaluate(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
+    window.__pad = { index: 0, id: 'check', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons };
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [window.__pad], configurable: true });
+  });
+  await steps(3);
+  await tap('.tc-pause');
+  await paused();
+  await tap('#overlay-select');
+  await page.waitForFunction(() => document.getElementById('fight-view').hidden, null, { timeout: 10000 });
+  await page.selectOption('#mode', 'versus');
+  await tap('#start-fight');
+  await page.waitForFunction(() => !document.getElementById('partner-picker').hidden, null, { timeout: 60000 });
+  await tap('#partner-confirm');
+  await page.waitForFunction(() => !!document.querySelector('.versus-screen:not([hidden])'), null, { timeout: 120000 });
+  await page.waitForFunction(() => /^Controller: player 1/.test(document.querySelector('.versus-hint').textContent), null, { timeout: 5000 });
+  const line = await page.evaluate(() => { const r = document.querySelector('.versus-hint').getBoundingClientRect(); return { inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, seen: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.className }; });
+  assert.deepEqual(line, { inside: true, seen: 'versus-hint' }, 'the line about the controller is readable');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/versus-card.png` });
+  await tap('.versus-screen:not([hidden]) button');
+  await page.waitForFunction(() => window.neonRelay.presentationSnapshot().phase === 'fight' && window.neonRelay.snapshot().frame > 0, null, { timeout: 60000 });
+  /** Which of the two fighters is given something while a button of the controller is down. */
+  const padPress = async () => {
+    const from = await page.evaluate(() => { const button = window.__pad.buttons[5]; button.pressed = true; button.value = 1; return window.__qa.frames().length; });
+    await steps(4);
+    return page.evaluate(from => { const button = window.__pad.buttons[5]; button.pressed = false; button.value = 0; const masks = window.__qa.frames().slice(from); return [0, 1].map(player => masks.some(frame => frame[player] & ~window.__qa.A.block)); }, from);
+  };
+  assert.deepEqual(await padPress(), [true, false], 'after nothing but taps on menus the controller is player 1\'s');
+  await page.touchscreen.tap(284, 150);
+  await page.waitForFunction(() => document.querySelector('.tc-pad').getClientRects().length > 0, null, { timeout: 5000 });
+  await steps(3);
+  at = await controls();
+  await down(1, at.block); await steps(3);
+  assert.deepEqual(await padPress(), [false, true], 'with a finger on a fight control it is player 2\'s');
+  await page.keyboard.press('KeyL'); await steps(3);
+  assert.equal((await controls()).visible, true, 'player 2 hitting one of player 1\'s keys leaves the controls up');
+  await up(1); await steps(2);
+
   assert.deepEqual(errors, []);
   console.log('PASS: the whole fight is playable by finger, and every touch lets go cleanly');
 } finally {

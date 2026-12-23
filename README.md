@@ -162,9 +162,13 @@ touch, a lost window or a turned phone lets go of everything; losing the window
 also pauses a local round, turning the phone does not. *Controller settings → Touch
 controls* sets when they show (automatic: while touch is the last input used), their
 size and opacity, and a left-handed mirror, saved under `sproto-arena-touch`. On a
-phone the pause button stays even when the rest is switched off. The controls play
-player 1 only: in local versus a controller or keyboard plays player 2.
-They sit inside the notch and home-bar insets, beside the picture in landscape and
+phone the pause button stays even when the rest is switched off. While they show, the
+bar under the picture hides its Pause and Restart; both are in the pause menu. The
+controls play player 1 only. In local versus a lone controller stays player 1's until a
+finger uses a fight control, then plays player 2; it is player 1's again in the next
+match, or when it is pressed after three seconds of fighting without a finger. The
+versus card says whose it is.
+The controls sit inside the notch and home-bar insets, beside the picture in landscape and
 under it in portrait. `src/touchInput.ts` turns fingers into action bits (no DOM),
 `src/touchControls.ts` draws them, and `stepTo` in `src/main.ts` adds them to the
 keyboard and controller mask, so the simulation and its hashes never see touch.
