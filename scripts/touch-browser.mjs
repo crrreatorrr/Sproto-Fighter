@@ -5,31 +5,10 @@
 import assert from 'node:assert/strict';
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch { console.log('SKIP: playwright not installed.'); process.exit(0); }
-const { createServer } = await import('vite');
-const server = await createServer({ server: { host: '127.0.0.1', port: Number(process.env.QA_PORT) || 0, strictPort: !!process.env.QA_PORT, hmr: false, watch: null }, logLevel: 'error' });
-await server.listen();
-let browser;
+const { onPad, openPhone } = await import('./lib/touch-phone.mjs');
+const phone = await openPhone(chromium);
 try {
-  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
-  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, screen: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-  const page = await context.newPage(), errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  // Test hook only: fill the meter, move the fighters and read the action bits.
-  await page.route(/\/src\/main\.ts(\?|$)/, async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()) + '\nwindow.__qa = { state: () => state, A, frames: () => frames };\n' });
-  });
-  const cdp = await context.newCDPSession(page);
-  const fingers = new Map();
-  const send = type => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...fingers].map(([id, p]) => ({ id, x: p.x, y: p.y, radiusX: 12, radiusY: 12 })) });
-  const down = async (id, p) => { fingers.set(id, p); await send('touchStart'); };
-  const move = async (id, p) => { fingers.set(id, p); await send('touchMove'); };
-  const up = async id => { fingers.delete(id); await send('touchEnd'); };
-  const cancel = async () => { fingers.clear(); await send('touchCancel'); };
-  const tap = async selector => { await page.locator(selector).first().tap(); };
-
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/`);
-  await page.waitForFunction(() => window.neonRelay && !document.querySelector('#start-fight').disabled, null, { timeout: 120000 });
+  const { page, errors, down, move, up, cancel, lift, tap, controls, steps } = phone;
   assert.equal(await page.evaluate(() => document.body.classList.contains('touch-ui')), true, 'a phone starts with touch prompts');
   await page.selectOption('#mode', 'dummy');
   await tap('#start-fight');
@@ -39,15 +18,9 @@ try {
   await tap('.versus-screen:not([hidden]) button');
   await page.waitForFunction(() => window.neonRelay.presentationSnapshot().phase === 'fight' && window.neonRelay.snapshot().frame > 0, null, { timeout: 60000 });
 
-  /** Where each control is on the screen now. */
-  const controls = () => page.evaluate(() => {
-    const at = el => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; };
-    const root = document.querySelector('.touch-controls');
-    return { visible: !!root && !root.hidden && getComputedStyle(root).display !== 'none', pad: at(root.querySelector('.tc-pad')), ...Object.fromEntries([...root.querySelectorAll('.tc-button:not([hidden])')].map(el => [el.dataset.action, at(el)])) };
-  });
   let at = await controls();
   assert.equal(at.visible, true, 'the controls show in the fight');
-  const toward = (x, y) => ({ x: at.pad.x + x * at.pad.w * .36, y: at.pad.y + y * at.pad.h * .36 });
+  const toward = (x, y) => onPad(at, x, y);
   /** Record every action mask and move of the next frames while `act` runs. */
   const watch = async act => {
     const from = await page.evaluate(() => window.__qa.state().frame);
@@ -55,7 +28,6 @@ try {
     await act();
     return page.evaluate(from => { clearInterval(window.__watch); return { masks: window.__qa.frames().slice(from).map(f => f[0]), moves: [...window.__seen], A: window.__qa.A }; }, from);
   };
-  const steps = n => page.evaluate(n => new Promise(done => { const until = window.__qa.state().frame + n; const look = () => window.__qa.state().frame >= until ? done() : requestAnimationFrame(look); look(); }), n);
   const reset = async () => { await steps(75); await page.evaluate(() => { const [a, b] = window.__qa.state().fighters; a.move = null; b.hp = 1000; }); };
   const some = (result, names) => { const bits = names.reduce((mask, name) => mask | result.A[name], 0); return result.masks.some(m => (m & bits) === bits); };
 
@@ -112,7 +84,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(300); await steps(3);
   assert.equal(await page.evaluate(() => window.__qa.frames().at(-1)[0]), 0, 'turning the phone lets go');
-  fingers.clear(); await send('touchEnd');
+  await lift();
   at = await controls();
   for (const [name, c] of Object.entries(at)) if (c?.w) assert.ok(c.x - c.w / 2 >= 0 && c.x + c.w / 2 <= 390 && c.y - c.h / 2 >= 0 && c.y + c.h / 2 <= 844, `${name} is on the upright screen`);
   seen = await watch(async () => { await down(2, at.light); await steps(3); await up(2); await steps(2); });
@@ -124,7 +96,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.waitForFunction(() => !document.getElementById('overlay').hidden, null, { timeout: 5000 });
   assert.equal((await controls()).visible, false, 'the controls make way for the pause menu');
-  fingers.clear(); await send('touchEnd');
+  await lift();
   await tap('#start');
   await steps(4);
   assert.equal(await page.evaluate(() => window.__qa.frames().at(-1)[0]), 0, 'nothing is held after the page lost focus');
@@ -148,6 +120,5 @@ try {
   assert.deepEqual(errors, []);
   console.log('PASS: the whole fight is playable by finger, and every touch lets go cleanly');
 } finally {
-  await browser?.close();
-  await server.close();
+  await phone.close();
 }

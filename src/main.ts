@@ -1,9 +1,9 @@
-import { enableMatchDepth, nextMatchRound, type MatchModifier } from './core';
+import { COMBAT_STYLES, enableMatchDepth, nextMatchRound, type MatchModifier } from './core';
 import { storyChapterRule } from './storyRules';
 import { TrainingRecorder, drawTrainingGeometry, trainingReadout } from './training';
 import { TutorialCoach, drawTutorial } from './tutorial';
 import { fighterMoves, sharedTechniques, type MoveRow } from './moveList';
-import { ensurePoseAtlases, ensurePosePreviews, getPoseAtlasLoadStatus } from './poseAtlas';
+import { POSE_ATLAS_CACHE_SMALL, ensurePoseAtlases, ensurePosePreviews, getPoseAtlasLoadStatus, setAdditiveHitFlash, setPoseAtlasCache } from './poseAtlas';
 import { createSelectionMenu, type MenuMode, type SelectionSetup } from './selectionMenu';
 import './style.css';
 import './arcadeSelection.css';
@@ -23,20 +23,20 @@ import { PAD, PadInput, MenuRepeat, menuDirection, padButtonName, canBindPadButt
 import { keepTabInOverlay, scrollMoveList } from './overlayFocus';
 import { FIXED_CONTROLS, loadControls, saveControls } from './controlsStorage';
 import { TOUCH_DEFAULTS, createTouchControls, loadTouchSettings, saveTouchSettings, touchPrompt, type TouchSettings } from './touchControls';
-import { deviceClass } from './deviceProfile';
+import { deviceClass, lowMemory, readDeviceHints } from './deviceProfile';
 import { VIEW_HEIGHT, VIEW_WIDTH, createGraphics } from './graphics';
 import { installPageGuards } from './pageGuards';
 import { bindFullscreenButtons, escapeLeavesFullscreenOnly } from './fullscreen';
 import { A, ROSTER, PLAYABLE_FIGHTERS, TICK_RATE, createState, cpuInput, step, type Action, type PlayableFighterId as FighterId, type Mode, type CombatState } from './core';
-import { render } from './render';
+import { PHONE_SMALLEST_TEXT, render, setSmallestText } from './render';
 import { ensurePowerArt } from './powerArt';
 import { playRetainCallout, setRetainPlayer } from './characterVoice';
 import { createRoundPresentation, advanceRoundPresentation, beginRoundOutro, type RoundPresentation } from './animationEvents';
-import { STAGES, setStage, loadStageArt, loadStagePreviews, getStageArtStatus, type StageId } from './stage';
+import { STAGES, STAGE_IMAGE_CACHE_SMALL, setStage, setStageImageCache, loadStageArt, loadStagePreviews, getStageArtStatus, type StageId } from './stage';
 import { STAGE_ZONES, stageZone } from './stageGroups';
 import {STORY_ENCOUNTERS} from './storyProgress';
 import {saveBeforeLeaving,storyProgress} from './accountProgress';
-import {storyLocationForEncounter,loadStoryLocation,setActiveStoryLocation} from './stageVariants';
+import {STORY_IMAGE_CACHE_SMALL,storyLocationForEncounter,loadStoryLocation,setActiveStoryLocation,setStoryImageCache} from './stageVariants';
 import {bossFightInput,bossKeyInput,drawMovingStoryBoss,drawStoryBossAttacks,drawStoryBossPose,loadStoryBossArt,startStoryBoss,stepStoryBoss,storyBossPlayerPose,storyBossTitle,type StoryBoss,type BossForm} from './storyBoss';
 import {createStoryAnimation,storyAnimationPlan} from './storyAnimation';
 import { createStoryMode } from './storyMode';
@@ -78,6 +78,7 @@ const padDefaults: Partial<Record<Action, number>> = PAD_DEFAULTS;
 const labels: Record<Action, string> = { left: 'Move left', right: 'Move right', up: 'Jump', down: 'Crouch', light: 'Light', medium: 'Medium', heavy: 'Finisher', launcher: 'Launcher', bolt: 'Ranged power', grab: 'Grab', special: 'Team special', block: 'Block', dash: 'Dash (or double-tap ← / →)' };
 // Phones: no accidental zoom or scroll, and a canvas no larger than the device can fill smoothly.
 installPageGuards();
+if (deviceClass() === 'phone') setSmallestText(PHONE_SMALLEST_TEXT);
 // Player 1 and player 2 (local versus) each have their own keyboard and gamepad mappings,
 // saved with the left-stick dead zone on this browser (src/controlsStorage.ts).
 const controlsStore = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -88,6 +89,8 @@ let stickDeadzone = savedControls.stickDeadzone;
 const graphics = createGraphics(canvas, ctx, controlsStore, undefined, () => showGraphicsLevel());
 /** Settings shows the choice, and what Automatic made of it on this device. */
 function showGraphicsLevel() {
+    // Safari has no canvas filters, so its fighters never flashed when hit; on Low the filter costs too much.
+    setAdditiveHitFlash(!('filter' in ctx) || graphics.quality === 'low');
     $<HTMLSelectElement>('graphics-level').value = graphics.setting;
     $('graphics-note').textContent = graphics.note;
 }
@@ -365,13 +368,19 @@ const lockedFighter=(id:FighterId)=>fighterLockReason(id,storyProgress.isUnlocke
  * loading once a pick has settled for a moment, so they are usually ready by Start;
  * picks the player has already moved past are never loaded. */
 const PICK_SETTLE_MS=300;
+/** The player asked the browser to save data: nothing is fetched on a guess, only when Start Fight is pressed. */
+const savesData=readDeviceHints().saveData;
+/** Touch devices and players saving data do not download the default rival before anyone chose it. */
+const loadsLate=savesData||deviceClass()!=='desktop';
+// An iPhone reloads a page that holds too much decoded art: keep the match and little else.
+if(lowMemory()){setPoseAtlasCache(POSE_ATLAS_CACHE_SMALL);setStageImageCache(STAGE_IMAGE_CACHE_SMALL);setStoryImageCache(STORY_IMAGE_CACHE_SMALL,true);}
 let pickPrefetch:ReturnType<typeof setTimeout>|undefined,pickGeneration=0;
 async function prepareSelectionArt(ids:FighterId[]):Promise<void>{
     const generation=++pickGeneration;
     clearTimeout(pickPrefetch);
     await ensurePosePreviews(ids);
     // An earlier pick's preview can finish after a later pick started: only the latest arms the prefetch.
-    if(generation!==pickGeneration)return;
+    if(generation!==pickGeneration||savesData)return;
     pickPrefetch=setTimeout(()=>{audio.prepareFighters(ids);void ensurePoseAtlases(ids).catch(error=>console.warn('Fighter art prefetch failed; Start will retry.',error));},PICK_SETTLE_MS);
 }
 const partnerPicker=createPartnerPicker(canPlayFighter);
@@ -382,6 +391,9 @@ const selection = createSelectionMenu({
 async function chooseFightPartner(setup:SelectionSetup){
     noteMissingControls(setup.mode);
     if(setup.mode==='online'||setup.mode==='online-wager'){await launchSelection(setup);return;}
+    // Start Fight settled who fights and where: load it while the player chooses a partner.
+    const pair=[setup.fighter,setup.opponent];audio.prepareFighters(pair);
+    void Promise.all([ensurePoseAtlases(pair),loadStageArt([setup.stage])]).catch(()=>undefined);
     const partner=await partnerPicker.choose(setup.fighter,setup.partner);
     if(!partner)return;
     // A story fight still loading gives way to this one.
@@ -404,7 +416,7 @@ let controllerAudioHinted=false;
  */
 function hintControllerAudio(){
  if(controllerAudioHinted)return;controllerAudioHinted=true;
- window.setTimeout(()=>guardAudio(()=>{if(audio.status().context!=='running')hubToast('Sound is off',' Browsers start sound only after a key press or a click. Press any key or click once to turn it on.');},'controllerHint'),800);
+ window.setTimeout(()=>guardAudio(()=>{if(audio.status().context!=='running')hubToast('Sound is off',touchFirst?' The browser starts sound only after a tap. Tap the screen once to turn it on.':' Browsers start sound only after a key press or a click. Press any key or click once to turn it on.');},'controllerHint'),800);
 }
 /** Whether any controller button or direction was held last frame: the unlock is tried on each new press, not every frame. */
 let padAudioHeld=false;
@@ -597,7 +609,7 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
     const sceneryLoad=scenery?loadStoryLocation(scenery).then(()=>true,error=>{console.warn('Story scenery unavailable; using the original arena.',error);return false;}):Promise.resolve(false);
     const stageLoad=sceneryLoad.then(ok=>ok?undefined:loadStageArt([setup.stage]));
     // Usually already prefetched; otherwise the rest of the bodies load now.
-    const fightersLoad=Promise.all([ensurePoseAtlases(requiredFighters,{pin:true}),ensurePowerArt()]).then(()=>null,(error:unknown)=>({error}));
+    const fightersLoad=Promise.all([ensurePoseAtlases(requiredFighters,{pin:true}),ensurePowerArt(requiredFighters.map(id=>COMBAT_STYLES[id].projectile.shape))]).then(()=>null,(error:unknown)=>({error}));
     const storyLoad=(async()=>{
         const bossArt=plan.form?await loadStoryBossArt(plan.form):null;
         await storyAnimation.load(plan);
@@ -1022,7 +1034,7 @@ $('defaults').onclick = () => {
     stickDeadzone = LEFT_STICK_DEADZONE; syncDeadzone();
     resolveKeyConflicts(keys, keys2); remapping = null; save(controlsPlayer); updateControls();
 };
-// ---- Controller settings: left-stick dead zone (both players and the menus) and the fixed keys and buttons ----
+// ---- Controller settings: left-stick dead zone (both players and the menus) and the fixed keys and buttons (phone.css shows the touch column in place of the keyboard's) ----
 const deadzoneSlider = $<HTMLInputElement>('stick-deadzone');
 function syncDeadzone() {
     padInput.deadzone = stickDeadzone;
@@ -1033,7 +1045,7 @@ deadzoneSlider.oninput = () => { stickDeadzone = clampDeadzone(Number(deadzoneSl
 syncDeadzone();
 $('fixed-controls').replaceChildren(...FIXED_CONTROLS.map(row => {
     const line = document.createElement('div'); line.className = 'binding-row fixed-row';
-    for (const text of [row.action, row.keyboard, row.controller]) { const cell = document.createElement('span'); cell.textContent = text; line.append(cell); }
+    for (const text of [row.action, row.keyboard, row.controller, row.touch]) { const cell = document.createElement('span'); cell.textContent = text; line.append(cell); }
     return line;
 }));
 // ---- Full screen: every menu's toggle (the Fullscreen API needs the click or key press itself) ----
@@ -1470,7 +1482,7 @@ async function beginOnline(match: OnlineMatch, fighters: [FighterId, FighterId],
     audio.prepareFighters(fighters); audio.prepareBed(fightBedForZone(stageZone(stage)));
     await Promise.all([
         loadStageArt([stage]),ensurePoseAtlases(fighters,{pin:true}).catch(()=>undefined),
-        ensurePowerArt().catch(()=>undefined),
+        ensurePowerArt(fighters.map(id=>COMBAT_STYLES[id].projectile.shape)).catch(()=>undefined),
     ]);
     if (match !== online || !match.session) return;
     chosen = fighters[0]; opponent = fighters[1]; mode = 'versus';
@@ -1816,8 +1828,17 @@ $('start').textContent='Loading fighter sprites…';
 // The menu is ready once the default picks' standing poses are in (one small image each);
 // Start Fight loads the full bodies itself. Resume plays the demo bodies, so it waits for them.
 let bootArtFailed=false,bootArtReady=false;
-ensurePosePreviews(['highsproto','vela']).then(()=>{if(!bootArtFailed)selection.setReady(true);}).catch(error=>console.warn('Standing previews unavailable; waiting for the full bodies.',error));
-ensurePoseAtlases(['highsproto','vela'],{pin:true}).then(()=>{bootArtReady=true;if(!online){$('start').removeAttribute('disabled');$('start').textContent='Resume';}selection.setReady(true);}).catch(error=>{bootArtFailed=true;const message='Fighter art could not load. Restart the local server and reload.';$('overlay-copy').textContent=message;selection.setReady(false,message);crashGuard.report(error,'boot');});
+const bootPicks:FighterId[]=['highsproto','vela'];
+const bootDone=()=>{bootArtReady=true;if(!online){$('start').removeAttribute('disabled');$('start').textContent='Resume';}selection.setReady(true);audio.preload();},bootBroke=(error:unknown)=>{bootArtFailed=true;const message='Fighter art could not load. Restart the local server and reload.';$('overlay-copy').textContent=message;selection.setReady(false,message);crashGuard.report(error,'boot');};
+if(loadsLate){
+    // The menu needs the standing poses only, and Start Fight loads both fighters itself. Once the menu is up, the default
+    // player's own bodies follow (story fights use them too) unless another pick came first.
+    ensurePosePreviews(bootPicks).catch(error=>{console.warn('Standing previews unavailable; waiting for the full bodies.',error);return ensurePoseAtlases(bootPicks);})
+        .then(()=>{bootDone();if(!savesData&&!pickGeneration)pickPrefetch=setTimeout(()=>{void ensurePoseAtlases([bootPicks[0]]).catch(()=>undefined);},PICK_SETTLE_MS);}).catch(bootBroke);
+}else{
+    ensurePosePreviews(bootPicks).then(()=>{if(!bootArtFailed)selection.setReady(true);}).catch(error=>console.warn('Standing previews unavailable; waiting for the full bodies.',error));
+    ensurePoseAtlases(bootPicks,{pin:true}).then(bootDone).catch(bootBroke);
+}
 document.fonts.load('600 16px "Pixelify Sans"').then(()=>selection.refresh());
 // The zone rail shows one preview per zone; the open zone's own stages load with the menu (selectionMenu.ts).
 loadStagePreviews(STAGE_ZONES.map(zone=>zone.id)).then(()=>selection.refresh()).catch(error=>console.warn('Stage preview uses local fallback.',error));
