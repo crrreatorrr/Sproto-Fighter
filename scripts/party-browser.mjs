@@ -24,6 +24,12 @@ function lookAtCard() {
     if (el.scrollWidth > el.clientWidth + 2) found.push(`${el.id || 'the text'} is cut off`);
     if (!top || !el.contains(top) && !top.contains(el)) found.push(`${el.id || 'the text'} is covered by ${top?.id || top?.className}`);
   }
+  // On the story map the way to the next fight stays whole.
+  const next = card.dataset.place === 'story' ? document.querySelector('.campaign-rival button') : null;
+  if (next?.getClientRects().length) {
+    const r = next.getBoundingClientRect();
+    for (const y of [r.top + 4, r.bottom - 4]) if (!next.contains(document.elementFromPoint((r.left + r.right) / 2, y))) found.push(`"${next.textContent.trim()}" is not whole`);
+  }
   const over = card.getBoundingClientRect(), scope = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.getElementById('app');
   const scrolls = el => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return true; return document.scrollingElement.scrollHeight > innerHeight + 1; };
   for (const el of scope.querySelectorAll('button, select, input')) {
@@ -244,10 +250,18 @@ const checks = {
       await settle(page);
       if (place === 'overlay') {
         // Go: by the game's own way to the hub.
-        await hand.press('#party-go', 'up', 'down');
+        await hand.press('#party-go', 'up', 'down').catch(error => { if (!/destroyed|navigation/.test(error.message)) throw error; });
         await page.waitForURL(/\/hub\/#from=sproto-fighter$/, { timeout: 30000 });
       } else {
-        await hand.press('#party-stay', ...(place === 'select' ? ['up', 'right'] : ['up', 'down', 'right']));
+        if (by === 'touch') await page.tap('#party-stay');
+        else {
+          if (place === 'select') { await hand.go('#party-go', 'up'); await hand.push('right'); }
+          // The map keeps the arrows of a keyboard to itself. There Tab leads through the dialog, as ever.
+          else if (by === 'keys') for (let i = 0; i < 60 && (await focus()) !== 'party-stay'; i++) await page.keyboard.press('Tab');
+          else await hand.go('#party-stay', 'up', 'down');
+          assert.equal(await focus(), 'party-stay', `${by} reaches Stay here`);
+          await hand.push('yes');
+        }
         await page.waitForFunction(() => document.getElementById('party-card').hidden);
         await page.waitForTimeout(300);
         assert.deepEqual(calls(made, 'party.stay', 'player-2').at(-1), { travelId: party.travel.travelId });
