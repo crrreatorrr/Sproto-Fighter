@@ -13,7 +13,8 @@ export async function duelHub(chromium, setup = {}) {
     const [{ FakeDuelHub, TICK_MS, OP }, game, { SIM_VERSION }] = await Promise.all(['/tests/fake-duel-hub.ts', '/src/net/serverEntry.ts', '/src/net/simVersion.ts'].map(file => server.ssrLoadModule(file)));
     browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
     const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
-    const state = { hub: null, mock: null, newHub: options => { state.hub = new FakeDuelHub({ sim: SIM_VERSION, fighters: game.PLAYABLE_FIGHTERS, game, ...setup, ...options }); return state.hub; } };
+    // `slow`: a promise that every answer of the mock waits for.
+    const state = { hub: null, mock: null, slow: null, newHub: options => { state.hub = new FakeDuelHub({ sim: SIM_VERSION, fighters: game.PLAYABLE_FIGHTERS, game, ...setup, ...options }); return state.hub; } };
     state.newHub();
     /** Two friends whose party has just gone to this game: `{ page, others, travelId, hub }`, as in the SDK's mock. */
     const trip = async options => {
@@ -77,6 +78,7 @@ export async function duelHub(chromium, setup = {}) {
         if (player.offline || state.hub.silent) return route.abort().catch(() => {});
         const call = decodeURIComponent(new URL(request.url()).pathname.split('/').pop());
         if (hash !== null && !call.startsWith('fighter.')) {
+          await state.slow;
           const answer = await fromMock(new URL(request.url()).pathname, (request.headers().authorization ?? '').replace(/^Bearer /, ''), JSON.parse(request.postData() || '{}'));
           return answer ? route.fulfill({ status: answer.status, headers, contentType: 'application/json', body: JSON.stringify(answer.body) }).catch(() => {}) : route.abort().catch(() => {});
         }

@@ -52,12 +52,13 @@ const roomOf = () => [...qa.state.hub.matches.values()].at(-1);
 /** The seconds of the hub go by without waiting for them. */
 const later = seconds => { for (let at = 0; at < seconds * 1000; at += qa.TICK_MS) qa.state.hub.step(); };
 
-/** From the fighter select into a round against the CPU. */
-const fight = async page => {
+/** From the fighter select into a round against the CPU. `loading` runs as soon as the round is on its way. */
+const fight = async (page, loading = () => {}) => {
   await page.evaluate(() => document.getElementById('start-fight').click());
   await page.waitForSelector('#partner-confirm', { state: 'visible' });
   await settle(page);
   await page.evaluate(() => document.getElementById('partner-confirm').click());
+  loading();
   await page.waitForSelector('.versus-skip', { state: 'visible', timeout: 90000 });
   await page.evaluate(() => document.querySelector('.versus-skip').click());
   await page.waitForFunction(() => window.neonRelay.snapshot().frame > 30, null, { timeout: 120000 });
@@ -101,7 +102,7 @@ const checks = {
     await settle(ada.page);
     await ada.page.click('#start'); await bea.page.tap('#start');
     for (const { page } of [ada, bea]) await page.waitForFunction(() => document.getElementById('overlay').hidden && window.neonRelay.snapshot().frame > 0 && window.neonRelay.snapshot().frame < 2000, null, { timeout: 120000 });
-    assert.deepEqual(qa.state.hub.tickets.map(ticket => ticket.properties.rematch), [room.id.split('.')[0], room.id.split('.')[0]], 'an ordinary rematch');
+    assert.deepEqual(qa.state.hub.tickets.map(ticket => ticket.properties.rematch), Array(2).fill(room.id.split('.')[0].replace(/[^a-zA-Z0-9]/g, '')), 'an ordinary rematch');
     // That trip is over: a reload is the normal title.
     await bea.page.reload(); await bea.ready();
     await bea.page.waitForTimeout(2500);
@@ -189,13 +190,12 @@ const checks = {
 
   async 'a fight that has begun is not taken away'() {
     for (const [by, width, height] of HANDS) {
-      const made = await qa.trip({ state: 'wait' });
+      const made = await qa.trip();
+      // The hub is slow, and this player has pressed Fight before it has said anything.
+      let answer;
+      qa.state.slow = new Promise(done => { answer = done; });
       const ada = await come(made, made.page, { width, height, touch: by === 'touch', script: by === 'pad' ? PAD : undefined }), { page } = ada, hand = steer(ada, by);
-      await seen(page, part('no'));
-      await settle(page);
-      // This player pressed Fight before the hub had answered: the line about the party came later, and is not over the fight.
-      await page.evaluate(() => document.getElementById('friend-dialog').close());
-      await fight(page);
+      await fight(page, answer);
       await says(page, part('status'), /^You came here for a duel with Player 2\. Join it now\? What you are doing here ends\. What you have won so far stays\.$/, 60000);
       await check(page, `ask-${by}`, { sizes: SIZES });
       await settle(page);
@@ -218,7 +218,7 @@ const checks = {
       // The other one leads the party. This page came with it, played alone, and is still here.
       const ada = await come(made, made.others[0], { width, height, touch: by === 'touch', script: by === 'pad' ? PAD : undefined }), { page } = ada, hand = steer(ada, by);
       await page.waitForTimeout(700);
-      const shown = () => page.evaluate(() => { const card = document.getElementById('party-card'); return !card.hidden && !!card.getClientRects().length; });
+      const shown = () => page.evaluate(() => { const card = document.getElementById('party-card'); return !!card && !card.hidden && !!card.getClientRects().length; });
       if (place === 'story') { await page.evaluate(() => document.getElementById('story-worlds').click()); await page.waitForSelector('#journey-dialog[open]'); }
       if (place === 'overlay') { await settle(page); await fight(page); }
       const focus = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName), before = await focus();
