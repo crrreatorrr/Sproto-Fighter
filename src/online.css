@@ -59,6 +59,8 @@
 #party-card[data-place=select] { flex: none; align-self: center; width: 100%; max-width: 620px; margin-bottom: 6px; padding-block: 5px; }
 #party-card[data-place=overlay] { margin: 0 auto 10px; max-width: 520px; }
 #party-card[data-place=story] { position: sticky; z-index: 5; top: 0; margin: 0 0 10px; }
+/* The story map has no height to spare: the card takes the place of the fighter's words, and the next fight stays in sight. */
+#journey-dialog:has(.campaign):has(#party-card:not([hidden])) #journey-copy { display: none; }
 
 /* The keyboard of a phone or tablet is open: the field stays in the part of the screen that can be seen. */
 #app#app #friend-dialog.typing { top: calc(var(--seen-top, 0px) + 4px); bottom: auto; margin-block: 0; height: auto; max-height: calc(var(--seen-height, 100dvh) - 8px); display: flex; flex-direction: column; }
