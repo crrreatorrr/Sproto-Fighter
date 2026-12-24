@@ -440,6 +440,15 @@ a result the server verified. Tickets have no real-money value.
 
 - Settings → Online sets the input delay (2 frames by default; raise it on
   unstable connections).
+- **Online · Play a friend with a code** makes a room and shows a code of six
+  characters, or joins one with the friend's code. Both press **Ready**; no Tickets
+  are staked. The room survives a reload and a lost connection of up to two
+  minutes, the code waits ten minutes for the friend, and afterwards both have two
+  minutes to be ready. After the fight **Change fighter** and **Rematch →** keep
+  the two together (`src/friendDialog.ts`, `src/net/duelRoom.ts`).
+- With an online mode chosen, the fighter select shows the player's online record;
+  it opens the last ten duels (`src/recordDialog.ts`). The hub keeps the record.
+  Both appear only when the hub knows them (`src/onlineMenu.ts`).
 - The status line shows the link (DIRECT or RELAYED), ping and rollback frames.
 - Only the five Relic fighters depend on the hub account. When the hub cancels a
   duel because a player has not unlocked their pick (`fighter_locked`), the game

@@ -9,8 +9,8 @@ import { drawSelectionPose } from './poseAtlas';
 import { STAGES, drawStagePreview, loadStagePreviews, type StageId } from './stage';
 import { uiSound } from './uiSounds';
 import { deviceClass } from './deviceProfile';
-/** Simulation modes, the Tutorial (six guided lessons on the dummy), Training (a standing dummy with the hitbox overlay and route recorder) and the two online choices (matchmaking on the hub). */
-export type MenuMode = Mode | 'tutorial' | 'training' | 'online' | 'online-wager';
+/** Simulation modes, the Tutorial (six guided lessons on the dummy), Training (a standing dummy with the hitbox overlay and route recorder) and the online choices: two that find an opponent on the hub, and a friend's room (onlineMenu.ts offers it when the hub has rooms). */
+export type MenuMode = Mode | 'tutorial' | 'training' | 'online' | 'online-wager' | 'online-friend';
 /** Classic is one untimed round. Best of 3 adds the 60-second clock, counter-hits, the defense meter and just-defend. */
 export type MatchRules = 'classic' | 'bo3';
 export const rulesApply = (mode: MenuMode): boolean => mode === 'cpu' || mode === 'versus';
@@ -98,8 +98,8 @@ export function createSelectionMenu(hooks:{start:(setup:SelectionSetup)=>void;pr
  function launchState(){
   const locked=!canSelect(setup.fighter);
   el<HTMLButtonElement>('start-fight').disabled=!ready||artLoading||locked;
-  el('start-fight').textContent=locked?'UNLOCK IN STORY':artLoading||(!ready&&!loadFailed)?'LOADING FIGHTERS…':ready?'START FIGHT':'FIGHTERS UNAVAILABLE';
-  el('selection-loading').textContent=locked?`${ROSTER[setup.fighter].name} is locked for P1. Preview only — ${lockedWhy(setup.fighter)} Or choose an unlocked fighter.`:artLoading?'Loading selected fighters…':ready?(setup.mode==='versus'&&deviceClass()!=='desktop'?'Player 2 needs a controller or a keyboard connected to this device.':setup.rules==='bo3'&&rulesApply(setup.mode)?'Ready · Best of 3 · 60-second rounds · Counter-hits and defense meter':setup.mode==='training'?'Ready · Training · Hitboxes and frame data on a standing dummy':setup.mode==='tutorial'?'Ready · Tutorial · Block, chain, throw, dash cancel, jump cancel, Team Special':'Ready · Offline 1v1 · No round timer'):'Loading installed fighter sprites…';
+  el('start-fight').textContent=locked?'UNLOCK IN STORY':artLoading||(!ready&&!loadFailed)?'LOADING FIGHTERS…':ready?(setup.mode==='online-friend'?'PLAY A FRIEND':'START FIGHT'):'FIGHTERS UNAVAILABLE';
+  el('selection-loading').textContent=locked?`${ROSTER[setup.fighter].name} is locked for P1. Preview only — ${lockedWhy(setup.fighter)} Or choose an unlocked fighter.`:artLoading?'Loading selected fighters…':ready?(setup.mode==='versus'&&deviceClass()!=='desktop'?'Player 2 needs a controller or a keyboard connected to this device.':setup.rules==='bo3'&&rulesApply(setup.mode)?'Ready · Best of 3 · 60-second rounds · Counter-hits and defense meter':setup.mode==='training'?'Ready · Training · Hitboxes and frame data on a standing dummy':setup.mode==='tutorial'?'Ready · Tutorial · Block, chain, throw, dash cancel, jump cancel, Team Special':setup.mode==='online-friend'?'Ready · Make a room for a friend, or type their code':'Ready · Offline 1v1 · No round timer'):'Loading installed fighter sprites…';
  }
  async function prepareSelection(){
   if(!hooks.prepare)return;
@@ -127,7 +127,8 @@ export function createSelectionMenu(hooks:{start:(setup:SelectionSetup)=>void;pr
  const si=stageButtons.indexOf(active as HTMLButtonElement);if(si>=0){if(direction==='up'){zoneButtons.find(b=>b.dataset.zone===stageZone(setup.stage))?.focus();return;}if(direction==='down'){el('mode').focus();return;}if((direction==='left'&&si===0)||(direction==='right'&&si===stageButtons.length-1)){el('random-stage').focus();return;}stageButtons[si+(direction==='left'?-1:1)].focus();return;}
  if(active===el('random-stage')){if(direction==='up'){el('story-worlds')?.focus();return;}if(direction==='down'){zoneButtons.find(b=>b.dataset.zone===stageZone(setup.stage))?.focus();return;}zoneButtons[direction==='left'?zoneButtons.length-1:0].focus();return;}
  // Launch controls, top to bottom. Disabled ones (difficulty outside CPU, rules outside CPU / versus, a locked God Mode) are skipped.
- const launch=(['mode','cpu-difficulty','rules','god-mode','start-fight'] as const).map(id=>el<HTMLInputElement>(id)).filter(control=>!control.disabled||control.id==='start-fight'||control.id==='mode');
+ // The player's online record stands after the mode while it is shown (onlineMenu.ts).
+ const launch=(['mode','duel-record','cpu-difficulty','rules','god-mode','start-fight'] as const).map(id=>el<HTMLInputElement>(id)).filter(control=>control&&(control.id!=='duel-record'||!control.hidden)&&(!control.disabled||control.id==='start-fight'||control.id==='mode'));
  const li=launch.indexOf(active as HTMLInputElement);
  if(li>=0){
   const isStart=active===el('start-fight');

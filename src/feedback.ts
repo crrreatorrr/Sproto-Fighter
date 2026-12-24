@@ -34,7 +34,7 @@ export interface FeedbackSnapshot {
   screen: 'menu' | 'fight';
   mode: 'cpu' | 'versus' | 'guard' | 'dummy';
   story: { stage: string; encounter: number; bout: number } | null;
-  online: { seat: number; wager: boolean; phase: string; link?: string; pingMs?: number | null; rollback?: number } | null;
+  online: { seat: number; wager: boolean; friends?: boolean; phase: string; link?: string; pingMs?: number | null; rollback?: number } | null;
   stage: string;
   stageName: string;
   /** Simulation frame of the current round (60 per second). */
@@ -59,7 +59,7 @@ const round1 = (n: number) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : 0)
 
 /** The mode name stored with a note: story, arcade, versus, training-…, online. */
 export function feedbackMode(s: Pick<FeedbackSnapshot, 'screen' | 'mode' | 'story' | 'online'>): string {
-  if (s.online) return s.online.wager ? 'online-wager' : 'online';
+  if (s.online) return s.online.wager ? 'online-wager' : s.online.friends ? 'online-friend' : 'online';
   if (s.screen === 'menu') return 'menu';
   if (s.story) return 'story';
   if (s.mode === 'versus') return 'versus';

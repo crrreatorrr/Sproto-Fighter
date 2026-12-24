@@ -1,0 +1,577 @@
+// The player's online record and Play a friend, in real pages against a stand-in hub (scripts/lib/duel-hub-pages.mjs):
+// one whole room duel with two pages, the ways a room goes wrong, mouse, touch, keyboard and controller, and every new
+// screen at five sizes. ROOM_SHOTS=<folder> keeps the pictures.
+import assert from 'node:assert/strict';
+let chromium;
+try { ({ chromium } = await import('playwright')); } catch { console.log('SKIP: playwright not installed.'); process.exit(0); }
+const { duelHub } = await import('./lib/duel-hub-pages.mjs');
+const only = process.argv[2];
+const PHONES = [[320, 568], [568, 320], [667, 375], [390, 844]];
+const LONG = 'WWWWWWWWWWWWWWWWWWWWWWWW';
+
+/** Runs in the page: what is wrong with the screen as it stands, for a finger or a mouse. */
+function look() {
+  const found = [], wide = innerWidth, tall = innerHeight;
+  const scope = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('#overlay:not([hidden])') ?? document.getElementById('app');
+  const name = el => `${el.id || el.dataset.part || el.className || el.tagName} "${(el.textContent || '').trim().slice(0, 24)}"`;
+  const outer = scope.getBoundingClientRect();
+  if (scope.matches('dialog') && (outer.left < -.5 || outer.top < -.5 || outer.right > wide + .5 || outer.bottom > tall + .5)) found.push(`the dialog leaves the screen: ${[outer.left, outer.top, outer.right, outer.bottom].map(Math.round)}`);
+  if (scope.matches('dialog') && scope.scrollWidth > scope.clientWidth + 1) found.push('the dialog scrolls sideways');
+  const scrolls = el => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return true; return false; };
+  // The fighter select and the result screen have checks of their own: here only what this feature adds to them.
+  const mine = scope.matches('dialog') ? 'button, input' : '#duel-record, #mode, #start-fight, #overlay-fighter, #start, #overlay-select';
+  for (const el of scope.querySelectorAll(mine)) {
+    if (!el.getClientRects().length || el.closest('[hidden]')) continue;
+    if (scrolls(el)) el.scrollIntoView({ block: 'nearest' });
+    const r = el.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+    if (r.height < 43.5 && (matchMedia('(pointer: coarse)').matches || !['mode', 'overlay-select'].includes(el.id))) found.push(`${name(el)} is ${Math.round(r.height)}px tall`);
+    if (el.matches('button') && el.scrollWidth > el.clientWidth + 2) found.push(`${name(el)} cuts its label off`);
+    if (r.left < -1 || r.top < -1 || r.right > wide + 1 || r.bottom > tall + 1) found.push(`${name(el)} is off the screen: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+    const top = document.elementFromPoint(x, y);
+    if (!el.disabled && top && !el.contains(top) && !top.contains(el)) found.push(`${name(el)} lies under ${name(top)}`);
+  }
+  if (scope.matches('dialog')) for (const el of scope.querySelectorAll('p, h2, span, strong, em, label')) {
+    if (!el.textContent.trim() || !el.getClientRects().length) continue;
+    const r = el.getBoundingClientRect();
+    if (r.left < outer.left - 1 || r.right > outer.right + 1 || el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== 'inline') found.push(`${name(el)} runs out of the dialog`);
+    if (parseFloat(getComputedStyle(el).fontSize) < 12) found.push(`${name(el)} is too small to read`);
+  }
+  scope.scrollTop = 0;
+  return found;
+}
+
+const qa = await duelHub(chromium);
+const problems = [];
+let hub = qa.state.hub;
+const part = name => `#friend-dialog [data-part=${name}]`;
+const text = (page, selector) => page.evaluate(s => document.querySelector(s)?.textContent ?? null, selector);
+const seen = (page, selector) => page.waitForFunction(s => { const el = document.querySelector(s); return !!el && !el.closest('[hidden]') && el.getClientRects().length > 0; }, selector, { timeout: 30000 });
+const says = (page, selector, pattern, timeout = 30000) => page.waitForFunction(([s, source]) => new RegExp(source).test(document.querySelector(s)?.textContent ?? ''), [selector, pattern.source], { timeout })
+  .catch(async () => assert.match(String(await text(page, selector)), pattern));
+/** Longer than the half second in which a new screen ignores presses. */
+const settle = page => page.waitForTimeout(650);
+const warns = page => page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; });
+async function check(page, screen, sizes = null) {
+  for (const [width, height] of sizes ?? [null].map(() => { const { width, height } = page.viewportSize(); return [width, height]; })) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(200);
+    for (const problem of await page.evaluate(look)) problems.push(`${width}x${height} ${screen}: ${problem}`);
+    if (process.env.ROOM_SHOTS) await page.screenshot({ path: `${process.env.ROOM_SHOTS}/${width}x${height}-${screen}.png` });
+  }
+}
+/** To the dialog, by the menu's own way. */
+async function friends(player, press = 'click') {
+  const { page } = player;
+  await page.waitForSelector('#mode option[value=online-friend]', { state: 'attached', timeout: 30000 });
+  await page.selectOption('#mode', 'online-friend');
+  await page[press]('#start-fight');
+  await seen(page, part('create'));
+  await settle(page);
+}
+async function create(player, press = 'click') {
+  await player.page[press](part('create'));
+  await seen(player.page, part('code'));
+  await says(player.page, part('status'), /Send this code/);
+  await settle(player.page);
+  return text(player.page, part('code'));
+}
+async function join(player, code, press = 'click') {
+  await player.page.fill('#friend-code', code);
+  await player.page[press](part('join'));
+  await seen(player.page, part('ready'));
+  await says(player.page, part('status'), /is here/);
+  await settle(player.page);
+}
+const sentBy = (id, op) => hub.sent.filter(message => message.user === id && message.op === op).map(message => message.body);
+const joinCalls = id => hub.calls.filter(call => call.user === id && call.id === 'fighter.room_join' && call.body.code).length;
+const roomOf = id => [...hub.matches.values()].filter(match => match.room && match.players[0] === id).at(-1);
+
+const checks = {
+  async 'an older hub keeps the old menu'() {
+    hub = qa.state.newHub({ rooms: false, records: false });
+    const ada = await qa.open('ada'), { page } = ada;
+    // The page has asked for both, and been told that there is no such call.
+    for (let i = 0; i < 100 && hub.calls.length < 3; i++) await page.waitForTimeout(100);
+    assert.deepEqual(hub.calls.map(call => call.id).sort(), ['fighter.record', 'fighter.room_create', 'fighter.room_join']);
+    await page.waitForTimeout(500);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#mode option')].map(option => option.value)), ['cpu', 'tutorial', 'dummy', 'guard', 'training', 'versus', 'online', 'online-wager']);
+    await page.selectOption('#mode', 'online');
+    assert.equal(await page.isVisible('#duel-record'), false);
+    assert.equal(await text(page, '#start-fight'), 'START FIGHT');
+    assert.deepEqual(ada.errors, []);
+    await ada.close();
+    // A hub with the record and without rooms offers only what it has.
+    hub = qa.state.newHub({ rooms: false });
+    const bea = await qa.open('bea');
+    await bea.page.selectOption('#mode', 'online');
+    await says(bea.page, '#duel-record', /No online duels yet/);
+    await bea.page.waitForTimeout(500);
+    assert.equal(await bea.page.locator('#mode option[value=online-friend]').count(), 0);
+    await bea.close();
+  },
+
+  async 'a hub that answers late is asked again'() {
+    hub = qa.state.newHub();
+    hub.silent = true;
+    const ada = await qa.open('ada'), { page } = ada;
+    await page.waitForTimeout(1500);
+    await page.selectOption('#mode', 'online');
+    assert.equal(await page.isVisible('#duel-record'), false, 'not shown on a guess');
+    assert.equal(await page.locator('#mode option[value=online-friend]').count(), 0);
+    hub.silent = false;
+    await seen(page, '#duel-record');
+    await page.waitForSelector('#mode option[value=online-friend]', { state: 'attached', timeout: 30000 });
+    assert.equal(hub.matches.size, 0, 'asking makes no room');
+    await ada.close();
+  },
+
+  async 'the record'() {
+    hub = qa.state.newHub();
+    const touch = await qa.open('ada', { width: 390, height: 844, touch: true }), desk = await qa.open('ada');
+    for (const { page } of [touch, desk]) {
+      await page.waitForTimeout(500);
+      assert.equal(await page.isVisible('#duel-record'), false, 'only the online choices show it');
+      await page.selectOption('#mode', 'online');
+      await says(page, '#duel-record', /^Your record: No online duels yet$/);
+    }
+    await check(touch.page, 'select-no-record', PHONES);
+    await desk.page.click('#duel-record');
+    await seen(desk.page, '#record-dialog');
+    await check(desk.page, 'record-empty');
+    await settle(desk.page);
+    await desk.page.keyboard.press('Escape');
+    // Ten duels, with the longest name an account can have, and one whose account is gone.
+    const reasons = ['verified', 'forfeit', 'time_up', 'draw'];
+    hub.records = Array.from({ length: 21 }, (_, i) => ({ players: ['ada', 'bea'], names: ['ada', i === 1 ? '' : i % 3 ? 'bea' : LONG], fighters: ['rivet', 'vaudream'], winner: reasons[i % 4] === 'draw' ? null : i % 2, reason: reasons[i % 4], mode: ['quick', 'room', 'wager'][i % 3], seconds: 20 + i * 13, at: Date.now() - i * 7e6 }));
+    for (const { page } of [touch, desk]) {
+      await page.reload(); await page.waitForFunction(() => window.neonRelay);
+      await page.selectOption('#mode', 'online');
+      await says(page, '#duel-record', /^Your record: 5 wins, 11 losses, 5 draws$|^Your record: \d+ wins, \d+ losses, 5 draws$/);
+      await settle(page);
+    }
+    await touch.page.tap('#duel-record'); await desk.page.click('#duel-record');
+    for (const { page } of [touch, desk]) { await seen(page, '.record-list li'); assert.equal(await page.locator('.record-list li').count(), 10); }
+    const lines = await desk.page.locator('.record-list li').allInnerTexts();
+    assert.match(lines[1], /a deleted account/);
+    assert.ok(lines.every(line => !/undefined|_|NaN/.test(line)), lines.join('\n'));
+    await check(touch.page, 'record', PHONES); await check(desk.page, 'record');
+    // Every line can be reached with the arrows.
+    await settle(desk.page);
+    for (let i = 0; i < 3; i++) await desk.page.keyboard.press('ArrowDown');
+    assert.equal(await desk.page.evaluate(() => document.activeElement.parentElement.className), 'record-list');
+    // The hub is gone: the numbers stay, and say so. A page that never had them says that, and not zero.
+    hub.silent = true;
+    await desk.page.reload(); await desk.page.waitForFunction(() => window.neonRelay);
+    hub.silent = false;
+    await desk.page.selectOption('#mode', 'online');
+    await says(desk.page, '#duel-record', /wins/, 40000);
+    hub.silent = true;
+    await desk.page.waitForTimeout(15500);
+    await desk.page.selectOption('#mode', 'cpu'); await desk.page.selectOption('#mode', 'online');
+    await says(desk.page, '#duel-record', /wins.*\(not up to date\)/);
+    await desk.page.click('#duel-record');
+    await seen(desk.page, '#record-dialog [data-part=again]');
+    assert.match(await text(desk.page, '#record-dialog [data-part=copy]'), /did not answer/);
+    await check(desk.page, 'record-old');
+    hub.silent = false;
+    await settle(desk.page);
+    await desk.page.click('#record-dialog [data-part=again]');
+    await says(desk.page, '#record-dialog [data-part=copy]', /newest first/);
+    assert.deepEqual([...touch.errors, ...desk.errors], []);
+    await touch.close(); await desk.close();
+  },
+
+  async 'a failed first read never looks like zero wins'() {
+    hub = qa.state.newHub();
+    const real = hub.rpc.bind(hub);
+    hub.rpc = (user, id, payload) => (id === 'fighter.record' ? { status: 200, body: { payload: JSON.stringify({ error: 'rate_limited' }) } } : real(user, id, payload));
+    const ada = await qa.open('ada', { width: 390, height: 844, touch: true }), { page } = ada;
+    await page.waitForTimeout(500);
+    await page.selectOption('#mode', 'online');
+    await says(page, '#duel-record', /^Your record could not be loaded\. Try again$/);
+    await check(page, 'select-record-failed', PHONES);
+    await page.tap('#duel-record');
+    await seen(page, '#record-dialog');
+    await says(page, '#record-dialog h2', /^Record not loaded$/);
+    assert.doesNotMatch(await text(page, '#record-dialog'), /0 wins|No online duels/);
+    await check(page, 'record-failed', PHONES);
+    await ada.close();
+  },
+
+  async 'every room screen at every size'() {
+    hub = qa.state.newHub();
+    // A phone's keyboard, which lies over the page: `__seen` is the part of the screen that is left.
+    const script = () => { const view = new EventTarget(); Object.defineProperties(view, { height: { get: () => window.__seen?.height ?? innerHeight }, offsetTop: { get: () => window.__seen?.top ?? 0 }, width: { get: () => innerWidth } }); Object.defineProperty(window, 'visualViewport', { value: view }); };
+    const ada = await qa.open('ada', { width: 390, height: 844, touch: true, script, recruits: qa.fighters }), bea = await qa.open('bea', { name: LONG });
+    const { page } = ada;
+    await page.waitForSelector('#mode option[value=online-friend]', { state: 'attached' });
+    await page.selectOption('#mode', 'online-friend');
+    await says(page, '#start-fight', /^PLAY A FRIEND$/);
+    await check(page, 'select-friend', PHONES);
+    await friends(ada, 'tap');
+    await check(page, 'home', PHONES);
+    // The field stays in sight with the keyboard open, and so does the word on a wrong code.
+    for (const [width, height, height2, top] of [[320, 568, 300, 0], [568, 320, 118, 40], [568, 320, 96, 0], [667, 375, 110, 0], [390, 844, 480, 0]]) {
+      await page.setViewportSize({ width, height });
+      await page.tap('#friend-code');
+      await page.evaluate(([height, top]) => { window.__seen = { height, top }; visualViewport.dispatchEvent(new Event('resize')); }, [height2, top]);
+      await page.waitForTimeout(150);
+      const covered = () => page.evaluate(() => ['#friend-code', '[data-part=join]'].map(s => document.querySelector(`#friend-dialog ${s}`).getBoundingClientRect()).filter(r => r.top < visualViewport.offsetTop - .5 || r.bottom > visualViewport.offsetTop + visualViewport.height + .5 || r.right > innerWidth).length);
+      assert.equal(await covered(), 0, `${width}x${height}: the field and Join with the keyboard open`);
+      if (process.env.ROOM_SHOTS) await page.screenshot({ path: `${process.env.ROOM_SHOTS}/${width}x${height}-typing.png` });
+      await page.keyboard.type('ab');
+      await page.keyboard.press('Enter');
+      await says(page, part('status'), /This one has 2/);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'friend-code');
+      assert.equal(await covered(), 0, `${width}x${height}: the same with a notice`);
+      const notice = await page.evaluate(() => { const r = document.querySelector('#friend-status').getBoundingClientRect(); return r.height > 0 && r.top >= visualViewport.offsetTop && r.bottom <= visualViewport.offsetTop + visualViewport.height; });
+      if (height2 >= 110) assert.ok(notice, `${width}x${height}: the notice can be read above the keyboard`);
+      if (process.env.ROOM_SHOTS) await page.screenshot({ path: `${process.env.ROOM_SHOTS}/${width}x${height}-typing-notice.png` });
+      await page.fill('#friend-code', '');
+      await page.evaluate(() => { window.__seen = undefined; document.activeElement.blur(); visualViewport.dispatchEvent(new Event('resize')); });
+    }
+    await page.fill('#friend-code', 'ZZZZZZ'); await page.tap(part('join'));
+    await says(page, part('status'), /No room has this code/);
+    await check(page, 'home-notice', PHONES);
+    await settle(page);
+    const code = await create(ada, 'tap');
+    assert.match(code, /^[2-9A-HJ-NP-Z]{6}$/);
+    await check(page, 'room-waiting', PHONES);
+    for (const [width, height] of PHONES) { await page.setViewportSize({ width, height }); await page.waitForTimeout(150); assert.equal(await page.evaluate(() => { const d = document.getElementById('friend-dialog'); return d.scrollHeight - d.clientHeight; }), 0, `${width}x${height}: the room with its code fits without scrolling`); }
+    await friends(bea);
+    await join(bea, code);
+    await says(page, part('status'), /^W+ is here\. Press Ready/);
+    await check(page, 'room-friend', PHONES); await check(bea.page, 'room-friend');
+    await settle(page);
+    await page.tap(part('change'));
+    await seen(page, '.friend-fighter');
+    await check(page, 'room-fighters', PHONES);
+    await settle(page);
+    await page.locator('.friend-fighter[data-fighter=bront]').tap();
+    await seen(page, part('ready')); await settle(page);
+    await page.tap(part('ready'));
+    await says(page, part('status'), /^You are ready/);
+    await check(page, 'room-ready', PHONES);
+    bea.offline = true; await bea.drop();
+    await says(page, part('status'), /not in the room right now/);
+    await says(bea.page, part('status'), /connection was lost/);
+    await check(bea.page, 'room-lost');
+    assert.deepEqual([...ada.errors, ...bea.errors], []);
+    await ada.close(); await bea.close();
+    const desk = await qa.open('cyd', { recruits: qa.fighters });
+    await desk.page.waitForSelector('#mode option[value=online-friend]', { state: 'attached' });
+    await desk.page.selectOption('#mode', 'online-friend');
+    await check(desk.page, 'select-friend');
+    await friends(desk); await check(desk.page, 'home');
+    await create(desk); await check(desk.page, 'room-waiting');
+    await desk.page.click(part('change')); await seen(desk.page, '.friend-fighter'); await check(desk.page, 'room-fighters');
+    await desk.close();
+  },
+
+  async 'a whole duel with two pages'() {
+    hub = qa.state.newHub();
+    // Long waits are kept, so that the check can end one without waiting for it.
+    const script = () => { const real = window.setTimeout; window.__waits = []; window.setTimeout = (run, ms, ...rest) => { if (ms >= 25000) window.__waits.push({ ms, run }); return real(run, ms, ...rest); }; };
+    const ada = await qa.open('ada', { query: '?autoplay', script, recruits: ['bront', 'zephyr'] }), bea = await qa.open('bea', { query: '?autoplay', width: 390, height: 844, touch: true, script });
+    await friends(ada);
+    const code = await create(ada);
+    // Copy.
+    await ada.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: qa.base.slice(0, -1) });
+    await ada.page.click(part('copy'));
+    await says(ada.page, part('copy'), /^Copied$/);
+    assert.equal(await ada.page.evaluate(() => navigator.clipboard.readText()), code);
+    // The creator reloads: the same room with the same code.
+    await ada.page.reload(); await ada.page.waitForFunction(() => window.neonRelay);
+    await says(ada.page, part('status'), /Send this code/);
+    assert.equal(await text(ada.page, part('code')), code);
+    assert.equal(hub.matches.size, 1);
+    await settle(ada.page);
+    await friends(bea, 'tap');
+    await join(bea, ` ${code.slice(0, 3).toLowerCase()} - ${code.slice(3).toLowerCase()}`, 'tap');
+    await says(ada.page, part('status'), /^bea is here/);
+    assert.equal(sentBy('ada', qa.OP.HELLO).length + sentBy('bea', qa.OP.HELLO).length, 0, 'nobody is ready before Ready');
+    const room = roomOf('ada');
+
+    // The host changes the fighter and is ready. A lost connection comes back, and stays ready without a press.
+    await ada.page.click(part('change')); await settle(ada.page);
+    await ada.page.click('.friend-fighter[data-fighter=bront]');
+    await says(ada.page, part('you'), /^You fight as/); await settle(ada.page);
+    assert.equal(await warns(ada.page), false, 'no browser question in a room');
+    await ada.page.click(part('ready'));
+    await says(ada.page, part('status'), /^You are ready/);
+    assert.equal(await ada.page.isVisible(part('change')), false, 'the fight can start with this fighter now');
+    await ada.drop();
+    await says(bea.page, part('status'), /ada is not in the room/);
+    await says(ada.page, part('status'), /^You are ready\. The fight starts/);
+    assert.equal(sentBy('ada', qa.OP.HELLO).length, 2, 'ready is said again after the lost connection');
+    assert.equal(room.phase, 'joining');
+
+    // The friend was ready and reloads: back in the same room, and asked for Ready again.
+    ada.offline = true; await ada.drop();
+    await says(bea.page, part('status'), /not in the room right now/);
+    await bea.page.tap(part('ready'));
+    await says(bea.page, part('status'), /You are ready\.$/);
+    await bea.page.reload(); await bea.page.waitForFunction(() => window.neonRelay);
+    await seen(bea.page, part('ready'));
+    ada.offline = false;
+    await says(bea.page, part('status'), /^ada is here\. Press Ready/);
+    await says(ada.page, part('status'), /^You are ready\. The fight starts/);
+    assert.equal(joinCalls('bea'), 1, 'the way back is the match id: the code has ended');
+    assert.equal(room.hello.has('bea'), false);
+    await settle(bea.page);
+
+    // A double tap on Ready starts the fight and presses nothing after it.
+    const box = await bea.page.locator(part('ready')).boundingBox();
+    for (let i = 0; i < 2; i++) { await bea.page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); await bea.page.waitForTimeout(90); }
+    for (const { page } of [ada, bea]) {
+      await page.waitForFunction(() => !document.getElementById('friend-dialog').open && !document.getElementById('fight-view').hidden, null, { timeout: 30000 });
+      assert.equal(await page.evaluate(() => sessionStorage.getItem('hub:sproto-fighter:room')), null, 'the note has done its work');
+    }
+    assert.equal(room.phase, 'playing');
+    for (const { page } of [ada, bea]) await page.waitForFunction(() => document.getElementById('overlay').hidden && window.neonRelay.snapshot().frame > 60, null, { timeout: 120000 });
+    assert.deepEqual([await warns(ada.page), await warns(bea.page)], [true, true], 'the browser asks before a live fight is closed');
+    if (process.env.ROOM_SHOTS) for (const [name, { page }] of Object.entries({ ada, bea })) await page.screenshot({ path: `${process.env.ROOM_SHOTS}/fight-${name}.png` });
+    for (const { page } of [ada, bea]) await page.waitForFunction(() => !document.getElementById('overlay').hidden && /You win|You lose|Double/.test(document.getElementById('overlay-title').textContent) && !/Waiting/.test(document.getElementById('overlay-copy').textContent), null, { timeout: 240000 });
+    const titles = [await text(ada.page, '#overlay-title'), await text(bea.page, '#overlay-title')];
+    assert.ok(titles.join() === 'Double knockout.,Double knockout.' || titles.filter(title => title === 'You win.').length === 1 && titles.filter(title => title === 'You lose.').length === 1, titles.join(' | '));
+    assert.deepEqual([await warns(ada.page), await warns(bea.page)], [false, false], 'and not after it');
+    assert.equal(room.outcome.reason === 'verified' || room.outcome.reason === 'draw', true, JSON.stringify(room.outcome));
+    assert.deepEqual(hub.records.map(row => [row.mode, row.players, row.fighters[0]]), [['room', ['ada', 'bea'], 'bront']]);
+    console.log(`  room duel: ${titles.join(' / ')} ${room.outcome.reason}, ${hub.records[0].seconds} s, link ${sentBy('ada', qa.OP.RELAY).length ? 'relay' : 'direct'}`);
+
+    // Another fighter, then Rematch, which waits two minutes for the friend.
+    await check(bea.page, 'result', PHONES); await check(ada.page, 'result');
+    await bea.page.setViewportSize({ width: 390, height: 844 });
+    await settle(ada.page);
+    await ada.page.click('#overlay-fighter'); await settle(ada.page);
+    await ada.page.click('.friend-fighter[data-fighter=zephyr]');
+    await ada.page.waitForFunction(() => !document.getElementById('friend-dialog').open);
+    assert.equal(await ada.page.evaluate(() => document.activeElement.id), 'overlay-fighter');
+    await settle(ada.page);
+    await ada.page.click('#start');
+    await says(ada.page, '#overlay-title', /^Rematch requested$/);
+    assert.deepEqual(await ada.page.evaluate(() => window.__waits.map(wait => wait.ms).filter(ms => ms === 30000 && false || ms === 120000)), [120000]);
+    await settle(bea.page);
+    await bea.page.tap('#start');
+    for (const { page } of [ada, bea]) await page.waitForFunction(() => document.getElementById('overlay').hidden && window.neonRelay.snapshot().frame > 0 && window.neonRelay.snapshot().frame < 2000, null, { timeout: 120000 });
+    const tag = room.id.split('.')[0];
+    assert.deepEqual(hub.tickets.map(ticket => [ticket.user, ticket.properties.rematch, ticket.properties.wager]), [['ada', tag, '0'], ['bea', tag, '0']]);
+    assert.equal(sentBy('ada', qa.OP.HELLO).at(-1).fighter, 'zephyr');
+    // Leave it: the game asks, and the browser does not ask once more.
+    const asked = [];
+    ada.page.on('dialog', dialog => { asked.push([dialog.type(), dialog.message()]); void dialog.accept(); });
+    await ada.page.click('#back-select');
+    await seen(ada.page, '#selection-view');
+    assert.deepEqual(asked, [['confirm', 'Leave this online match? Leaving forfeits it.']]);
+    assert.equal(await warns(ada.page), false);
+    await says(bea.page, '#overlay-copy', /forfeited/, 60000);
+    // Nobody answers the next one: after the two minutes the way leads to a new room.
+    await settle(bea.page);
+    await bea.page.tap('#start');
+    await says(bea.page, '#overlay-title', /^Rematch requested$/);
+    await bea.page.evaluate(() => window.__waits.filter(wait => wait.ms === 120000).at(-1).run());
+    await says(bea.page, '#overlay-title', /^No rematch$/);
+    await settle(bea.page);
+    await bea.page.tap('#start');
+    await seen(bea.page, part('create'));
+    // The menu that was left open shows the fight that was left as well, once the hub has decided it.
+    await says(ada.page, '#duel-record', { 'You win.': /^Your record: 1 win, 1 loss$/, 'You lose.': /^Your record: 0 wins, 2 losses$/ }[titles[0]] ?? /^Your record: 0 wins, 1 loss, 1 draw$/, 40000);
+    assert.deepEqual([...ada.errors, ...bea.errors], []);
+    await ada.close(); await bea.close();
+  },
+
+  async 'a room that ends says why'() {
+    hub = qa.state.newHub();
+    const ada = await qa.open('ada'), bea = await qa.open('bea');
+    await friends(ada); await friends(bea);
+    // Nobody comes for ten minutes.
+    await create(ada);
+    hub.run(601);
+    await says(ada.page, part('status'), /Nobody used the code within 10 minutes/);
+    await seen(ada.page, part('create'));
+    // The page is away for more than two minutes: the room is closed when it comes back.
+    await settle(ada.page);
+    const code = await create(ada);
+    ada.offline = true; await ada.drop();
+    await says(ada.page, part('status'), /connection was lost/);
+    hub.run(125);
+    ada.offline = false;
+    await says(ada.page, part('status'), /This room is over/);
+    await bea.page.fill('#friend-code', code); await bea.page.click(part('join'));
+    await says(bea.page, part('status'), /No room has this code/);
+    // Shorter than that, the room and its code live on.
+    await settle(ada.page);
+    const again = await create(ada);
+    ada.offline = true; await ada.drop();
+    hub.run(60);
+    ada.offline = false;
+    await says(ada.page, part('status'), /Send this code/);
+    // Both there, not ready in two minutes.
+    await settle(bea.page);
+    await join(bea, again);
+    hub.run(121);
+    for (const { page } of [ada, bea]) await says(page, part('status'), /not both ready within 2 minutes/);
+    // A restart of the hub.
+    await settle(ada.page);
+    await create(ada);
+    hub.maintenance = Date.now() + 170000;
+    await says(ada.page, part('status'), /about to restart/);
+    await settle(ada.page);
+    await ada.page.click(part('create'));
+    await says(ada.page, part('status'), /about to restart.*in about 3 minutes/);
+    hub.maintenance = null;
+    // A fighter the hub does not accept from this account.
+    await settle(ada.page);
+    const locked = await create(ada);
+    await join(bea, locked);
+    hub.setup.locked = user => user === 'bea';
+    await ada.page.click(part('ready')); await bea.page.click(part('ready'));
+    await says(ada.page, part('status'), /^Your friend’s fighter is not unlocked/);
+    await says(bea.page, part('status'), /^Your fighter is not unlocked/);
+    assert.deepEqual([...ada.errors, ...bea.errors], []);
+    await ada.close(); await bea.close();
+  },
+
+  async 'buttons that move are not pressed by mistake'() {
+    hub = qa.state.newHub();
+    // On its side a phone has Leave where Ready was, and Ready where Cancel was.
+    const ada = await qa.open('ada', { width: 568, height: 320, touch: true }), bea = await qa.open('bea');
+    await friends(ada, 'tap'); await friends(bea);
+    const code = await create(ada, 'tap');
+    // The friend arrives in the moment in which the creator presses.
+    const pressed = ada.page.evaluate(selector => new Promise(done => { const wait = () => { const ready = document.querySelector(selector); if (ready.offsetParent === null) { requestAnimationFrame(wait); return; } ready.click(); done(true); }; wait(); }), part('ready'));
+    await join(bea, code);
+    await pressed;
+    assert.match(await text(ada.page, part('status')), /Press Ready to fight/, 'a press in the moment of the change does not say Ready');
+    // Two presses on one place: the first one is Ready, the second one finds Leave there.
+    const twice = await ada.page.evaluate(selector => {
+      const r = document.querySelector(selector).getBoundingClientRect(), x = (r.left + r.right) / 2, y = r.top + 8, under = [];
+      for (let i = 0; i < 2; i++) { const found = document.elementFromPoint(x, y).closest('button'); under.push(found?.dataset.part); found?.click(); }
+      return under;
+    }, part('ready'));
+    assert.deepEqual(twice, ['ready', 'leave'], 'the case this is about');
+    await settle(ada.page);
+    assert.match(await text(ada.page, part('status')), /^You are ready/);
+    assert.equal(roomOf('ada').present.has('ada'), true);
+    await ada.page.tap(part('leave'));
+    await seen(ada.page, part('create'));
+    assert.deepEqual([...ada.errors, ...bea.errors], []);
+    await ada.close(); await bea.close();
+  },
+
+  async 'keyboard, double presses and Escape'() {
+    hub = qa.state.newHub();
+    const ada = await qa.open('ada', { recruits: qa.fighters }), { page } = ada, focus = () => page.evaluate(() => document.activeElement.dataset.part ?? document.activeElement.id);
+    await page.waitForSelector('#mode option[value=online-friend]', { state: 'attached' });
+    await page.selectOption('#mode', 'online-friend');
+    // The record stands between the mode and the fight button for the arrows.
+    await page.focus('#mode'); await page.keyboard.press('ArrowDown');
+    assert.equal(await focus(), 'duel-record');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await focus(), 'start-fight');
+    // Twice on the fight button opens the dialog and presses nothing in it.
+    await page.dblclick('#start-fight');
+    await seen(page, part('create'));
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+    assert.equal(hub.matches.size, 0);
+    await settle(page);
+    // The letters that are the page's own arrows can be typed, and the arrows leave the field.
+    await page.focus('#friend-code');
+    await page.keyboard.type('wasd2n');
+    assert.equal(await page.inputValue('#friend-code'), 'wasd2n');
+    await page.keyboard.press('Enter');
+    await says(page, part('status'), /No room has this code/);
+    assert.deepEqual(hub.calls.filter(call => call.body.code).map(call => call.body.code), ['WASD2N']);
+    await settle(page);
+    await page.focus('#friend-code'); await page.keyboard.press('ArrowDown');
+    assert.equal(await focus(), 'join');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await focus(), 'create');
+    // Two clicks make one room.
+    await page.dblclick(part('create'));
+    await says(page, part('status'), /Send this code/);
+    assert.equal(hub.matches.size, 1);
+    assert.equal(await focus(), 'copy');
+    // Escape does not throw the room away: it goes to the button that does.
+    await settle(page);
+    await page.keyboard.press('Escape'); assert.equal(await focus(), 'leave');
+    assert.equal(roomOf('ada').present.has('ada'), true);
+    // On the page of fighters it is one step back, and the arrows go by rows.
+    await page.click(part('change')); await seen(page, '.friend-fighter'); await settle(page);
+    const at = () => page.evaluate(() => { const all = [...document.querySelectorAll('.friend-fighter')], top = all[0].getBoundingClientRect().top; return [all.indexOf(document.activeElement), all.filter(el => Math.abs(el.getBoundingClientRect().top - top) < 5).length]; });
+    await page.locator('.friend-fighter').first().focus();
+    const [, columns] = await at();
+    await page.keyboard.press('ArrowDown'); assert.equal((await at())[0], columns);
+    await page.keyboard.press('ArrowRight'); assert.equal((await at())[0], columns + 1);
+    await page.keyboard.press('ArrowUp'); assert.equal((await at())[0], 1);
+    await page.keyboard.press('Escape'); assert.equal(await focus(), 'change');
+    await settle(page);
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    await seen(page, part('create'));
+    for (let i = 0; i < 40 && roomOf('ada').present.size; i++) await page.waitForTimeout(50);
+    assert.equal(roomOf('ada').present.size, 0, 'the page has left');
+    await settle(page);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('friend-dialog').open);
+    assert.equal(await page.isVisible('#selection-view'), true);
+    assert.deepEqual(ada.errors, []);
+    await ada.close();
+  },
+
+  async 'a controller types the code'() {
+    hub = qa.state.newHub();
+    const script = () => { navigator.getGamepads = () => [{ id: 'QA pad', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === window.__pad, touched: false, value: i === window.__pad ? 1 : 0 })) }]; };
+    const ada = await qa.open('ada'), bea = await qa.open('bea', { script }), { page } = bea;
+    const A = 0, B = 1, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
+    const pad = async (...buttons) => { for (const button of buttons) for (const down of [button, null]) { await page.evaluate(b => { window.__pad = b; }, down); await page.waitForTimeout(70); } };
+    const focus = () => page.evaluate(() => document.activeElement.dataset.part ?? (document.activeElement.id || document.activeElement.textContent));
+    await friends(ada);
+    const code = await create(ada);
+    await page.waitForSelector('#mode option[value=online-friend]', { state: 'attached' });
+    await pad(B);
+    await page.focus('#mode');
+    for (let i = 0; i < 12 && await page.inputValue('#mode') !== 'online-friend'; i++) await pad(RIGHT);
+    await pad(START, A);
+    await seen(page, part('create'));
+    assert.equal(await focus(), 'create');
+    await seen(page, '.friend-keys button');
+    await check(page, 'home-controller');
+    await settle(page);
+    await pad(UP);
+    assert.equal(await focus(), 'Delete', 'up from Create is the end of the letters');
+    // To each letter by rows and columns.
+    for (const letter of code) {
+      const [from, to, columns] = await page.evaluate(letter => { const keys = [...document.querySelectorAll('.friend-keys button')], top = keys[0].getBoundingClientRect().top; return [keys.indexOf(document.activeElement), keys.findIndex(key => key.textContent === letter), keys.filter(key => Math.abs(key.getBoundingClientRect().top - top) < 5).length]; }, letter);
+      for (let step = from; step !== to;) { if (step - to >= columns) { await pad(UP); step -= columns; } else if (to - step >= columns) { await pad(DOWN); step += columns; } else if (step > to) { await pad(LEFT); step--; } else { await pad(RIGHT); step++; } }
+      assert.equal(await focus(), letter);
+      await pad(A);
+    }
+    assert.equal(await page.inputValue('#friend-code'), code);
+    assert.equal(await focus(), 'join');
+    await settle(page);
+    await pad(A);
+    await seen(page, part('ready')); await settle(page);
+    // B keeps the room and goes to the button that leaves it.
+    await pad(B); assert.equal(await focus(), 'leave');
+    assert.equal(roomOf('ada').present.has('bea'), true);
+    await pad(UP); assert.equal(await focus(), 'ready');
+    await pad(A);
+    await says(page, part('status'), /^You are ready/);
+    await ada.page.click(part('ready'));
+    await page.waitForFunction(() => !document.getElementById('friend-dialog').open, null, { timeout: 30000 });
+    assert.equal(roomOf('ada').phase, 'playing');
+    assert.deepEqual([...ada.errors, ...bea.errors], []);
+    await ada.close(); await bea.close();
+  },
+};
+
+let failed = 0;
+try {
+  for (const [name, run] of Object.entries(checks)) {
+    if (only && !name.includes(only)) continue;
+    const before = problems.length;
+    try { await run(); if (problems.length > before) throw new Error(problems.slice(before).join('\n')); console.log(`PASS: ${name}`); } catch (error) { failed++; console.error(`FAIL: ${name}\n${error.stack}`); }
+  }
+} finally { await qa.close(); }
+process.exit(failed ? 1 : 0);

@@ -2,14 +2,16 @@
 // link (PeerLink), and the rollback session that owns the match state.
 // main.ts calls tick() once per simulation frame with this player's input.
 import { createState, type CombatState, type PlayableFighterId } from '../core';
-import { HubDuel, hubDuelSession, type DuelOutcome, type DuelStart } from './hubDuel';
+import { RoomDuel, type RoomPick, type RoomPlan } from './duelRoom';
+import { HubDuel, hubDuelSession, type DuelHandlers, type DuelOutcome, type DuelStart } from './hubDuel';
 import { PeerLink, type LinkKind, type SignalMessage } from './peer';
 import { decodePacket, encodePacket } from './protocol';
 import { RollbackSession } from './rollback';
 import { nakamaUrl } from './nakamaUrl';
 import { pageServerKey } from './serverKey';
 
-export type OnlinePhase = 'connecting' | 'queued' | 'starting' | 'playing' | 'finished' | 'failed';
+/** `room`: in a friend's room, or on the way in, until its fight starts. */
+export type OnlinePhase = 'connecting' | 'queued' | 'room' | 'starting' | 'playing' | 'finished' | 'failed';
 
 /** Side effects released only for confirmed frames (never twice through a rollback). */
 /** `ko` carries the confirmed result for the announcer and the KO sounds (client-side only; the hub never sees it). */
@@ -44,9 +46,12 @@ export class OnlineMatch {
   /** The hub match id once started (for a rematch with the same opponent). */
   matchId: string | null = null;
   outcome: DuelOutcome | null = null;
+  /** Two friends: a room's fight, or a rematch of one. */
+  friends = false;
   /** The KO as confirmed by both players' inputs (a predicted KO can still be rolled back). */
   confirmedKo = false;
   private duel: HubDuel | null = null;
+  private room: RoomDuel | null = null;
   private peer: PeerLink | null = null;
   private ticks = 0;
   /** Date.now() of the latest hub ACK; null until the hub sends one (an older hub never does). */
@@ -80,7 +85,29 @@ export class OnlineMatch {
   async queue(options: { wager: boolean; fighter: PlayableFighterId; stage: string; rematchOf?: string }): Promise<void> {
     const connection = OnlineMatch.connection();
     if (!connection) { this.setPhase('failed', this.hooks.noHubText); return; }
-    this.duel = new HubDuel(connection.client, connection.session, {
+    this.duel = new HubDuel(connection.client, connection.session, this.duelHandlers());
+    try {
+      await this.duel.connect(connection.useSSL);
+      await this.duel.queue(options);
+      this.setPhase('queued');
+    } catch (error) {
+      this.setPhase('failed', error instanceof Error ? error.message : 'Could not reach the hub.');
+    }
+  }
+
+  /** Go into a friend's room. Its fight starts once both players are ready. */
+  async enterRoom(plan: RoomPlan): Promise<void> {
+    const connection = OnlineMatch.connection();
+    if (!connection) { this.setPhase('failed', 'no_session'); return; }
+    this.duel = this.room = new RoomDuel(connection.client, connection.session, this.duelHandlers(), plan);
+    this.setPhase('room');
+    await this.room.enter(connection.useSSL);
+  }
+  /** Ready in a room: the fight can start at any moment from now on. */
+  ready(pick: RoomPick): void { this.room?.ready(pick); }
+
+  private duelHandlers(): DuelHandlers {
+    return {
       onStart: start => this.begin(start),
       onSignal: message => {
         if ((message as SignalMessage | null)?.kind === 'ready') { this.receiveReady(); return; }
@@ -92,14 +119,7 @@ export class OnlineMatch {
       onAck: have => this.receiveAck(have),
       onReconnecting: () => this.setReconnecting(true),
       onReconnected: () => { this.setReconnecting(false); this.lastAckAt = Date.now(); },
-    });
-    try {
-      await this.duel.connect(connection.useSSL);
-      await this.duel.queue(options);
-      this.setPhase('queued');
-    } catch (error) {
-      this.setPhase('failed', error instanceof Error ? error.message : 'Could not reach the hub.');
-    }
+    };
   }
 
   private begin(start: DuelStart): void {
@@ -236,6 +256,6 @@ export class OnlineMatch {
     this.peer?.close();
     this.peer = null;
     await this.duel?.leave();
-    this.duel = null;
+    this.duel = this.room = null;
   }
 }

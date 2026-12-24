@@ -59,23 +59,23 @@ function fromBase64(text: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-/** One queued or running online duel. */
+/** One queued or running online duel. duelRoom.ts adds the time before a friend's duel starts. */
 export class HubDuel {
   readonly userId: string;
-  private socket: Socket | null = null;
-  private matchId: string | null = null;
+  protected socket: Socket | null = null;
+  protected matchId: string | null = null;
   private ticket: string | null = null;
   /** Set by leave(): a socket still connecting when the player left must not stay open. */
-  private left = false;
+  protected left = false;
   /** The hub sent the outcome: a later drop is the match ending, not something to recover. */
-  private over = false;
-  private reconnecting = false;
-  private useSSL = false;
+  protected over = false;
+  protected reconnecting = false;
+  protected useSSL = false;
   private decoder = new TextDecoder();
   /** The current (or just-finished) match id, for a rematch tag. */
   get currentMatchId(): string | null { return this.matchId; }
 
-  constructor(private readonly client: Client, private readonly session: Session, private readonly handlers: DuelHandlers) {
+  constructor(private readonly client: Client, protected readonly session: Session, protected readonly handlers: DuelHandlers) {
     this.userId = session.user_id ?? '';
   }
 
@@ -89,7 +89,7 @@ export class HubDuel {
     this.socket = socket;
   }
 
-  private openSocket(): Socket {
+  protected openSocket(): Socket {
     const socket = this.client.createSocket(this.useSSL, false);
     socket.onmatchdata = data => this.receive(data);
     socket.ondisconnect = () => this.lost(socket);
@@ -97,7 +97,7 @@ export class HubDuel {
   }
 
   /** The current socket closed: rejoin a running match, otherwise report it. */
-  private lost(socket: Socket): void {
+  protected lost(socket: Socket): void {
     if (socket !== this.socket || this.left) return;
     if (!this.matchId || this.over) { this.handlers.onError?.(new Error('disconnected from hub')); return; }
     void this.reconnect();
@@ -148,7 +148,7 @@ export class HubDuel {
     const ticket = await this.socket.addMatchmaker(query, 2, 2, { game: GAME_ID, wager, sim: SIM_VERSION, rematch });
     this.ticket = ticket.ticket;
   }
-  private hello: { fighter: string; stage: string; sim: string } | null = null;
+  protected hello: { fighter: string; stage: string; sim: string } | null = null;
 
   /** Leave the queue (before a match is found). */
   async cancelQueue(): Promise<void> {
@@ -167,7 +167,7 @@ export class HubDuel {
     }
   }
 
-  private receive(data: MatchData): void {
+  protected receive(data: MatchData): void {
     if (data.match_id !== this.matchId) return;
     const text = typeof data.data === 'string' ? data.data : this.decoder.decode(data.data);
     if (data.op_code === OP.RELAY) { this.handlers.onRelay(fromBase64(text)); return; }
