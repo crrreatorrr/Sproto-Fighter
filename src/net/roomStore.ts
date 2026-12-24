@@ -10,6 +10,8 @@ export interface RoomNote {
   /** When the room was made or joined, and when the friend came in (null: not yet). In milliseconds. */
   madeAt: number;
   friendAt: number | null;
+  /** This page did not see the last of these two happen: it was then or before, so the room can close sooner than counted. */
+  sooner: boolean;
   /** The picks, for the menu that a reload sets back. */
   fighter: string;
   stage: string;
@@ -35,7 +37,7 @@ export function savedRoom(userId: string, now = Date.now(), store: NoteStore | n
   if (note.userId !== userId || typeof note.madeAt !== 'number' || now - note.madeAt > ROOM_LIFE_MS || now < note.madeAt) return null;
   return {
     matchId: note.matchId, code: String(note.code ?? ''), role: note.role === 'host' ? 'host' : 'friend', userId, madeAt: note.madeAt,
-    friendAt: typeof note.friendAt === 'number' ? note.friendAt : null, fighter: String(note.fighter ?? ''), stage: String(note.stage ?? ''),
+    friendAt: typeof note.friendAt === 'number' ? note.friendAt : null, sooner: note.sooner === true, fighter: String(note.fighter ?? ''), stage: String(note.stage ?? ''),
   };
 }
 

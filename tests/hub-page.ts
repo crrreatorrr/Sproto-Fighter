@@ -16,6 +16,8 @@ export class WireSocket {
   static cut = new Set<string>();
   /** New connections of these users close without a word, neither opened nor failed. */
   static slam = new Set<string>();
+  /** The next join of these users reaches the hub, and the connection breaks before the answer. */
+  static lose = new Set<string>();
   readyState = 0;
   deaf = false;
   user: string;
@@ -34,7 +36,11 @@ export class WireSocket {
       this.onopen?.({});
     });
   }
-  send(text: string) { if (!this.deaf) this.wire?.receive(text); }
+  send(text: string) {
+    if (this.deaf) return;
+    this.wire?.receive(text);
+    if (text.includes('"match_join"') && WireSocket.lose.delete(this.user)) this.drop();
+  }
   /** The page closes it. A browser cannot finish that on a dead line for a long time: then nobody hears of it. */
   close() { if (this.readyState === 3) return; this.readyState = 3; if (this.deaf) return; this.wire?.closed(); queueMicrotask(() => this.onclose?.({})); }
   /** The connection breaks. */
@@ -43,7 +49,7 @@ export class WireSocket {
 export const socketsOf = (user: string) => WireSocket.all.filter(socket => socket.user === user && socket.readyState === 1);
 
 export function wire(hub: FakeDuelHub) {
-  WireSocket.hub = hub; WireSocket.all = []; WireSocket.cut = new Set(); WireSocket.slam = new Set();
+  WireSocket.hub = hub; WireSocket.all = []; WireSocket.cut = new Set(); WireSocket.slam = new Set(); WireSocket.lose = new Set();
   vi.stubGlobal('WebSocket', WireSocket);
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('fetch', async (url: string, init: { headers: Record<string, string>; body: string }) => {

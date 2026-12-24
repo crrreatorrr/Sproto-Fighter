@@ -220,7 +220,8 @@ const checks = {
     await says(page, part('status'), /^You are ready/);
     await check(page, 'room-ready', PHONES);
     bea.offline = true; await bea.drop();
-    await says(page, part('status'), /not in the room right now/);
+    await says(page, part('status'), /^You are ready\. W+ is not in the room now/);
+    await check(page, 'room-ready-alone', PHONES);
     await says(bea.page, part('status'), /connection was lost/);
     await check(bea.page, 'room-lost');
     assert.deepEqual([...ada.errors, ...bea.errors], []);
@@ -275,9 +276,9 @@ const checks = {
 
     // The friend was ready and reloads: back in the same room, and asked for Ready again.
     ada.offline = true; await ada.drop();
-    await says(bea.page, part('status'), /not in the room right now/);
+    await says(bea.page, part('status'), /not in the room now/);
     await bea.page.tap(part('ready'));
-    await says(bea.page, part('status'), /You are ready\.$/);
+    await says(bea.page, part('status'), /^You are ready\. ada is not in the room now/);
     await bea.page.reload(); await bea.page.waitForFunction(() => window.neonRelay);
     await seen(bea.page, part('ready'));
     ada.offline = false;
@@ -399,6 +400,108 @@ const checks = {
     await ada.close(); await bea.close();
   },
 
+  async 'what happened while a page was away'() {
+    hub = qa.state.newHub();
+    const ada = await qa.open('ada', { width: 390, height: 844, touch: true }), bea = await qa.open('bea');
+    const shown = (page, name) => page.evaluate(s => !document.querySelector(s).closest('[hidden]'), part(name));
+    const away = async (player, gone) => { player.offline = gone; if (gone) { await player.drop(); await says(player.page, part('status'), /connection was lost/); } };
+    /** Joins with nobody else in the room. */
+    const alone = async (page, code) => { await page.fill('#friend-code', code); await page.click(part('join')); await seen(page, part('ready')); await says(page, part('status'), /^Your friend is not in the room now\. After a lost connection they come back by themselves\. If they left/); await settle(page); };
+    await friends(ada, 'tap'); await friends(bea);
+
+    // The host looks for the friend's chat in another app. Nobody came: the code still stands, and goes on doing so.
+    const code = await create(ada, 'tap');
+    await away(ada, true); await away(ada, false);
+    await says(ada.page, part('status'), /^Send this code/);
+    for (let i = 0; i < 60 && !joinCalls('ada'); i++) await ada.page.waitForTimeout(100);
+    assert.equal(joinCalls('ada') > 0, true, 'the host asks what became of the code');
+    await ada.page.waitForTimeout(300);
+    assert.equal(await text(ada.page, part('code')), code);
+    assert.match(await text(ada.page, part('time')), /^The code works for \d+:\d\d more/);
+
+    // The friend comes in and goes again meanwhile. The host is not left with a code that has ended.
+    await away(ada, true);
+    await alone(bea.page, code);
+    await bea.page.click(part('leave')); await seen(bea.page, part('create')); await settle(bea.page);
+    await away(ada, false);
+    await says(ada.page, part('status'), /^Your friend came in while you were away, and has used up the code\. They are not in the room now\. .*make a new one\.$/);
+    assert.equal(await shown(ada.page, 'share'), false, 'a code that has ended is not offered');
+    assert.match(await text(ada.page, part('time')), /^The room closes in \d:\d\d or sooner/);
+    await settle(ada.page);
+    await check(ada.page, 'room-missed', PHONES);
+    hub.run(121);
+    await says(ada.page, part('status'), /not both ready within 2 minutes/);
+
+    // The friend waits in the room when the host comes back, and has done so for a while.
+    await settle(ada.page);
+    const second = await create(ada, 'tap');
+    await away(ada, true);
+    await alone(bea.page, second);
+    assert.match(await text(bea.page, part('time')), /^The room closes in \d:\d\d, unless/, 'the friend knows when they came');
+    hub.run(80);
+    await away(ada, false);
+    await says(ada.page, part('status'), /^bea is here/);
+    assert.match(await text(ada.page, part('time')), /^The room closes in \d:\d\d or sooner, unless/);
+    // The host's page is loaded anew, and the note keeps that. Then the host leaves, and the friend is not told to wait for nothing.
+    await ada.page.reload(); await ada.page.waitForFunction(() => window.neonRelay);
+    await says(ada.page, part('status'), /^bea is here/);
+    assert.match(await text(ada.page, part('time')), /or sooner/);
+    await settle(ada.page);
+    await ada.page.tap(part('leave')); await seen(ada.page, part('create'));
+    await says(bea.page, part('status'), /^ada is not in the room now\. After a lost connection they come back by themselves\. If they left, leave this room and make a new one\.$/);
+    await check(bea.page, 'room-left');
+    // The host makes a new room: the friend in the old one hears whose doing that was.
+    await settle(ada.page);
+    const third = await create(ada, 'tap');
+    await says(bea.page, part('status'), /^Your friend closed this room by making a new one\. Ask them for the new code\.$/);
+
+    // The friend's connection breaks between the join and its answer: the code has ended by then, the place has not.
+    await settle(bea.page);
+    bea.loseJoin = true;
+    await join(bea, third);
+    assert.equal(bea.loseJoin, false, 'the case this is about');
+    assert.match(await text(bea.page, part('time')), /or sooner/);
+    assert.match(await text(ada.page, part('time')), /^The room closes in \d:\d\d, unless/, 'the host saw the friend come');
+    assert.deepEqual([...ada.errors, ...bea.errors], []);
+    await ada.close(); await bea.close();
+  },
+
+  async 'the own code on a second device'() {
+    hub = qa.state.newHub();
+    const phone = await qa.open('ada', { width: 390, height: 844, touch: true }), desk = await qa.open('ada'), bea = await qa.open('bea');
+    await friends(phone, 'tap'); await friends(desk); await friends(bea);
+    const code = await create(phone, 'tap');
+    hub.run(300);
+    await desk.page.fill('#friend-code', code.toLowerCase()); await desk.page.click(part('join'));
+    // The same room with its code, and no clock that promises more than this page knows.
+    await says(desk.page, part('title'), /^Your room$/);
+    await says(desk.page, part('status'), /^Send this code/);
+    assert.equal(await text(desk.page, part('code')), code);
+    assert.match(await text(desk.page, part('time')), /^The code works for \d+:\d\d or less, for one friend\.$/);
+    await settle(desk.page);
+    await check(desk.page, 'room-second-device');
+    // The first page has not heard of it. Leaving there takes nothing from the second one.
+    await phone.page.tap(part('leave')); await seen(phone.page, part('create'));
+    await join(bea, code);
+    await says(desk.page, part('status'), /^bea is here/);
+    assert.match(await text(desk.page, part('time')), /^The room closes in \d:\d\d, unless/);
+    await settle(desk.page);
+    await desk.page.click(part('ready')); await bea.page.click(part('ready'));
+    for (const { page } of [desk, bea]) await page.waitForFunction(() => !document.getElementById('friend-dialog').open && !document.getElementById('fight-view').hidden, null, { timeout: 30000 });
+    assert.equal(roomOf('ada').phase, 'playing');
+    assert.deepEqual([...phone.errors, ...desk.errors, ...bea.errors], []);
+    await phone.close(); await desk.close(); await bea.close();
+    // A hub that tells the first page: it lets go, and says where the room is.
+    hub = qa.state.newHub({ tellsReplaced: true });
+    const one = await qa.open('cyd'), two = await qa.open('cyd');
+    await friends(one); await friends(two);
+    const same = await create(one);
+    await two.page.fill('#friend-code', same); await two.page.click(part('join'));
+    await says(one.page, part('status'), /open in another tab or window/);
+    await says(two.page, part('title'), /^Your room$/);
+    await one.close(); await two.close();
+  },
+
   async 'buttons that move are not pressed by mistake'() {
     hub = qa.state.newHub();
     // On its side a phone has Leave where Ready was, and Ready where Cancel was.
@@ -410,6 +513,22 @@ const checks = {
     await join(bea, code);
     await pressed;
     assert.match(await text(ada.page, part('status')), /Press Ready to fight/, 'a press in the moment of the change does not say Ready');
+    // The friend is away for a moment, and the words about that take more lines. When they are back, the buttons move up under the finger.
+    await ada.page.setViewportSize({ width: 320, height: 568 });
+    bea.offline = true; await bea.drop();
+    await says(ada.page, part('status'), /^bea is not in the room now/);
+    await settle(ada.page);
+    const under = ada.page.evaluate(selector => new Promise(done => {
+      const r = document.querySelector(selector).getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2, status = document.getElementById('friend-status');
+      const wait = () => { if (!/is here/.test(status.textContent)) { requestAnimationFrame(wait); return; } const found = document.elementFromPoint(x, y).closest('button'); found?.click(); done(found?.dataset.part); };
+      wait();
+    }), part('ready'));
+    bea.offline = false;
+    assert.equal(await under, 'leave', 'the case this is about');
+    await settle(ada.page);
+    assert.match(await text(ada.page, part('status')), /^bea is here/, 'a press in the moment of the move does not leave the room');
+    await ada.page.setViewportSize({ width: 568, height: 320 });
+    await settle(ada.page);
     // Two presses on one place: the first one is Ready, the second one finds Leave there.
     const twice = await ada.page.evaluate(selector => {
       const r = document.querySelector(selector).getBoundingClientRect(), x = (r.left + r.right) / 2, y = r.top + 8, under = [];

@@ -165,6 +165,28 @@ const checks = {
     await ada.close();
   },
 
+  async 'one page is away for a moment while the other one comes'() {
+    const made = await qa.trip(), ada = await come(made, made.page), { page } = ada;
+    await says(page, part('status'), /^Waiting for Player 2…$/);
+    ada.offline = true; await ada.drop();
+    await says(page, part('status'), /^The connection was lost\./);
+    const bea = await come(made, made.others[0]);
+    await says(bea.page, part('status'), /^Player 1 is not in the room now\.|^Waiting for Player 1…$/);
+    ada.offline = false;
+    // Nobody tells this page when the other one came, so it does not guess how long the room still waits.
+    await says(page, part('status'), /^Player 2 is here\. Press Ready/);
+    assert.equal(await text(page, part('time')), 'The room closes soon, unless you are both ready before.');
+    bea.offline = true; await bea.drop();
+    await says(page, part('status'), /^Player 2 is not in the room now\. After a lost connection they come back by themselves\. If they left, leave this room too\.$/);
+    await check(page, 'room-away', { sizes: SIZES });
+    bea.offline = false;
+    await says(page, part('status'), /^Player 2 is here/);
+    for (const one of [ada, bea]) { await settle(one.page); await one.page.click(part('ready')); }
+    for (const one of [ada, bea]) await closed(one.page);
+    assert.deepEqual([...ada.errors, ...bea.errors], []);
+    await ada.close(); await bea.close();
+  },
+
   async 'a fight that has begun is not taken away'() {
     for (const [by, width, height] of HANDS) {
       const made = await qa.trip({ state: 'wait' });

@@ -25,8 +25,8 @@ const OURS = ['offline', 'no_session', 'rpc_failed', 'bad_answer', 'unknown_call
 
 describe('the words for what goes wrong', () => {
   it.each([...REFUSALS, ...CANCELS, ...OURS])('%s has its own', reason => {
-    for (const mine of [undefined, true, false]) for (const friendCame of [true, false]) {
-      const text = roomText(reason, { mine, friendCame });
+    for (const mine of [undefined, true, false]) for (const friendCame of [true, false]) for (const role of [undefined, 'host', 'friend'] as const) {
+      const text = roomText(reason, { mine, friendCame, role });
       expect(text).toMatch(/^[A-Z].{20,}\.$/);
       expect(text).not.toMatch(/_|undefined|null|NaN/);
     }
@@ -39,6 +39,10 @@ describe('the words for what goes wrong', () => {
   it('tells the two waits apart', () => {
     expect(roomText('join_timeout', { friendCame: false })).toMatch(/10 minutes/);
     expect(roomText('join_timeout', { friendCame: true })).toMatch(/both ready within 2 minutes/);
+  });
+  it('tells the friend that the host closed the room, and the host why', () => {
+    expect(roomText('room_closed', { role: 'friend' })).toBe('Your friend closed this room by making a new one. Ask them for the new code.');
+    expect(roomText('room_closed', { role: 'host' })).toMatch(/you made a new one, or nobody was in it/);
   });
   it('says whose fighter or page it is about', () => {
     expect(roomText('fighter_locked', { mine: true })).toMatch(/^Your fighter/);
@@ -54,13 +58,13 @@ describe('the words for what goes wrong', () => {
   });
 });
 
-const note = (more: Partial<RoomNote> = {}): RoomNote => ({ matchId: 'm1.node', code: 'ABC234', role: 'host', userId: 'ada', madeAt: 1_000_000, friendAt: null, fighter: 'rivet', stage: 'dojo', ...more });
+const note = (more: Partial<RoomNote> = {}): RoomNote => ({ matchId: 'm1.node', code: 'ABC234', role: 'host', userId: 'ada', madeAt: 1_000_000, friendAt: null, sooner: false, fighter: 'rivet', stage: 'dojo', ...more });
 describe('the way back after a reload', () => {
   const store = () => { const kept = new Map<string, string>(); return { kept, getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) }; };
   it('keeps the room for its own account and its own time', () => {
     const here = store();
-    saveRoom(note({ friendAt: 1_000_500 }), here);
-    expect(savedRoom('ada', 1_001_000, here)).toEqual(note({ friendAt: 1_000_500 }));
+    saveRoom(note({ friendAt: 1_000_500, sooner: true }), here);
+    expect(savedRoom('ada', 1_001_000, here)).toEqual(note({ friendAt: 1_000_500, sooner: true }));
     expect(savedRoom('bea', 1_001_000, here)).toBe(null);
     expect(savedRoom('ada', 1_000_000 + ROOM_LIFE_MS + 1, here)).toBe(null);
     forgetRoom(here);
@@ -86,8 +90,13 @@ describe('what the room page says', () => {
     expect(status({ ready: true })).toBe('You are ready. The fight starts as soon as bea is ready too.');
   });
   it('tells who is away, and that Ready still stands', () => {
-    expect(status({ view: { inside: true, other: null } })).toBe('bea is not in the room right now, but can come back.');
-    expect(status({ view: { inside: true, other: null }, ready: true }, undefined, '')).toBe('Your friend is not in the room right now, but can come back. You are ready.');
+    const away = ' After a lost connection they come back by themselves. If they left, leave this room and make a new one.';
+    expect(status({ view: { inside: true, other: null } })).toBe(`bea is not in the room now.${away}`);
+    expect(status({ view: { inside: true, other: null }, ready: true }, undefined, '')).toBe(`You are ready. Your friend is not in the room now.${away}`);
+    // The host was away when the friend came in and went again.
+    const missed = { note: note({ friendAt: 1_010_000, sooner: true }), view: { inside: true, other: null } };
+    expect(status(missed, undefined, '')).toBe(`Your friend came in while you were away, and has used up the code. They are not in the room now.${away}`);
+    expect(status(missed)).toBe(`bea is not in the room now.${away}`);
     expect(status({ view: { inside: false, other: null }, ready: true })).toBe('The connection was lost. Going back into the room… You are still ready.');
     expect(status({ view: { inside: false, other: null }, entered: false })).toBe('Going into the room…');
   });
@@ -96,6 +105,10 @@ describe('what the room page says', () => {
     expect(roomWords(room(), 'bea', 1_010_000 + 61_000).time).toBe('The room closes in 0:59, unless you are both ready before.');
     expect(roomWords(room(), 'bea', 1_010_000 + 500_000).time).toMatch(/in 0:00/);
   });
+  it('promises no more than it knows when the page was away', () => {
+    expect(roomWords(room({ note: note({ friendAt: 1_010_000, sooner: true }) }), 'bea', 1_010_000 + 1000).time).toBe('The room closes in 1:59 or sooner, unless you are both ready before.');
+    expect(roomWords(room({ note: note({ sooner: true }) }), '', 1_000_000 + 75_000).time).toBe('The code works for 8:45 or less, for one friend.');
+  });
 });
 
 /** What the hub's docs/contracts/social-travel.md lets a page hear about a trip, and what this page adds. */
@@ -103,15 +116,17 @@ const TRIPS = ['party_too_small', 'room_ended', 'match_ended', 'match_not_found'
 describe('the room of a party has no code', () => {
   const room = (more: Partial<RoomState> = {}, friendAt: number | null = 1_010_000, again = false): RoomState => ({ note: note({ code: '', friendAt }), view: { inside: true, other: 'bea' }, entered: true, ready: false, party: { again }, ...more });
   const alone = { view: { inside: true, other: null } };
+  /** The other one came while this page had lost its connection. */
+  const missed = (more: Partial<RoomState> = {}) => room({ note: note({ code: '', friendAt: 1_010_000, sooner: true }), ...more });
   it('and no word about one, whatever happens', () => {
     for (const reason of [...TRIPS, ...CANCELS, ...OURS, 'something_new', undefined]) for (const mine of [undefined, true, false]) for (const friendCame of [true, false]) for (const name of ['Bea', '']) {
       const text = partyText(reason, name, { mine, friendCame });
       expect(text, reason).toMatch(/^[A-Z].{20,}\.$/);
       expect(text, reason).not.toMatch(/\bcodes?\b|new room|new one|_|undefined|null|NaN/i);
     }
-    for (const state of [room(), room({ ready: true }), room(alone, null), room(alone), room({ view: { inside: false, other: null } })]) for (const name of ['bea', '']) {
+    for (const state of [room(), room({ ready: true }), room(alone, null), room(alone), room({ view: { inside: false, other: null } }), missed(), missed(alone)]) for (const name of ['bea', '']) {
       const { status, time } = roomWords(state, name, 1_010_000);
-      expect(`${status} ${time}`).not.toMatch(/code/i);
+      expect(`${status} ${time}`).not.toMatch(/code|new room|new one/i);
     }
   });
   it('shows two minutes from the moment both are there for the first time, and before that no number', () => {
@@ -120,8 +135,11 @@ describe('the room of a party has no code', () => {
     // The friend's page is loading again, or this page has lost its connection: the hub does not begin anew.
     expect(roomWords(room(alone), 'bea', 1_010_000 + 61_000).time).toBe('The room closes in 0:59, unless you are both ready before.');
   });
-  it('shows no number after a reload, also when the friend is there', () => {
-    for (const state of [room({}, 1_010_000, true), room(alone, 1_010_000, true), room(alone, null, true)]) expect(roomWords(state, 'bea', 1_050_000).time).not.toMatch(/\d/);
+  it('says that somebody who is away may have left', () => {
+    expect(roomWords(room({ ...alone, ready: true }), 'bea', 1_010_000).status).toBe('You are ready. bea is not in the room now. After a lost connection they come back by themselves. If they left, leave this room too.');
+  });
+  it('shows no number after a reload, or when this page was away as the friend came', () => {
+    for (const state of [missed(), missed(alone), room({}, 1_010_000, true), room(alone, 1_010_000, true), room(alone, null, true)]) expect(roomWords(state, 'bea', 1_050_000).time).not.toMatch(/\d/);
   });
   it('says who did not come, and who was not ready', () => {
     expect(partyText('join_timeout', 'bea', { friendCame: false })).toBe('bea did not come in time, so the room closed.');

@@ -24,7 +24,9 @@ const CONNECT_MS = 10_000;
 const HEARTBEAT_MS = 5000;
 const ROOM_GONE = /match_over|not found/i;
 /** Answers to the code that say nothing about the room: the next try may work. */
-const PASSING = ['offline', 'rpc_failed', 'bad_answer', 'rate_limited'];
+export const PASSING = ['offline', 'rpc_failed', 'bad_answer', 'rate_limited'];
+/** Refusals of the code that a player who is in the room already gets as well: the code ends with their own arrival. */
+const PLACE_MAY_STAND = ['room_not_found', 'maintenance'];
 /** Why a page is not in its party's room, as the SDK wants it: it asks the hub again after the first two, and tries again after a lost connection. */
 const partyRefusal = (problem: string): string => (/match_over/.test(problem) ? 'match_ended' : /not found/i.test(problem) ? 'match_not_found'
   // The hub's own codes have a _ in them. Everything else is about the connection.
@@ -119,11 +121,13 @@ export class RoomDuel extends HubDuel {
       }
       if (this.plan.party && !this.arrived) { this.end(partyRefusal(problem)); return; }
       if (ROOM_GONE.test(problem)) { this.end('match_over'); return; }
+      const noPlace = /not_a_player/.test(problem);
       if (!this.arrived && this.plan.renew) {
         const answer = await this.plan.renew();
         if (this.left) { this.reconnecting = false; return; }
-        if (!answer.ok && !PASSING.includes(answer.error)) { this.end(answer.error); return; }
-      } else if (/not_a_player/.test(problem)) { this.end('match_over'); return; }
+        // The last try may have come through, with only its answer lost. Then the next join gets in without the code.
+        if (!answer.ok && !PASSING.includes(answer.error) && (noPlace || !PLACE_MAY_STAND.includes(answer.error))) { this.end(answer.error); return; }
+      } else if (noPlace) { this.end('match_over'); return; }
       // Looked at after a try, not before: a phone that slept through the two minutes still asks the hub once.
       if (Date.now() - since > ROOM_LOST_MS) { this.end('offline'); return; }
       await new Promise(resolve => setTimeout(resolve, RETRY_MS));
@@ -188,7 +192,8 @@ export class RoomDuel extends HubDuel {
     this.meet(joins);
     for (const player of leaves) this.others.delete(player.session_id);
     const mine = (player: Presence) => player.user_id === this.userId;
-    // The hub gives the place to the newest page of an account. This one lets go instead of taking it back.
+    // The hub gives the place to the newest page of an account. This one lets go instead of taking it back. Often it never
+    // hears of it: the hub can have taken it out of the match before the news goes out.
     if (this.self && (joins.some(player => mine(player) && player.session_id !== this.self) || leaves.some(player => mine(player) && player.session_id === this.self))) {
       this.end('open_elsewhere');
       return;

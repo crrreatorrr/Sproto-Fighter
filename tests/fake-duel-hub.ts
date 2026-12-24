@@ -20,6 +20,8 @@ export interface HubSetup {
   /** False for a hub from before rooms, or from before records. */
   rooms?: boolean;
   records?: boolean;
+  /** Whether a page hears that another page of its player has taken its place. The real hub mostly removes it before that. */
+  tellsReplaced?: boolean;
 }
 interface Presence { user_id: string; session_id: string; username: string }
 interface Page { who: Presence; send(message: Json): void; close(): void }
@@ -76,10 +78,11 @@ export class FakeMatch {
     const old = this.present.get(user);
     this.present.set(user, page);
     this.leftTick.delete(user);
-    // Everybody there hears of it, the newcomer too, and so does the socket that is replaced.
+    // Everybody there hears of it, the newcomer too.
+    const told = old && this.hub.setup.tellsReplaced ? [old] : [];
     const event = { match_presence_event: { match_id: this.id, joins: [page.who] } };
-    for (const there of new Set([...this.present.values(), ...(old ? [old] : [])])) there.send(event);
-    if (old && old !== page) for (const there of new Set([...this.present.values(), old])) there.send({ match_presence_event: { match_id: this.id, leaves: [old.who] } });
+    for (const there of new Set([...this.present.values(), ...told])) there.send(event);
+    if (old && old !== page) for (const there of new Set([...this.present.values(), ...told])) there.send({ match_presence_event: { match_id: this.id, leaves: [old.who] } });
     if (this.room) {
       this.names.set(user, page.who.username);
       if (this.phase === 'joining') this.hello.delete(user);
