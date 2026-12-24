@@ -61,6 +61,8 @@ try {
   const dialog = open => page.waitForFunction(o => document.getElementById('account-dialog').open === o, open, { timeout: 30000 });
   const focused = part => page.waitForFunction(p => document.activeElement?.dataset?.part === p, part, { timeout: 30000 });
   const focus = () => page.evaluate(() => document.activeElement?.dataset?.part ?? document.activeElement?.id);
+  /** How many rows the header takes: a second one costs the fighter select its status line at 1280x720. */
+  const rows = () => page.evaluate(() => new Set([...document.querySelectorAll('.top-navigation button')].filter(b => b.offsetWidth).map(b => b.offsetTop)).size);
   /** Leaves by a Sign in button, as the hub sees it. The hub comes back to the bare game page: the rest of the address is the game's to restore. */
   const signIn = async button => {
     await page.click(button);
@@ -84,6 +86,7 @@ try {
 
   await page.goto(`${base}?perf=1`);
   await ready(); await label('OFFLINE');
+  assert.equal(await rows(), 1, 'one row with Sign in');
   const encounters = await page.evaluate(async () => {
     const { STORY_ENCOUNTERS, STORY_SAVE_KEY } = await import('/src/storyProgress.ts');
     const ids = STORY_ENCOUNTERS.slice(0, 3).map(e => e.id);
@@ -100,6 +103,7 @@ try {
   await label('SIGNED IN / kenji'); await dialog(true);
   assert.match(await asked(), /^Add progress from this device to kenji\? 3 story wins, \d+ fighters\./);
   assert.equal(await page.isHidden('#sign-in'), true, 'no Sign in once signed in');
+  assert.equal(await rows(), 1, 'one row with Items');
   // The button that only closes it has the focus; every arrow moves that one step.
   await focused('later');
   for (const [key, at] of [['ArrowRight', 'yes'], ['ArrowRight', 'no'], ['ArrowLeft', 'yes'], ['ArrowDown', 'no'], ['ArrowDown', 'later'], ['ArrowUp', 'no']]) {
