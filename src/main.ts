@@ -1543,6 +1543,7 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
     const wager = setup.mode === 'online-wager';
     const match = new OnlineMatch({
         noHubText: NO_HUB_TEXT,
+        hubToken: hub?.sdk.getSession?.()?.token,
         onPhase: (phase, detail) => {
             if (match !== online) return;
             if (phase === 'queued' && rematchOf) {

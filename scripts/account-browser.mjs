@@ -334,8 +334,20 @@ try {
   await page.waitForFunction(() => !document.getElementById('overlay').hidden, null, { timeout: 15000 });
   hub.player().give('fighter_duelist_title');
   await named();
+  // A browser that keeps no sessionStorage: the visit is in the page alone, and the online search finds it there.
+  hub = createMockHub({ player: { name: 'nia' } });
+  const strict = await context.newPage();
+  strict.on('pageerror', e => errors.push(e.message));
+  await strict.addInitScript(() => Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('Storage is blocked', 'SecurityError'); } }));
+  await strict.goto(`${base}${await hub.enter('sproto-fighter')}`);
+  await strict.waitForFunction(() => /SIGNED IN . nia/.test(document.getElementById('hub-label').textContent) && !document.querySelector('#start-fight').disabled, null, { timeout: 120000 });
+  await strict.selectOption('#mode', 'online');
+  await strict.click('#start-fight');
+  const searching = await strict.waitForFunction(() => { const title = document.getElementById('overlay-title').textContent; return /Finding an opponent|unavailable/.test(title) && title; }, null, { timeout: 30000 });
+  assert.equal(await searching.jsonValue(), 'Finding an opponent…');
+  await strict.close();
   assert.deepEqual(errors, []);
-  console.log('Hub account: Sign in and back, the import question, the items, the end of a session, and the title for an online win, in the real page.');
+  console.log('Hub account: Sign in and back, the import question, the items, the end of a session, the title for an online win, and a visit without storage, in the real page.');
 } finally {
   await browser?.close();
   await server.close();

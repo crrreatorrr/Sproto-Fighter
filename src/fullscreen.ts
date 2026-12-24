@@ -18,8 +18,8 @@ export const fullscreenSupported = (doc: FullscreenDocument = document): boolean
 
 export const isFullscreen = (doc: FullscreenDocument = document): boolean => !!doc.fullscreenElement;
 
-/** The option's label, which always names the current state. */
-export const fullscreenLabel = (on: boolean): string => `Full screen: ${on ? 'On' : 'Off'}`;
+/** The option's label, which names the current state. The menu rows of a phone leave the state out (phone.css); aria-pressed has it too. */
+export const fullscreenLabel = (on: boolean): string => `Full screen<span>: ${on ? 'On' : 'Off'}</span>`;
 
 /** Enter or leave browser full screen. Returns the request so tests can await it; it never rejects. */
 export function toggleFullscreen(doc: FullscreenDocument = document, onRefused?: (error: unknown) => void): Promise<void> {
@@ -43,7 +43,7 @@ export function bindFullscreenButtons(buttons: HTMLButtonElement[], onRefused?: 
         const supported = fullscreenSupported(doc), on = isFullscreen(doc);
         for (const button of buttons) {
             button.hidden = !supported;
-            button.textContent = fullscreenLabel(on);
+            button.innerHTML = fullscreenLabel(on);
             button.setAttribute('aria-pressed', String(on));
         }
     };

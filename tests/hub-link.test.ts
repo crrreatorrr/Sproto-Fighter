@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HubLink, connectHub } from '../src/hub/link';
 import { isFighterAvailable } from '../src/hub/roster';
-import { hubDuelSession } from '../src/net/hubDuel';
+import { HubDuel, hubDuelSession } from '../src/net/hubDuel';
+import { OnlineMatch } from '../src/net/onlineMatch';
 import { HubSdkError, SESSION_ENDED_TEXT, beginHubVisit, createHubSdk, type HubSdk, type HubSessionState } from '@metaverse/hub-sdk';
 import { createMockHub, type MockHub, type MockPage } from '@metaverse/hub-sdk/mock';
 
@@ -275,6 +276,22 @@ describe('the end of a hub session', () => {
       expect(link.endedText).not.toBeNull();
       expect(queue() !== null).toBe(open);
     }
+  });
+
+  it('searches online with the SDK’s session where the browser keeps no storage', async () => {
+    const { link } = await load(await fromPlaza(createMockHub()));
+    vi.stubGlobal('window', { get sessionStorage() { throw new Error('blocked'); } });
+    const connect = vi.spyOn(HubDuel.prototype, 'connect').mockResolvedValue(), queue = vi.spyOn(HubDuel.prototype, 'queue').mockResolvedValue();
+    const search = async (hubToken?: string) => {
+      const phases: string[] = [];
+      await new OnlineMatch({ noHubText: 'no visit', hubToken, onPhase: (phase, detail) => phases.push(detail ?? phase), onStart() {}, onEvent() {}, onOutcome() {} }).queue({ wager: false, fighter: 'rivet', stage: 'ranch' });
+      return phases;
+    };
+    try {
+      expect(link.signedIn).toBe(true);
+      expect(await search(link.sdk.getSession!()?.token)).toEqual(['queued']);
+      expect(await search()).toEqual(['no visit']);
+    } finally { connect.mockRestore(); queue.mockRestore(); vi.unstubAllGlobals(); }
   });
 
   it('says what a refused report means from what the SDK did with it, not from the code alone', async () => {

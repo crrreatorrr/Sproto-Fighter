@@ -33,6 +33,14 @@ function look(least) {
     const top = document.elementFromPoint(x, y);
     if (top && !el.contains(top) && !top.contains(el) && !el.closest('label')?.contains(top)) found.push(`${name(el)} lies under ${name(top)}`);
   }
+  // The menu rows are the narrowest: a label with a line too many runs over the frame of its button.
+  for (const el of scope.querySelectorAll('.top-navigation button, .system-menu button')) {
+    const r = box(el), label = document.createRange();
+    if (!r) continue;
+    label.selectNodeContents(el);
+    const t = label.getBoundingClientRect(), room = Math.min(t.top - r.top, r.bottom - t.bottom);
+    if (room < 4) found.push(`${name(el)} has ${room.toFixed(1)}px between its label and its frame`);
+  }
   const words = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT), seen = new Set();
   while (words.nextNode()) {
     const el = words.currentNode.parentElement;
@@ -45,7 +53,7 @@ function look(least) {
   }
   return found;
 }
-/** The header's buttons that a message covers, and the ones too narrow for a finger. */
+/** The header's buttons that a message covers, the ones too narrow for a finger, and the first choice when the header leaves it no room. */
 const header = page => page.evaluate(() => {
   const toast = document.getElementById('hub-toast'), found = [];
   toast.innerHTML = '<b>Progress on this device</b> Added to your account.'; toast.hidden = false;
@@ -57,6 +65,8 @@ const header = page => page.evaluate(() => {
     if (r.left < t.right && r.right > t.left && r.top < t.bottom - 1 && r.bottom - 1 > t.top) found.push(`#${button.id} lies under a message`);
   }
   toast.hidden = true;
+  const choice = document.getElementById('mode').getBoundingClientRect(), panel = document.querySelector('.selection-setup').getBoundingClientRect();
+  if (choice.top < panel.top || choice.bottom > panel.bottom + .5) found.push(`#mode is cut off by ${Math.round(choice.bottom - panel.bottom)}px`);
   return found;
 });
 for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
@@ -115,7 +125,7 @@ try {
     await small.page.evaluate(([items, text]) => { document.getElementById('items').hidden = !items; const button = document.getElementById('sign-in'); button.hidden = false; button.textContent = text; }, [items, text]);
     await small.page.waitForTimeout(250);
     if (process.env.PHONE_SHOTS) await small.page.screenshot({ path: `${process.env.PHONE_SHOTS}/320x568-${who}.png` });
-    problems.push(...(await header(small.page)).map(problem => `320x568 ${who}: ${problem}`));
+    problems.push(...(await small.page.evaluate(look, 44)).concat(await header(small.page)).map(problem => `320x568 ${who}: ${problem}`));
   }
 } finally { await small.close(); }
 assert.deepEqual(problems, []);
