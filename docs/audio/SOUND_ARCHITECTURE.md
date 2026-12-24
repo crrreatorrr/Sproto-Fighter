@@ -484,7 +484,8 @@ where the VMU blackout starts.
 
 `uiSound(id)` dispatches `CustomEvent('sproto-ui-sound', {detail: {id, …}})`, so the menu files never import audio code
 (`uiSounds.ts` imports nothing). `installUiSounds(audio, gate)` adds the one listener; `main.ts` calls it, and the gate
-stamps the UI chain time so the generic focus or click cue of the same press stays quiet.
+notes the cue so the generic focus or click cue of the same press stays quiet. That goes by the press, not the clock:
+the generic cues are held until the code that played the cue has returned (and, for a click, until the click is over).
 
 | Action | Id | Trigger |
 |---|---|---|

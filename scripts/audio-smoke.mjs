@@ -10,6 +10,8 @@
 // Integration (src/main.ts, src/audioGuard.ts): a keydown alone unlocks sound; Mute in settings persists across a
 // reload and survives a slider move; pausing a fight plays ui_pause_open once and low-passes and ducks the bed,
 // resuming plays ui_pause_close once and lifts both; no audio error was caught by the guard.
+// Slow devices: with 40 ms of work before every focus move, one press (pausing, resuming, Escape in Settings) still
+// plays one sound, and a cursor move straight after a slow pause plays its own.
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import assert from 'node:assert/strict';
@@ -34,6 +36,21 @@ const escapeOnce=()=>page.evaluate(()=>{
  const after=window.neonRelay.audioStatus();
  return {played:after.played-before,lastId:after.lastId};
 });
+/** Act like a slow phone: every focus the page moves comes after this many milliseconds of work. 0 puts it back. */
+const slowFocus=ms=>page.evaluate(ms=>{
+ const proto=HTMLElement.prototype,real=window.__realFocus??=proto.focus;
+ proto.focus=ms?function(options){const until=performance.now()+ms;while(performance.now()<until);return real.call(this,options);}:real;
+},ms);
+/** What one real event of the player's plays, from before the page's first listener hears it to after its last one. */
+const heardDuring=async(type,act)=>{
+ await page.evaluate(type=>{
+  window.__heard=null;let before=0;
+  window.addEventListener(type,()=>{before=window.neonRelay.audioStatus().played;},{capture:true,once:true});
+  window.addEventListener(type,()=>{const after=window.neonRelay.audioStatus();window.__heard={played:after.played-before,lastId:after.lastId};},{once:true});
+ },type);
+ await act();
+ return (await page.waitForFunction(()=>window.__heard,null,{timeout:5000})).jsonValue();
+};
 const setHidden=hidden=>page.evaluate(hidden=>{
  Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
  Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>hidden?'hidden':'visible'});
@@ -163,6 +180,25 @@ try{
  await page.waitForFunction(()=>{const s=window.neonRelay.audioStatus();return s.lowpassHz>15000&&s.duckDb.scene>-1;},null,{timeout:3000}).catch(()=>undefined);
  const afterResume=await status();
  check(`resuming lifts the low-pass and the duck (${afterResume.lowpassHz} Hz, ${afterResume.duckDb.scene.toFixed(1)} dB)`,afterResume.lowpassHz>15000&&afterResume.duckDb.scene>-1);
+ // The same presses on a slow device: whether a sound belongs to the press is not a question of time.
+ const once=(name,heard,id)=>check(`on a slow device ${name} plays ${id} once and nothing else (${heard.played} played, last ${heard.lastId})`,heard.played===1&&heard.lastId===id);
+ await slowFocus(40);
+ once('pausing with Escape',await escapeOnce(),'ui_pause_open');
+ once('a cursor move straight after it',await heardDuring('keydown',()=>page.keyboard.press('ArrowDown')),'ui_select');
+ // Back on Resume, where a pause leaves the focus: the click then moves no focus and only its own cue may sound.
+ await page.keyboard.press('ArrowUp');await page.waitForFunction(()=>document.activeElement?.id==='start',null,{timeout:2000});
+ once('resuming with a click',await heardDuring('click',()=>page.click('#start')),'ui_pause_close');
+ await page.focus('#pause');
+ once('pausing with the Pause button',await heardDuring('click',()=>page.keyboard.press('Enter')),'ui_pause_open');
+ await page.click('#overlay-settings');await page.waitForSelector('#controls-dialog[open]');
+ await page.click('#settings-controls');await page.waitForSelector('#controls-back:visible');
+ await page.waitForTimeout(120);
+ const inControls=(await status()).played;
+ await page.keyboard.press('Escape');await page.waitForSelector('#settings-controls:visible');await page.waitForTimeout(120);
+ const backOnce=await status();
+ once('Escape back to Settings',{played:backOnce.played-inControls,lastId:backOnce.lastId},'ui_back');
+ await page.keyboard.press('Escape');await page.waitForSelector('#controls-dialog',{state:'hidden'});
+ await slowFocus(0);
  await page.click('#back-select');
  await page.waitForFunction(()=>window.neonRelay.audioStatus().track==='menu'&&window.neonRelay.audioStatus().fightLoop===null,null,{timeout:5000});
  const left=await status();
