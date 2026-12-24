@@ -18,6 +18,8 @@ export type OnlineEvent = { kind: 'ko'; winner: 0 | 1 | 2; hp: [number, number];
 export interface OnlineHooks {
   /** What to tell a player who has no hub visit. */
   readonly noHubText: string;
+  /** The live hub session's token. Without one, the session kept in this tab counts. */
+  readonly hubToken?: string;
   onPhase(phase: OnlinePhase, detail?: string): void;
   onStart(start: DuelStart): void;
   onEvent(event: OnlineEvent): void;
@@ -56,18 +58,10 @@ export class OnlineMatch {
 
   constructor(private readonly hooks: OnlineHooks, private readonly inputDelay = 2) {}
 
-  /** True when this page was opened from the hub, so online play is possible. */
-  static available(): boolean {
-    return OnlineMatch.connection() !== null;
-  }
-
-  private static connection() {
+  private connection() {
     let storage: Storage | null = null;
     try { storage = window.sessionStorage; } catch { /* storage disabled */ }
-    if (!storage) return null;
-    const url = nakamaUrl();
-    const key = pageServerKey();
-    return hubDuelSession(storage, url, key);
+    return hubDuelSession(storage, nakamaUrl(), pageServerKey(), this.hooks.hubToken);
   }
 
   private setPhase(phase: OnlinePhase, detail?: string): void {
@@ -78,7 +72,7 @@ export class OnlineMatch {
   /** Connect to the hub and queue for an opponent. */
   /** `rematchOf` pairs only with the opponent from that match (who must also choose Rematch). */
   async queue(options: { wager: boolean; fighter: PlayableFighterId; stage: string; rematchOf?: string }): Promise<void> {
-    const connection = OnlineMatch.connection();
+    const connection = this.connection();
     if (!connection) { this.setPhase('failed', this.hooks.noHubText); return; }
     this.duel = new HubDuel(connection.client, connection.session, {
       onStart: start => this.begin(start),

@@ -11,7 +11,6 @@ const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
 let browser;
 try {
   const { createMockHub } = await server.ssrLoadModule('@metaverse/hub-sdk/mock');
-  if (!createMockHub) { console.log('SKIP: the SDK\'s mock hub comes with 0.17.0.'); process.exit(0); }
   let hub = createMockHub({ player: { name: 'kenji' } });
   browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -62,6 +61,8 @@ try {
   const dialog = open => page.waitForFunction(o => document.getElementById('account-dialog').open === o, open, { timeout: 30000 });
   const focused = part => page.waitForFunction(p => document.activeElement?.dataset?.part === p, part, { timeout: 30000 });
   const focus = () => page.evaluate(() => document.activeElement?.dataset?.part ?? document.activeElement?.id);
+  /** How many rows the header takes: a second one costs the fighter select its status line at 1280x720. */
+  const rows = () => page.evaluate(() => new Set([...document.querySelectorAll('.top-navigation button')].filter(b => b.offsetWidth).map(b => b.offsetTop)).size);
   /** Leaves by a Sign in button, as the hub sees it. The hub comes back to the bare game page: the rest of the address is the game's to restore. */
   const signIn = async button => {
     await page.click(button);
@@ -85,6 +86,7 @@ try {
 
   await page.goto(`${base}?perf=1`);
   await ready(); await label('OFFLINE');
+  assert.equal(await rows(), 1, 'one row with Sign in');
   const encounters = await page.evaluate(async () => {
     const { STORY_ENCOUNTERS, STORY_SAVE_KEY } = await import('/src/storyProgress.ts');
     const ids = STORY_ENCOUNTERS.slice(0, 3).map(e => e.id);
@@ -101,6 +103,7 @@ try {
   await label('SIGNED IN / kenji'); await dialog(true);
   assert.match(await asked(), /^Add progress from this device to kenji\? 3 story wins, \d+ fighters\./);
   assert.equal(await page.isHidden('#sign-in'), true, 'no Sign in once signed in');
+  assert.equal(await rows(), 1, 'one row with Items');
   // The button that only closes it has the focus; every arrow moves that one step.
   await focused('later');
   for (const [key, at] of [['ArrowRight', 'yes'], ['ArrowRight', 'no'], ['ArrowLeft', 'yes'], ['ArrowDown', 'no'], ['ArrowDown', 'later'], ['ArrowUp', 'no']]) {
@@ -227,7 +230,7 @@ try {
   await page.click('#start');
   await page.evaluate(() => { const s = window.__qa.state(); s.fighters[1].hp = 0; s.winner = 1; });
   await dialog(true);
-  assert.match(await asked(), /Your hub session has ended/);
+  assert.match(await asked(), /Your hub session has ended\. Your progress is saved\./);
   assert.equal(await page.evaluate(() => document.getElementById('overlay').hidden), false, 'on the result');
   await page.click('#account-dialog [data-part=no]'); await dialog(false);
   await page.click('#overlay-select');
@@ -261,6 +264,15 @@ try {
   assert.match(await asked(), /^You are signed out of the hub\./);
   assert.equal(await page.evaluate(() => window.__qa.story.snapshot().owner), 'device');
   assert.equal(await page.isHidden('#account-dialog [data-part=later]'), true, 'two buttons are enough here');
+  await page.click('#account-dialog [data-part=no]'); await dialog(false);
+
+  // The hub still takes saves after this ending, but the last one does not arrive: then nothing is called saved.
+  await signIn('#sign-in'); await label('SIGNED IN / kenji');
+  await hub.enter('sproto-racer');
+  hub.fail('save.get', 'offline', 9);
+  await page.evaluate(() => window.__qa.hub().onRoundEnd({ winner: 0, mode: 'cpu', storyWorld: null, storyRival: 'vela', stage: 'yacht', fighter: 'rivet' }));
+  await dialog(true);
+  assert.match(await asked(), /^Your hub session has ended\. Your progress is kept on this device/);
   await page.click('#account-dialog [data-part=no]'); await dialog(false);
 
   // A guest of the hub makes an account in the same place.
@@ -326,8 +338,20 @@ try {
   await page.waitForFunction(() => !document.getElementById('overlay').hidden, null, { timeout: 15000 });
   hub.player().give('fighter_duelist_title');
   await named();
+  // A browser that keeps no sessionStorage: the visit is in the page alone, and the online search finds it there.
+  hub = createMockHub({ player: { name: 'nia' } });
+  const strict = await context.newPage();
+  strict.on('pageerror', e => errors.push(e.message));
+  await strict.addInitScript(() => Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('Storage is blocked', 'SecurityError'); } }));
+  await strict.goto(`${base}${await hub.enter('sproto-fighter')}`);
+  await strict.waitForFunction(() => /SIGNED IN . nia/.test(document.getElementById('hub-label').textContent) && !document.querySelector('#start-fight').disabled, null, { timeout: 120000 });
+  await strict.selectOption('#mode', 'online');
+  await strict.click('#start-fight');
+  const searching = await strict.waitForFunction(() => { const title = document.getElementById('overlay-title').textContent; return /Finding an opponent|unavailable/.test(title) && title; }, null, { timeout: 30000 });
+  assert.equal(await searching.jsonValue(), 'Finding an opponent…');
+  await strict.close();
   assert.deepEqual(errors, []);
-  console.log('Hub account: Sign in and back, the import question, the items, the end of a session, and the title for an online win, in the real page.');
+  console.log('Hub account: Sign in and back, the import question, the items, the end of a session, the title for an online win, and a visit without storage, in the real page.');
 } finally {
   await browser?.close();
   await server.close();

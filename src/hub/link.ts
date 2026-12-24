@@ -1,6 +1,5 @@
-import { createHubSdk, HubSdkError } from '@metaverse/hub-sdk';
+import { createHubSdk, HubSdkError, rewardWaits, SESSION_ENDED_TEXT, waitingText, type HubAccountView, type HubSdk, type InitResult } from '@metaverse/hub-sdk';
 import { BELT_NAME, BELT_RELIC, BOSS_EVENT, HUB_GAME_ID } from './config';
-import { inVisit, ONE_LOGIN, rewardWaits, SESSION_ENDED_TEXT, waitingText, type HubAccountView, type HubSdk, type InitResult } from './nextSdk';
 import { planFighterWin, type FighterWin } from './report';
 import { nakamaUrl } from '../net/nakamaUrl';
 import { pageServerKey } from '../net/serverKey';
@@ -42,6 +41,11 @@ export class HubLink {
   /** An account is playing and its rewards count. Otherwise (alone, a guest, an ended session) the menus offer Sign in. */
   get signedIn(): boolean {
     return this.connected && !this.account?.guest && !this.endedText;
+  }
+
+  /** What the Sign in buttons say. Only a guest whose session is live can make an account of it. */
+  get signInText(): string {
+    return this.account?.guest && !this.endedText ? 'Create account' : 'Sign in';
   }
 
   /** What to tell the player when the ended session also takes no more saves, else null: most endings let them go on. */
@@ -128,10 +132,10 @@ export class HubLink {
           sub = bossReportFailure(err);
           continue;
         }
-        const kept = waitingText && rewardWaits(err);
+        const kept = rewardWaits(err);
         // Only the first Belt is news: a later win's report has nothing to promise.
         if (kept && this.relics.includes(BELT_RELIC)) continue;
-        const message = kept ? waitingText!(BELT_NAME, err) : err instanceof Error ? err.message : String(err);
+        const message = kept ? waitingText(BELT_NAME, err) : err instanceof Error ? err.message : String(err);
         if (!title) title = 'Hub';
         sub = sub ? `${sub} · ${message}` : message;
       }
@@ -167,7 +171,7 @@ export class HubLink {
 function bossReportFailure(err: unknown): string {
   const code = err instanceof HubSdkError ? err.code : '';
   if (rewardWaits(err)) {
-    return ONE_LOGIN && code === 'session_closed'
+    return code === 'session_closed'
       ? 'No Tickets yet: your hub session has ended. This win is kept and sent when you sign in again'
       : 'Tickets not confirmed yet: the report is kept and sent again when the hub is reachable';
   }
@@ -178,9 +182,7 @@ function bossReportFailure(err: unknown): string {
 }
 
 /** Why online play does not start without a visit, and what to do. */
-export const NO_HUB_TEXT = ONE_LOGIN
-  ? 'Online play needs the hub. Choose Sign in, or open the game from the hub’s arcade cabinet to play as a guest.'
-  : 'Online play needs the hub: open Sproto Fighter from the arcade cabinet.';
+export const NO_HUB_TEXT = 'Online play needs the hub. Choose Sign in, or open the game from the hub’s arcade cabinet to play as a guest.';
 
 /** Redeem a portal ticket when the fragment has one, or resume a cached visit. Never throws. */
 export async function connectHub(api?: HubSdk): Promise<HubLink> {
@@ -188,7 +190,7 @@ export async function connectHub(api?: HubSdk): Promise<HubLink> {
   const link = new HubLink(sdk);
   try {
     const profile = await sdk.init(HUB_GAME_ID);
-    link.attach(inVisit(sdk) ? profile : null);
+    link.attach(sdk.getSession?.() ? profile : null);
   } catch (err) {
     link.fail(err);
   }
@@ -205,8 +207,7 @@ function createBrowserSdk(): HubSdk {
   // Nakama's client server key (public, not a secret). `VITE_NAKAMA_SERVER_KEY` for a build,
   // `defaultkey` in dev or on a loopback host (see ../net/serverKey.ts). The SDK no longer embeds one.
   const serverKey = pageServerKey();
-  // SDK 0.17.0 also goes to the hub to sign in, so it needs the address it asks for. 0.16.1 only ever leaves.
-  return createHubSdk({ serverUrl, serverKey, hubUrl: hubPageUrl(), ...(ONE_LOGIN ? {} : { assign: redirectToHub }) });
+  return createHubSdk({ serverUrl, serverKey, hubUrl: hubPageUrl() });
 }
 
 /** Build-time hub page. Dev default is same-origin `/hub/`; production is `https://<domain>/hub`. `beginHubVisit` needs the same one. */

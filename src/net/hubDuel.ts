@@ -220,10 +220,12 @@ export class HubDuel {
   }
 }
 
-/** Nakama client and session for the current hub visit, or null when the game runs standalone. */
-export function hubDuelSession(storage: Pick<Storage, 'getItem'>, serverUrl: string, serverKey: string): { client: Client; session: Session; useSSL: boolean } | null {
-  let token: string | undefined;
-  try { token = JSON.parse(storage.getItem(`hub:${GAME_ID}:session`) ?? 'null')?.token; } catch { /* no session */ }
+/**
+ * Nakama client and session for the current hub visit, or null when the game runs standalone. `token` is the
+ * SDK's own while its session is live: where the browser keeps no storage, the visit is nowhere else.
+ */
+export function hubDuelSession(storage: Pick<Storage, 'getItem'> | null, serverUrl: string, serverKey: string, token?: string): { client: Client; session: Session; useSSL: boolean } | null {
+  if (!token) try { token = JSON.parse(storage?.getItem(`hub:${GAME_ID}:session`) ?? 'null')?.token; } catch { /* no session */ }
   if (!token) return null;
   const url = new URL(serverUrl);
   const useSSL = url.protocol === 'https:';

@@ -9,8 +9,7 @@ const settle = () => new Promise(done => setTimeout(done, 0));
 /** The question as the game reads it: `take` runs once a frame, and the store answers in between. */
 const shown = async (prompts: ReturnType<typeof createAccountPrompts>) => { prompts.take('select'); await settle(); return prompts.take('select'); };
 
-// The words come with SDK 0.17.0: with the vendored 0.16.1 these skip themselves.
-describe.skipIf(!IMPORT_TEXT)('the hub’s questions in the game', () => {
+describe('the hub’s questions in the game', () => {
   it('asks about this device’s progress on the fighter select only, once per visit', async () => {
     const { prompts, hooks } = setup(), question = offer();
     expect(await shown(prompts)).toBeNull();
@@ -22,9 +21,11 @@ describe.skipIf(!IMPORT_TEXT)('the hub’s questions in the game', () => {
     expect([prompt.yes, prompt.no, prompt.later], 'three ways out: the last one stores nothing').toEqual(['Add it', 'Not mine', 'Ask me later']);
     expect(await shown(prompts), 'closing it without an answer does not bring it back on this visit').toBeNull();
     expect([question.accept, question.decline].map(f => f.mock.calls.length)).toEqual([0, 0]);
-    prompt.accept(); await settle();
+    prompt.accept();
+    expect(hooks.notify.mock.calls, 'the hub is asked first, which can take seconds').toEqual([['Progress on this device', 'Adding…']]);
+    await settle();
     expect(question.accept).toHaveBeenCalledTimes(1);
-    expect(hooks.notify.mock.calls).toEqual([['Progress on this device', IMPORT_TEXT.imported]]);
+    expect(hooks.notify.mock.calls.slice(1)).toEqual([['Progress on this device', IMPORT_TEXT.imported]]);
   });
 
   it('"Not mine" is told to the store, and says nothing', async () => {
@@ -40,7 +41,7 @@ describe.skipIf(!IMPORT_TEXT)('the hub’s questions in the game', () => {
     const { prompts, hooks } = setup();
     prompts.importFrom(async () => offer(answer));
     (await shown(prompts))!.accept(); await settle();
-    expect(hooks.notify.mock.calls).toEqual([['Progress on this device', IMPORT_TEXT[answer]]]);
+    expect(hooks.notify.mock.calls.at(-1)).toEqual(['Progress on this device', IMPORT_TEXT[answer]]);
   });
 
   it('waits until the account’s own progress is in, and asks the store once', async () => {
@@ -79,6 +80,17 @@ describe.skipIf(!IMPORT_TEXT)('the hub’s questions in the game', () => {
     expect(hooks.signIn).not.toHaveBeenCalled();
     prompt.accept();
     expect(hooks.signIn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['arrived', true, 'saved'], ['did not arrive', false, 'device']] as const)('says "saved" of the last save only when it %s', async (_, arrived, kind) => {
+    const { prompts } = setup();
+    let answer = (_saved: boolean) => {};
+    prompts.sessionEnded(SESSION_ENDED_TEXT.saved, new Promise<boolean>(done => { answer = done; }));
+    await settle();
+    expect(prompts.take('select'), 'not before that is known').toBeNull();
+    answer(arrived); await settle();
+    expect(prompts.take('select')!.copy).toBe(SESSION_ENDED_TEXT[kind]);
+    expect(prompts.take('select'), 'once').toBeNull();
   });
 
   it('drops the import question when the session ends first: the next sign-in asks again', async () => {

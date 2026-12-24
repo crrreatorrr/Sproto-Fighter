@@ -16,8 +16,7 @@ async function visit(hub: MockHub) {
 }
 const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000);
 
-// The SDK's mock hub comes with 0.17.0: with the vendored 0.16.1 these skip themselves.
-describe.skipIf(!createMockHub)('the title for the first online win', () => {
+describe('the title for the first online win', () => {
   beforeEach(() => { vi.useFakeTimers({ now: Date.UTC(2026, 11, 1) }); });
   afterEach(() => { vi.useRealTimers(); });
 
@@ -96,7 +95,7 @@ describe.skipIf(!createMockHub)('the title for the first online win', () => {
   });
 });
 
-describe.skipIf(!createMockHub)('what the online screen says about it', () => {
+describe('what the online screen says about it', () => {
   const note = async (hub: MockHub) => onlineTitleNote((await visit(hub)).link as HubLink);
   it('names the title to who can win it, and tells a guest why not', async () => {
     expect(await note(createMockHub())).toMatch(/signed-in.*Duelist/);
