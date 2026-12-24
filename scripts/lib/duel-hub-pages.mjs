@@ -1,5 +1,6 @@
 // Real pages of the game against the stand-in hub (tests/fake-duel-hub.ts): its HTTP calls and its realtime socket are
-// answered here, in this process, at the pace of the real one. Nothing leaves the computer.
+// answered here, in this process, at the pace of the real one. Nothing leaves the computer. For a trip with the party the
+// SDK's own mock is the rest of the hub (tests/party-hub.ts).
 import { createServer } from 'vite';
 
 /** The dev server, the stand-in hub and a browser. */
@@ -12,13 +13,36 @@ export async function duelHub(chromium, setup = {}) {
     const [{ FakeDuelHub, TICK_MS, OP }, game, { SIM_VERSION }] = await Promise.all(['/tests/fake-duel-hub.ts', '/src/net/serverEntry.ts', '/src/net/simVersion.ts'].map(file => server.ssrLoadModule(file)));
     browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
     const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
-    const state = { hub: null, newHub: options => { state.hub = new FakeDuelHub({ sim: SIM_VERSION, fighters: game.PLAYABLE_FIGHTERS, game, ...setup, ...options }); return state.hub; } };
+    const state = { hub: null, mock: null, newHub: options => { state.hub = new FakeDuelHub({ sim: SIM_VERSION, fighters: game.PLAYABLE_FIGHTERS, game, ...setup, ...options }); return state.hub; } };
     state.newHub();
+    /** Two friends whose party has just gone to this game: `{ page, others, travelId, hub }`, as in the SDK's mock. */
+    const trip = async options => {
+      const [{ mockArrival }, { joinHubs }] = await Promise.all(['@metaverse/hub-sdk/mock', '/tests/party-hub.ts'].map(file => server.ssrLoadModule(file)));
+      const made = await mockArrival({ game: 'sproto-fighter', size: 2, ...options });
+      state.mock = made.hub;
+      joinHubs(made.hub, state.newHub());
+      return made;
+    };
+    const mockHub = async options => { state.mock = (await server.ssrLoadModule('@metaverse/hub-sdk/mock')).createMockHub(options); state.newHub(); return state.mock; };
+    /** Nakama's HTTP API over the mock's client. A refusal is a 200 with `error`, or the HTTP status it names. */
+    async function fromMock(path, token, body) {
+      const { client } = state.mock;
+      try {
+        if (path.endsWith('/authenticate/custom')) return { status: 200, body: await client.authenticateCustom(body.id, false, body.vars) };
+        if (path.endsWith('/session/refresh')) return { status: 200, body: await client.sessionRefresh(body.token) };
+        const call = decodeURIComponent(path.split('/').pop()), answer = await client.rpc(call, body, { token });
+        // The hub may name another pause between two signs of life: a check need not wait 45 s for the next one.
+        return { status: 200, body: call === 'social.beat' ? { ...answer, nextMs: 1500 } : answer };
+      } catch (error) {
+        if (!error.code) return null;
+        return error.code === 'rpc_failed' ? { status: error.status ?? 500, body: { message: error.message } } : { status: 200, body: { ...error.details, error: error.code, message: error.message } };
+      }
+    }
     let due = Date.now();
-    clock = setInterval(() => { for (; due <= Date.now(); due += TICK_MS) state.hub.step(); }, TICK_MS / 2);
+    clock = setInterval(() => { for (; due <= Date.now(); due += TICK_MS) { state.hub.step(); state.mock?.realtime.tick(); } }, TICK_MS / 2);
 
-    /** One player's page, with these `recruits` of the story to choose from. `drop()` cuts its connection, `offline` keeps new ones from opening. */
-    async function open(id, { name = id, width = 1280, height = 720, touch = false, query = '', script, recruits = [] } = {}) {
+    /** One player's page, opened with the hub's `hash` when the mock is the hub, and with these `recruits` of the story to choose from. `drop()` cuts its connection, `offline` keeps new ones from opening. */
+    async function open(id, { name = id, width = 1280, height = 720, touch = false, query = '', script, recruits = [], hash = null } = {}) {
       const context = await browser.newContext({ viewport: { width, height }, screen: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
       const errors = [], sockets = new Set();
       const token = `e30.${Buffer.from(JSON.stringify({ uid: id, usn: name, exp: 4102444800 })).toString('base64url')}.sig`;
@@ -31,7 +55,7 @@ export async function duelHub(chromium, setup = {}) {
         tab: async () => {
           const page = await context.newPage();
           page.on('pageerror', error => errors.push(error.message));
-          await page.goto(base + query);
+          await page.goto(base + query + (hash ?? ''));
           await player.ready(page);
           return page;
         },
@@ -39,7 +63,7 @@ export async function duelHub(chromium, setup = {}) {
         close: () => context.close(),
       };
       await context.route(url => !/^(127\.0\.0\.1|localhost)$/.test(url.hostname), route => route.abort());
-      await context.addInitScript(value => { if (!sessionStorage.getItem('hub:sproto-fighter:session')) sessionStorage.setItem('hub:sproto-fighter:session', value); }, JSON.stringify(session));
+      if (hash === null) await context.addInitScript(value => { if (!sessionStorage.getItem('hub:sproto-fighter:session')) sessionStorage.setItem('hub:sproto-fighter:session', value); }, JSON.stringify(session));
       if (recruits.length) await context.addInitScript(([key, save]) => localStorage.setItem(key, save), [`sproto-arena-story-v3@${id}`, JSON.stringify({ version: 3, cleared: [], unlocked: recruits, godModeUnlocked: false })]);
       if (script) await context.addInitScript(script);
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
@@ -48,10 +72,15 @@ export async function duelHub(chromium, setup = {}) {
         if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
         if (player.offline || state.hub.silent) return route.abort().catch(() => {});
         const call = decodeURIComponent(new URL(request.url()).pathname.split('/').pop());
+        if (hash !== null && !call.startsWith('fighter.')) {
+          const answer = await fromMock(new URL(request.url()).pathname, (request.headers().authorization ?? '').replace(/^Bearer /, ''), JSON.parse(request.postData() || '{}'));
+          return answer ? route.fulfill({ status: answer.status, headers, contentType: 'application/json', body: JSON.stringify(answer.body) }).catch(() => {}) : route.abort().catch(() => {});
+        }
         // The rest of the hub, which this check does not need, answers nothing in particular.
         const { status, body } = call.startsWith('fighter.') ? state.hub.rpc(id, call, JSON.parse(request.postData() || '"{}"')) : { status: 200, body: { payload: '{}' } };
         return route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
       });
+      await context.route(`${base}hub/`, route => route.fulfill({ contentType: 'text/html', body: '<title>hub</title>' }));
       await context.routeWebSocket(/:7350\//, ws => {
         if (player.offline) { void ws.close(); return; }
         const wire = state.hub.connect(id, name, text => { if (sockets.has(socket)) ws.send(text); }, () => void ws.close());
@@ -63,6 +92,6 @@ export async function duelHub(chromium, setup = {}) {
       player.page = await player.tab();
       return player;
     }
-    return { base, state, OP, fighters: [...game.PLAYABLE_FIGHTERS], open, close };
+    return { base, state, OP, fighters: [...game.PLAYABLE_FIGHTERS], open, trip, mockHub, close };
   } catch (error) { await close(); throw error; }
 }

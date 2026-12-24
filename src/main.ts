@@ -56,6 +56,7 @@ import type { DuelOutcome } from './net/hubDuel';
 import type { RoomPlan } from './net/duelRoom';
 import { roomText } from './net/roomTexts';
 import { createOnlineMenu } from './onlineMenu';
+import { createParty } from './hub/party';
 import { createLeaveWarning } from './leaveWarning';
 import { createPressGuard } from './pressGuard';
 import { stepInGrid } from './gridFocus';
@@ -507,7 +508,8 @@ const accountDialog=$<HTMLDialogElement>('account-dialog');
 const accountPrompts=createAccountPrompts({signIn:signInToHub,notify:(title,sub)=>hubToast(title,' '+sub)});
 /** The hub asks and says things between fights only: on the fighter select while no fight loads behind it, or on a finished round's result. */
 function accountPromptMoment():PromptMoment{
- if(partnerPicker.isOpen||feedback.isOpen()||fightsLoading||story.isLaunching)return null;
+ // Whether the player came with a party is decided first.
+ if(party.arriving||partnerPicker.isOpen||feedback.isOpen()||fightsLoading||story.isLaunching)return null;
  // Story mode goes from fight to fight in its own dialog: its results and its map are the menus there, unless a paused round waits behind it.
  if(document.querySelector('dialog[open]:not(#journey-dialog)')||story.isOpen&&!story.isResting)return null;
  if(story.isOpen)return started&&!resultShowing()?null:'result';
@@ -869,6 +871,8 @@ function overlayChoices(): HTMLElement[] {
     const choices: HTMLElement[] = restartAt >= 0 ? [...menu.slice(0, restartAt + 1), ...songButtons, ...menu.slice(restartAt + 1)] : [...menu.slice(0, 1), ...songButtons, ...menu.slice(1)];
     // The move list comes last: up and down scroll it (scrollMoveList).
     const moves = document.getElementById('overlay-moves'); if (moves && !moves.hidden) choices.push(moves);
+    // The card about the party stands above the first button: up from there leads to it.
+    if (document.querySelector?.('#overlay #party-card:not([hidden])')) choices.push($('party-go'), $('party-stay'));
     // While an unsettled online match is up, Main menu, Sign in and the hub would forfeit through a browser confirm; the controller skips them.
     return onlineUnsettled() ? choices.filter(b => !['overlay-select', 'overlay-sign-in', 'overlay-hub'].includes(b.id)) : choices;
 }
@@ -1560,7 +1564,28 @@ const onlineMenu = createOnlineMenu({
     ready: pick => online?.ready(pick), leave: () => { if (online) leaveOnline(online); },
     usesPad: () => lastDevice === 'pad', guard: pressGuard, hubToken: () => hub?.sdk.getSession?.()?.token,
 });
-void hubLink.then(() => onlineMenu.connect());
+/** Friends and parties: a trip into one duel, and the card when the party goes on to another game (src/hub/party.ts). */
+const party = createParty({
+    dialog: onlineMenu.party, visitId: onlineMenu.visitId, pick: onlineMenu.pick, choose: onlineMenu.choose, noTrip: onlineMenu.resumeRoom,
+    doing: () => {
+        if (onlineUnsettled()) return 'online';
+        if (fightsLoading || story.isLaunching || feedback.isOpen()) return 'loading';
+        if (online || (started && !resultShowing())) return 'fight';
+        return selection.isOpen && !partnerPicker.isOpen && !document.querySelector('dialog[open]') ? 'title' : 'menu';
+    },
+    pause: () => { if (running) pause(); },
+    clear: () => {
+        document.querySelectorAll<HTMLDialogElement>('#record-dialog[open],#items-dialog[open]').forEach(open => open.close());
+        goToMainMenu();
+    },
+    cardPlace: () => {
+        if (partnerPicker.isOpen || feedback.isOpen() || fightsLoading || story.isLaunching || onlineUnsettled() || document.querySelector('dialog[open]:not(#journey-dialog)')) return null;
+        if (story.isOpen) return story.isResting ? 'story' : null;
+        return selection.isOpen ? 'select' : !running && !$('overlay').hidden ? 'overlay' : null;
+    },
+    goToHub, hold: () => pressGuard.hold(),
+});
+void hubLink.then(link => { onlineMenu.connect(); void party.arrive(link); });
 /** How long Rematch waits for the other player: friends may talk about it first. */
 const REMATCH_WAIT_MS = 30000, FRIEND_REMATCH_WAIT_MS = 120000;
 /** Look for an opponent, or for the last one again (`rematchOf`), or go into a friend's `room`. */
@@ -1614,7 +1639,7 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string, room?: Roo
         },
         onOutcome: outcome => {
             if (match !== online) return;
-            announceTitle(match);
+            announceTitle(match); party.fightOver();
             // A forfeit, or a refund for a match nobody finished (timeout, both_left), comes without a KO: end the round
             // now. A verified KO or draw waits for this side's own outro, which the same inputs are about to reach.
             if (presentation.phase !== 'result' && outcome.status !== 'cancelled' && outcome.reason !== 'verified' && outcome.reason !== 'draw') { showOnlineResult(); return; }
@@ -1635,6 +1660,7 @@ function leaveOnline(match: OnlineMatch) {
     // Between the K.O. and the hub's verdict: this page will not hear it any more, and a win counts all the same.
     if (match.confirmedKo && !match.outcome) announceTitle(match);
     if (match.start && !match.outcome) onlineMenu.fightLeft();
+    party.fightOver();
     void match.leave(); online = null; stopHiddenClock(); leaveWarning.update();
 }
 /** The hub refused a fighter its player has not unlocked. Say whose and what to do; the button leads to the fighter select, where the advice stays readable. */
@@ -1963,6 +1989,7 @@ function frameTick(now: number): boolean {
     else updateFooter(!!state.matchDepth);
     trackFeedbackEvents();
     offerAccountPrompt();
+    party.frame();
     sceneSkip.hidden=!storyAnimation.active;sceneSkip.disabled=!running||dialog.open||story.isOpen;
     const bossAge=storyBoss?state.frame-storyBoss.startFrame:0;
     const recovery=storyBoss&&storyBoss.entryHp<1000&&state.winner===null&&bossAge<54

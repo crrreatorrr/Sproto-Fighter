@@ -7,6 +7,9 @@
 // - The hub keeps the room for two minutes with nobody in it, so coming back is tried for as long.
 // - The place of a friend on the way is kept for 30 s, counted anew each time the code is used.
 // - An ACK before START means that the fight runs already, and this page cannot join it any more.
+//
+// The room of a party's trip is one of these too, without a code: the hub names the match, and the two travellers have
+// their places from the beginning (metaverse-hub docs/contracts/social-travel.md, 7.2).
 import type { Client, Match, MatchData, MatchPresenceEvent, Presence, Session, Socket } from '@heroiclabs/nakama-js';
 import type { HubAnswer } from './hubCalls';
 import { HubDuel, OP, type DuelHandlers } from './hubDuel';
@@ -22,6 +25,10 @@ const HEARTBEAT_MS = 5000;
 const ROOM_GONE = /match_over|not found/i;
 /** Answers to the code that say nothing about the room: the next try may work. */
 const PASSING = ['offline', 'rpc_failed', 'bad_answer', 'rate_limited'];
+/** Why a page is not in its party's room, as the SDK wants it: it asks the hub again after the first two, and tries again after a lost connection. */
+const partyRefusal = (problem: string): string => (/match_over/.test(problem) ? 'match_ended' : /not found/i.test(problem) ? 'match_not_found'
+  // The hub's own codes have a _ in them. Everything else is about the connection.
+  : /^[a-z0-9]+(_[a-z0-9]+)+$/.test(problem) ? problem : 'rt_connect_failed');
 
 /** Who is in the room, as far as this page can see. */
 export interface RoomView {
@@ -34,6 +41,8 @@ export interface RoomPlan {
   matchId: string;
   /** Uses the code again, for a friend whose place may have run out. Absent for the player who made the room. */
   renew?: () => Promise<HubAnswer>;
+  /** A party's room. The way in is tried once for each call: the SDK decides whether there is another try, and how long. */
+  party?: boolean;
   onRoom(view: RoomView): void;
 }
 export interface RoomPick { fighter: string; stage: string }
@@ -108,6 +117,7 @@ export class RoomDuel extends HubDuel {
         this.show();
         return;
       }
+      if (this.plan.party && !this.arrived) { this.end(partyRefusal(problem)); return; }
       if (ROOM_GONE.test(problem)) { this.end('match_over'); return; }
       if (!this.arrived && this.plan.renew) {
         const answer = await this.plan.renew();
@@ -190,6 +200,8 @@ export class RoomDuel extends HubDuel {
     if (!this.started && !this.over && data.match_id === this.matchId) {
       if (data.op_code === OP.START) this.started = true;
       else if (data.op_code === OP.ACK) { this.end('match_over'); return; }
+      // The room ends in the moment in which this page comes: it was never in it.
+      else if (data.op_code === OP.CANCEL && this.plan.party && !this.arrived) { this.end('match_ended'); return; }
     }
     if (this.over && !this.started) return;
     super.receive(data);

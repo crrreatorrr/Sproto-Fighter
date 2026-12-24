@@ -1,13 +1,17 @@
 // Play a friend: make a room or type a friend's code, then wait in the room until both are ready. The dialog lies over
 // the fighter select; main.ts owns the match (net/onlineMatch.ts) and tells it here how the room goes.
+// Two friends who came with their party get into the same room without a code (hub/party.ts).
 import { PLAYABLE_FIGHTERS, ROSTER, type FighterId, type PlayableFighterId } from './core';
 import type { CallHub } from './net/hubCalls';
 import type { RoomPick, RoomPlan, RoomView } from './net/duelRoom';
 import { forgetRoom, saveRoom, type RoomNote } from './net/roomStore';
+import { PartyEntry } from './net/partyEntry';
+import { partyText } from './net/partyTexts';
 import { CODE_ALPHABET, CODE_LENGTH, codeProblem, plainCode, roomTextOr } from './net/roomTexts';
 import { SIM_VERSION } from './net/simVersion';
 import { portraitThumb } from './portraits';
 import type { createPressGuard } from './pressGuard';
+import { STAGE_ZONES, stagesInZone } from './stageGroups';
 import { uiSound } from './uiSounds';
 
 export interface FriendHooks {
@@ -16,6 +20,7 @@ export interface FriendHooks {
   /** The fighter and the stage of the fighter select. */
   pick(): { fighter: PlayableFighterId; stage: string };
   choose(fighter: PlayableFighterId): void;
+  chooseStage(stage: string): void;
   canPlay(id: PlayableFighterId): boolean;
   /** Go into this room, say Ready in it, and out of it again. */
   enter(plan: RoomPlan): void;
@@ -26,26 +31,72 @@ export interface FriendHooks {
   guard: ReturnType<typeof createPressGuard>;
 }
 
-export interface RoomState { note: RoomNote; view: RoomView; entered: boolean; ready: boolean }
+/** The room of a party's trip, which the hub has made for these two. */
+export interface PartyRoom {
+  matchId: string;
+  /** The other traveller's name, or ''. */
+  friend: string;
+  /** This player started the trip: the first seat, and the stage, are theirs. */
+  leads: boolean;
+  /** This tab was in the room before, so nobody here knows how long it still waits. */
+  again: boolean;
+  /** This page has come in. */
+  inside(): void;
+  /** Another fighter or stage. A reload brings it back. */
+  keep(pick: RoomPick): void;
+  started(): void;
+  /** The player has left the room by its own button. */
+  left(): void;
+  /** It has ended before a fight. */
+  over(): void;
+}
+/** The pages about a trip with the party (hub/party.ts). */
+export interface PartyDialog {
+  /** One of them is on the screen. */
+  readonly isOpen: boolean;
+  /** `ask` still waits for its answer. */
+  readonly asking: boolean;
+  /** The waiting line, with Play alone. */
+  wait(title: string, text: string, alone: () => void): void;
+  /** The player is in the middle of something: go to the party, or stay with it? */
+  ask(title: string, text: string): Promise<boolean>;
+  /**
+   * Into the party's room. It resolves once this page is in it and no fight runs there yet, and rejects with the
+   * reason. From then on the room is like one with a code.
+   */
+  enter(to: PartyRoom): Promise<void>;
+  /** Out of a room that the player is not in yet. */
+  drop(): void;
+  /** Why there is no duel with the party. */
+  over(text: string): void;
+  /** Nothing to wait for: the menu is in front again. */
+  close(): void;
+}
+export interface RoomState { note: RoomNote; view: RoomView; entered: boolean; ready: boolean; party?: Pick<PartyRoom, 'again'> }
 const WAIT_S = 600, JOIN_S = 120;
 
 const clock = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 /** What the room page says: what is going on, and how long it can go on. `name` is the friend's, once known. */
 export function roomWords(room: RoomState, name: string, now: number): { status: string; time: string } {
-  const { note, view, entered, ready } = room, friend = name || 'Your friend', them = name || 'your friend';
-  // The hub closes the room a little after these: it counts from when it saw the friend.
-  const time = note.friendAt === null
-    ? `The code works for ${clock(note.madeAt + WAIT_S * 1000 - now)} more, for one friend.`
-    : `The room closes in ${clock(note.friendAt + JOIN_S * 1000 - now)}, unless you are both ready before.`;
+  const { note, view, entered, ready, party } = room, friend = name || 'Your friend', them = name || 'your friend';
+  // The hub closes the room a little after these: it counts from when it saw the friend. In a party's room it counts from
+  // the moment both were there for the first time: before that, and after a reload, this page does not know what is left.
+  const time = party?.again || (party && note.friendAt === null)
+    ? (note.friendAt === null ? `The room closes if ${them} does not come soon.` : 'The room closes soon, unless you are both ready before.')
+    : note.friendAt === null
+      ? `The code works for ${clock(note.madeAt + WAIT_S * 1000 - now)} more, for one friend.`
+      : `The room closes in ${clock(note.friendAt + JOIN_S * 1000 - now)}, unless you are both ready before.`;
   const status = !view.inside ? (entered ? `The connection was lost. Going back into the room…${ready ? ' You are still ready.' : ''}` : 'Going into the room…')
-    : note.friendAt === null ? 'Send this code to your friend. Waiting for them to type it…'
+    : note.friendAt === null ? (party ? `Waiting for ${them}…` : 'Send this code to your friend. Waiting for them to type it…')
       : view.other === null ? `${friend} is not in the room right now, but can come back.${ready ? ' You are ready.' : ''}`
         : ready ? `You are ready. The fight starts as soon as ${them} is ready too.`
           : `${friend} is here. Press Ready to fight: it can start at any moment then.`;
   return { status, time };
 }
 
-const PAGE = `<div class="dialog-top"><div><div class="eyebrow">ONLINE / PLAY A FRIEND</div><h2 id="friend-title" data-part="title" tabindex="-1"></h2></div><button type="button" class="quiet" data-part="close"></button></div>
+interface TripPage { title: string; text: string; yes?: [string, () => void]; no: [string, () => void] }
+
+const PAGE = `<div class="dialog-top"><div><div class="eyebrow" data-part="eyebrow"></div><h2 id="friend-title" data-part="title" tabindex="-1"></h2></div><button type="button" class="quiet" data-part="close"></button></div>
 <p id="friend-status" data-part="status" role="status"></p>
 <section data-page="home">
  <form data-part="form" novalidate><label for="friend-code">Your friend’s code</label>
@@ -57,10 +108,12 @@ const PAGE = `<div class="dialog-top"><div><div class="eyebrow">ONLINE / PLAY A 
  <div class="friend-row friend-share" data-part="share"><strong class="friend-code" data-part="code"></strong><button type="button" class="quiet" data-part="copy">Copy code</button></div>
  <p data-part="time"></p>
  <p data-part="stay">Keep this page open. If nobody is in the room for 2 minutes, it closes and the code stops working.</p>
+ <label class="friend-row friend-stage" data-part="stage-row" hidden><span>Your stage</span><select data-part="stage"></select></label>
  <div class="friend-row friend-pick"><img data-part="portrait" alt="" width="56" height="56"><span data-part="you"></span><button type="button" class="quiet" data-part="change">Change fighter</button></div>
  <div class="friend-row friend-actions"><button type="button" class="primary" data-part="ready">Ready</button><button type="button" class="quiet" data-part="leave"></button></div>
 </section>
-<section data-page="fighters"><div class="friend-fighters" data-part="fighters" data-grid role="group" aria-label="Fighters"></div></section>`;
+<section data-page="fighters"><div class="friend-fighters" data-part="fighters" data-grid role="group" aria-label="Fighters"></div></section>
+<section data-page="party"><div class="friend-row friend-actions"><button type="button" class="primary" data-part="yes"></button><button type="button" class="quiet" data-part="no"></button></div></section>`;
 
 export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks) {
   dialog.innerHTML = PAGE;
@@ -68,7 +121,8 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
   const part = <T extends HTMLElement = HTMLElement>(name: string) => dialog.querySelector<T>(`[data-part="${name}"]`)!;
   const button = (name: string) => part<HTMLButtonElement>(name);
   const field = part<HTMLInputElement>('field'), keys = part('keys'), grid = part('fighters');
-  let page: 'home' | 'room' | 'fighters' = 'home';
+  const stages = part<HTMLSelectElement>('stage');
+  let page: 'home' | 'room' | 'fighters' | 'party' = 'home';
   let room: RoomState | null = null, friendName = '';
   /** The answer to Create or Join is on its way. A new number drops an older answer. */
   let busy: 'create' | 'join' | '' = '', request = 0;
@@ -76,6 +130,13 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
   let notice = '';
   /** Choosing for a rematch: no room behind it, and the dialog closes afterwards. */
   let onlyFighter: (() => void) | null = null;
+  /** What the page about the party says, and what its one or two buttons do. */
+  let trip: TripPage | null = null;
+  /** The waiting line, for when the way in goes on after all. */
+  let line: TripPage | null = null;
+  let partyRoom: PartyRoom | null = null;
+  /** The way into the party's room is not decided yet. */
+  let entry: PartyEntry | null = null;
   let timer = 0, copied = 0, buttonsNow = '';
 
   /** Another page: what was meant for the last one must not press this one. */
@@ -89,7 +150,9 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
   function draw() {
     if (!dialog.open) return;
     dialog.querySelectorAll<HTMLElement>('[data-page]').forEach(section => { section.hidden = section.dataset.page !== page; });
-    button('close').hidden = page === 'room';
+    button('close').hidden = page === 'room' || page === 'party';
+    // The waiting line is also seen by somebody who came alone, so it names nothing.
+    say(part('eyebrow'), page === 'party' ? 'ONLINE' : partyRoom ? 'ONLINE / YOUR PARTY' : 'ONLINE / PLAY A FRIEND');
     say(button('close'), page === 'fighters' ? 'Back' : 'Close');
     if (page === 'home') {
       say(part('title'), 'Play a friend');
@@ -98,27 +161,38 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
       field.readOnly = !!busy;
       if (hooks.usesPad()) keys.hidden = false;
     } else if (page === 'fighters') say(part('title'), 'Choose your fighter');
+    else if (page === 'party' && trip) {
+      say(part('title'), trip.title);
+      button('yes').hidden = !trip.yes;
+      say(button('yes'), trip.yes?.[0] ?? '');
+      say(button('no'), trip.no[0]);
+      say(part('status'), trip.text);
+      return;
+    }
     if (room) drawRoom(room);
     else if (page === 'fighters') say(part('status'), 'You fight the rematch as the one you choose.');
     part('status').classList.toggle('friend-notice', page === 'home' && !!notice && !busy);
   }
   function drawRoom(now: RoomState) {
-    const { fighter } = hooks.pick(), words = roomWords(now, friendName, Date.now()), alone = now.note.friendAt === null;
-    if (page === 'room') say(part('title'), now.note.role === 'host' ? 'Your room' : 'Your friend’s room');
+    const { fighter, stage } = hooks.pick(), words = roomWords(now, friendName, Date.now()), alone = now.note.friendAt === null, hosts = now.note.role === 'host';
+    if (page === 'room') say(part('title'), now.party ? `Duel with ${friendName || 'your friend'}` : hosts ? 'Your room' : 'Your friend’s room');
     say(part('status'), words.status);
     say(part('time'), words.time);
-    part('share').hidden = part('stay').hidden = !alone;
+    part('share').hidden = part('stay').hidden = !alone || !!now.party;
+    part('stage-row').hidden = !now.party || !hosts;
+    stages.disabled = now.ready;
+    if (!part('stage-row').hidden) offerStages(stage);
     say(part('code'), now.note.code);
     part('code').setAttribute('aria-label', `Code ${[...now.note.code].join(' ')}`);
     if (!copied) say(button('copy'), 'Copy code');
-    say(part('you'), `You fight as ${ROSTER[fighter].name}.${now.note.role === 'friend' ? ' Your friend chose the stage.' : ''}`);
+    say(part('you'), `You fight as ${ROSTER[fighter].name}.${hosts ? '' : now.party ? ` ${friendName || 'Your friend'} chooses the stage.` : ' Your friend chose the stage.'}`);
     const portrait = part<HTMLImageElement>('portrait'), source = portraitThumb(fighter);
     if (portrait.getAttribute('src') !== source) portrait.src = source;
     // Once Ready is said the hub may start the fight with this fighter, so there is no change after it.
     button('change').hidden = now.ready;
     button('ready').hidden = now.ready || alone;
     button('ready').disabled = !now.view.inside;
-    say(button('leave'), alone && now.note.role === 'host' ? 'Cancel' : 'Leave the room');
+    say(button('leave'), alone && hosts && !now.party ? 'Cancel' : 'Leave the room');
     // The buttons move when the friend arrives and when Ready is said. A press meant for the old place must not land on another one.
     const buttons = `${alone} ${now.ready}`;
     if (buttons !== buttonsNow) { buttonsNow = buttons; if (page === 'room') hooks.guard.hold(); }
@@ -126,14 +200,26 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
   /** Only what changed: a status that is written again each second would be read out again. */
   function say(element: HTMLElement, text: string) { if (element.textContent !== text) element.textContent = text; }
 
-  function open(next: typeof page = 'home') {
+  function offerStages(stage: string) {
+    if (!stages.options.length) {
+      for (const zone of STAGE_ZONES) {
+        const group = document.createElement('optgroup');
+        group.label = zone.name;
+        for (const { id, name } of stagesInZone(zone.id)) group.append(new Option(name, id));
+        stages.append(group);
+      }
+    }
+    if (stages.value !== stage) stages.value = stage;
+  }
+
+  function open(next: typeof page = 'home', focus?: HTMLElement) {
     if (!dialog.open) dialog.showModal();
     clearInterval(timer);
     timer = window.setInterval(draw, 500);
-    show(next, next === 'home' && hooks.usesPad() ? button('create') : undefined);
+    show(next, focus ?? (next === 'home' && hooks.usesPad() ? button('create') : undefined));
   }
   function close() {
-    request++; busy = ''; notice = ''; onlyFighter = null;
+    request++; busy = ''; notice = ''; onlyFighter = null; trip = line = null;
     clearInterval(timer);
     page = 'home';
     keys.hidden = true;
@@ -141,24 +227,32 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
     if (dialog.open) dialog.close();
   }
 
-  function enter(note: RoomNote) {
-    room = { note, view: { inside: false, other: null }, entered: false, ready: false };
-    friendName = '';
-    saveRoom(note);
-    show('room');
+  /** The picks and what else a reload needs, for the kind of room this is. */
+  function keep(now: RoomState) {
+    if (partyRoom) partyRoom.keep(hooks.pick()); else saveRoom(now.note);
+  }
+  function enter(note: RoomNote, party: PartyRoom | null = null) {
+    room = { note, view: { inside: false, other: null }, entered: false, ready: false, ...(party ? { party: { again: party.again } } : {}) };
+    partyRoom = party;
+    friendName = party?.friend ?? '';
+    // On the way to the party the page with "Play alone" stays, until this one is in the room.
+    if (party) forgetRoom(); else { saveRoom(note); show('room'); }
     const mine = room;
     hooks.enter({
-      matchId: note.matchId,
+      matchId: note.matchId, party: !!party,
       // Once the friend has been in the room, their place is theirs and the code has ended.
-      renew: note.role === 'friend' && note.friendAt === null ? () => hooks.call('fighter.room_join', { code: note.code, sim: SIM_VERSION }) : undefined,
+      renew: !party && note.role === 'friend' && note.friendAt === null ? () => hooks.call('fighter.room_join', { code: note.code, sim: SIM_VERSION }) : undefined,
       onRoom: view => {
         if (room !== mine) return;
         const arrived = view.other !== null && room.view.other === null;
         if (view.other) friendName = view.other;
         room.view = view;
-        if (view.inside) room.entered = true;
-        if (note.friendAt === null && (note.role === 'friend' ? view.inside : view.other !== null)) { note.friendAt = Date.now(); saveRoom(note); }
-        if (arrived && note.role === 'host') uiSound('ui_match_found');
+        if (view.inside && !room.entered) {
+          room.entered = true;
+          if (party) { trip = null; party.inside(); keep(room); show('room'); entry?.inside(); }
+        }
+        if (note.friendAt === null && (note.role === 'friend' && !party ? view.inside : view.inside && view.other !== null)) { note.friendAt = Date.now(); keep(room); }
+        if (arrived && (party || note.role === 'host')) uiSound('ui_match_found');
         draw();
       },
     });
@@ -191,10 +285,13 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
     void ask('join', plainCode(field.value));
   }
   function leave() {
-    room = null;
-    forgetRoom();
+    const left = partyRoom;
+    room = partyRoom = null;
+    if (left) left.left(); else forgetRoom();
+    // Nothing is reported for this reason: the player's place goes back by itself.
+    entry?.refuse('match_ended');
     hooks.leave();
-    if (dialog.open) show('home');
+    if (left) close(); else if (dialog.open) show('home');
   }
   /** Escape and the controller's B: one step back. Out of a room only from its own button, so that one press too many keeps it. */
   function back() {
@@ -202,6 +299,8 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
     uiSound('ui_back', { legacy: 'menuBack' });
     if (page === 'fighters') backFromFighters();
     else if (page === 'home') close();
+    // Out of the way to the party only from its own button too. A page that only tells something can be closed.
+    else if (page === 'party') { if (document.activeElement === button('no')) button('no').click(); else button('no').focus(); }
     else if (document.activeElement === button('leave')) leave();
     else button('leave').focus();
   }
@@ -245,7 +344,7 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
       choice.onclick = () => {
         uiSound('ui_lock_in');
         hooks.choose(id);
-        if (room) { Object.assign(room.note, hooks.pick()); saveRoom(room.note); }
+        if (room) { Object.assign(room.note, hooks.pick()); keep(room); }
         backFromFighters();
       };
       return choice;
@@ -284,6 +383,17 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
   button('copy').onclick = () => void copy();
   button('change').onclick = openFighters;
   button('leave').onclick = leave;
+  button('yes').onclick = () => trip?.yes?.[1]();
+  button('no').onclick = () => trip?.no[1]();
+  stages.onchange = () => { if (!room || room.ready) return; hooks.chooseStage(stages.value); Object.assign(room.note, hooks.pick()); keep(room); };
+  // Up and down leave the list, as everywhere in this dialog. Left and right change it.
+  stages.onkeydown = event => {
+    const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    if (!step) return;
+    event.preventDefault(); event.stopPropagation();
+    stages.selectedIndex = (stages.selectedIndex + step + stages.options.length) % stages.options.length;
+    stages.dispatchEvent(new Event('change'));
+  };
   button('ready').onclick = () => {
     if (!room || room.ready) return;
     room.ready = true;
@@ -300,7 +410,12 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
   });
   dialog.addEventListener('cancel', event => { event.preventDefault(); back(); });
   // A phone's own Back can close it all the same.
-  dialog.addEventListener('close', () => { if (dialog.open || (!room && page === 'home' && !busy)) return; if (room) leave(); close(); });
+  dialog.addEventListener('close', () => {
+    if (dialog.open || (!room && page === 'home' && !busy)) return;
+    if (page === 'party') { const no = trip?.no[1]; page = 'home'; no?.(); }
+    if (room) leave();
+    close();
+  });
   // The phone keyboard lies over the page without making it smaller: the dialog keeps to what can be seen.
   const seen = window.visualViewport;
   const fit = () => {
@@ -315,7 +430,50 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
   field.addEventListener('focus', fit);
   field.addEventListener('blur', fit);
 
+  /** The page about the party. The focus stays off its buttons, unless there is nothing to decide. */
+  function tell(next: TripPage, focus?: HTMLElement) {
+    const same = dialog.open && page === 'party' && trip?.no[0] === next.no[0] && trip.yes?.[0] === next.yes?.[0];
+    trip = next;
+    if (same) draw();
+    else if (!dialog.open) open('party', focus);
+    else show('party', focus);
+  }
+  /** Away from the page about the party, to the room with a code that was open under it, or to the menu. */
+  function closeParty() {
+    trip = line = null;
+    if (page !== 'party') return;
+    if (room) show('room'); else close();
+  }
+  /** Not in the party's room after all. It may have been on the screen already, and what comes now takes a moment. */
+  function turnedAway() {
+    room = partyRoom = null;
+    if (page !== 'party' && line && dialog.open) tell(line);
+  }
+  let answer: ((go: boolean) => void) | null = null;
+  const party: PartyDialog = {
+    get isOpen() { return dialog.open && page === 'party'; },
+    get asking() { return answer !== null; },
+    wait(title, text, alone) { line = { title, text, no: ['Play alone', alone] }; tell(line); },
+    ask: (title, text) => new Promise<boolean>(done => {
+      answer = go => { answer = null; done(go); };
+      tell({ title, text, yes: ['Join the duel', () => answer?.(true)], no: ['Play alone', () => answer?.(false)] });
+    }),
+    enter(to) {
+      const now = Date.now(), mine = entry = new PartyEntry();
+      enter({ matchId: to.matchId, code: '', role: to.leads ? 'host' : 'friend', userId: hooks.userId(), madeAt: now, friendAt: null, ...hooks.pick() }, to);
+      return mine.done;
+    },
+    drop() { if (!entry?.open) return; entry.refuse('match_ended'); turnedAway(); hooks.leave(); },
+    over(text) {
+      answer = null;
+      uiSound('ui_connection_lost');
+      tell({ title: 'Your party', text, no: ['Continue', closeParty] }, button('no'));
+    },
+    close: closeParty,
+  };
+
   return {
+    party,
     /** The menu's own button: the room this page is in, or the way to one. */
     open: () => { onlyFighter = null; open(room ? 'room' : 'home'); },
     /** Back into a room after a reload. */
@@ -323,15 +481,24 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
     /** Another fighter for a rematch. `done` runs when the dialog has closed again. */
     changeFighter(done: () => void) { onlyFighter = done; openFighters(); },
     /** The fight starts: the room has done its work. */
-    started() { room = null; forgetRoom(); close(); },
+    started() {
+      // Both were ready at once: the way in has ended well.
+      entry?.arrive();
+      if (partyRoom) partyRoom.started(); else forgetRoom();
+      room = partyRoom = null;
+      close();
+    },
     /** The room is over before a fight, for this reason. */
     ended(reason: string | undefined, seat: number | null = null) {
-      const last = room;
+      const last = room, trip = partyRoom;
       if (!last) return;
-      room = null;
+      if (trip && entry?.over(reason ?? 'failed')) { turnedAway(); return; }
+      room = partyRoom = null;
+      const trouble = { friendCame: last.note.friendAt !== null, mine: seat === null ? null : seat === (last.note.role === 'host' ? 0 : 1) };
+      if (trip) { trip.over(); party.over(partyText(reason, friendName, trouble)); return; }
       forgetRoom();
       busy = '';
-      notice = roomTextOr(reason, { friendCame: last.note.friendAt !== null, mine: seat === null ? null : seat === (last.note.role === 'host' ? 0 : 1) });
+      notice = roomTextOr(reason, trouble);
       uiSound('ui_connection_lost');
       if (dialog.open) show('home'); else open('home');
     },

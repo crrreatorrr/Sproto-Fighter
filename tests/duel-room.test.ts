@@ -275,3 +275,55 @@ describe('what the hub knows', () => {
     expect(await hubHasRooms(calls('ada'))).toBe(null);
   });
 });
+
+describe('the way into the room of a party', () => {
+  /** One try, as the SDK wants it: it decides about the next one. */
+  function come(uid: string, matchId: string) {
+    const { client, session } = player(uid, `${uid}-name`), ends: string[] = [], views: RoomView[] = [], outcomes: DuelOutcome[] = [];
+    const room = new RoomDuel(client, session, { onStart() {}, onSignal() {}, onRelay() {}, onOutcome: end => outcomes.push(end), onError: error => ends.push((error as Error).message) }, { matchId, party: true, onRoom: view => views.push(view) });
+    void room.enter(false);
+    return { room, ends, views, outcomes };
+  }
+  it('ends with the first refusal, in a word that the SDK knows', async () => {
+    const match = hub.partyRoom(['ada', 'bea']);
+    const third = come('cy', match.id), nowhere = come('ada', 'gone.node');
+    await pass(hub, 200);
+    expect(third.ends).toEqual(['not_a_player']);
+    expect(nowhere.ends).toEqual(['match_not_found']);
+    match.cancel('join_timeout');
+    const late = come('ada', match.id);
+    await pass(hub, 200);
+    // The room was over before this page was in it. `match_over` would give the place up for good.
+    expect(late.ends).toEqual(['match_ended']);
+    await pass(hub, 5000);
+    expect([third, nowhere, late].map(page => page.ends.length)).toEqual([1, 1, 1]);
+  });
+  it('ends when the connection does not open, and does not try again by itself', async () => {
+    const match = hub.partyRoom(['ada', 'bea']);
+    WireSocket.cut.add('ada');
+    const page = come('ada', match.id);
+    await pass(hub, 500);
+    WireSocket.cut.clear();
+    await pass(hub, 5000);
+    expect(page.ends).toEqual(['rt_connect_failed']);
+    expect(match.present.size).toBe(0);
+  });
+  it('once in it, a lost connection is repaired as in any room', async () => {
+    const match = hub.partyRoom(['ada', 'bea']), page = come('ada', match.id);
+    await pass(hub, 200);
+    socketsOf('ada')[0].drop();
+    await pass(hub, 500);
+    expect(page.ends).toEqual([]);
+    expect(page.views.at(-1)).toEqual({ inside: true, other: null });
+  });
+  it('and somebody taken out of the party stays until they leave', async () => {
+    const match = hub.partyRoom(['ada', 'bea']), ada = come('ada', match.id), bea = come('bea', match.id);
+    await pass(hub, 200);
+    match.drop('bea');
+    await pass(hub, 500);
+    expect(match.phase).toBe('joining');
+    void bea.room.leave();
+    await pass(hub, 500);
+    expect(ada.outcomes).toMatchObject([{ status: 'cancelled', reason: 'player_left' }]);
+  });
+});
