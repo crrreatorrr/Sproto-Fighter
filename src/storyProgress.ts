@@ -111,8 +111,8 @@ export const STORY_ROSTER_COUNTS={installed:PLAYABLE_FIGHTERS.length,target:STOR
 
 type Save={version:3;cleared:string[];unlocked:string[];godModeUnlocked:boolean};
 type KeyValue={getItem(key:string):string|null;setItem(key:string,value:string):void;removeItem(key:string):void};
-/** The hub cloud save calls the account store uses (the hub SDK's `ProgressCloud`). */
-export type StoryCloud={loadSave?():Promise<{data:Record<string,unknown>|null;updatedAt:number}>;writeSave?(data:Record<string,unknown>,opts?:{keepalive?:boolean}):Promise<{data:Record<string,unknown>|null;updatedAt:number}>};
+/** What the account store uses of the hub SDK (its `ProgressCloud`): the cloud save, and the record of an import. */
+export type StoryCloud={onBeforeExit?(callback:()=>void):()=>void;importStatus?():Promise<{decision:'imported'|null;accountName:string}|null>;recordImport?(decision:'imported'):Promise<void>;loadSave?():Promise<{data:Record<string,unknown>|null;updatedAt:number}>;writeSave?(data:Record<string,unknown>,opts?:{keepalive?:boolean}):Promise<{data:Record<string,unknown>|null;updatedAt:number}>};
 export type StoryOwner={kind:'device'}|{kind:'pending'}|{kind:'account';playerId:string};
 /** The part of the hub SDK's `ProgressStore` story progress uses. */
 export interface StoryStore<T>{
@@ -121,10 +121,15 @@ export interface StoryStore<T>{
     hold():void;attach(cloud:StoryCloud,playerId:string):Promise<void>;release():void;flush():Promise<void>;
     /** Page exit: one keepalive `save.put` of unsynced account progress (SDK 0.9.0). False when nothing was sent. */
     flushKeepalive():boolean;
+    /** After `attach`: this browser's own progress, to add to the account. Null when there is nothing to ask (SDK 0.17.0). */
+    importOffer?():Promise<StoryImportOffer|null>;
 }
+/** The question "Add progress from this device?" (the hub SDK's `ImportOffer`). Closing it without an answer stores nothing. */
+export interface StoryImportOffer{accountName:string;summary:string[];accept():Promise<'imported'|'pending'|'failed'>;decline():Promise<void>}
 export interface StoryStoreOptions<T>{
     key:string;storage:KeyValue|null;model:{empty():T;normalize(raw:unknown):T;merge(a:T,b:T):T};
     readLegacy?(storage:KeyValue):unknown;onError?(error:unknown):void;
+    import?:{from(device:T,account:T):T|null;summary?(device:T,account:T):string[]};
 }
 /** Builds the store that keeps the progress: the hub SDK's `createProgressStore` in the browser (src/accountProgress.ts). */
 export type StoryStoreFactory=<T>(options:StoryStoreOptions<T>)=>StoryStore<T>;
@@ -210,6 +215,25 @@ export function createStoryProgress(storage?:SaveStorage|null,encounters:readonl
     function combine(...saves:Save[]):Save{
         return normalize({version:3,cleared:saves.flatMap(s=>s.cleared),unlocked:saves.flatMap(s=>s.unlocked),godModeUnlocked:saves.some(s=>s.godModeUnlocked)});
     }
+    /** What the player would see arrive: story wins and fighters this browser has and the account lacks, without the Relic five. */
+    function missing(device:Save,account:Save){
+        const have=new Set([...account.cleared,...account.unlocked]);
+        return {wins:encounters.filter(e=>device.cleared.includes(e.id)&&!have.has(e.id)),fighters:device.unlocked.filter(id=>isAvailable(id)&&isStoryRecruitable(id)&&!have.has(id))};
+    }
+    const count=(n:number,one:string,many:string)=>n?[`${n} ${n===1?one:many}`]:[];
+    /**
+     * Adds this browser's progress to a hub account, once, after the player said yes. The Relic five stay behind
+     * (the hub alone hands them out), and so does God Mode: `normalize` grants it when the route is complete.
+     * `combine` alone would bring both.
+     */
+    const importRules={
+        from(device:Save,account:Save):Save|null{
+            const {wins,fighters}=missing(device,account);
+            if(!wins.length&&!fighters.length)return null;
+            return normalize({version:3,cleared:[...account.cleared,...device.cleared],unlocked:[...account.unlocked,...device.unlocked.filter(isStoryRecruitable)],godModeUnlocked:account.godModeUnlocked});
+        },
+        summary(device:Save,account:Save){const {wins,fighters}=missing(device,account);return [...count(wins.length,'story win','story wins'),...count(fighters.length,'fighter','fighters')];},
+    };
     /** Save slots (this browser's or an account's) that held something this version cannot read. */
     const setAside=new Set<string>();
     const saveSlot=(key:string)=>key===STORY_SAVE_KEY||(key.startsWith(STORY_SAVE_KEY+'@')&&!key.endsWith(':unsynced'));
@@ -233,9 +257,10 @@ export function createStoryProgress(storage?:SaveStorage|null,encounters:readonl
         key:STORY_SAVE_KEY,
         storage:storage?{getItem:k=>storage.getItem(k),setItem:(k,v)=>{if(saveSlot(k))keepUnreadable(storage,k);storage.setItem(k,v);},removeItem:k=>storage.removeItem?.(k)}:null,
         model:{empty,normalize,merge:(a,b)=>combine(a,b)},
-        // Progress from before v3 belongs to this browser, never to an account.
+        // Progress from before v3 belongs to this browser. Like all of its progress, only the player's yes adds it to an account.
         readLegacy:source=>combine(migrate(parse(source,PREVIOUS_STORY_SAVE_KEY),2),migrate(parse(source,LEGACY_STORY_SAVE_KEY),1)),
         onError:error=>console.warn('Story progress could not sync with the hub:',error),
+        import:importRules,
     });
     // God Mode opens every encounter. A run started on the open route can finish
     // even if God Mode is switched off mid-gauntlet.
@@ -298,6 +323,8 @@ export function createStoryProgress(storage?:SaveStorage|null,encounters:readonl
         /** Back to this browser's own progress, for play without a hub session. */
         release:()=>{if(store.owner().kind==='account')run=null;store.release();},
         flush:()=>store.flush(),
+        /** The question whether to add this browser's own progress to the account. Null instead of a promise: the account's progress is not in yet. */
+        importOffer:():Promise<StoryImportOffer|null>|null=>store.sync()==='synced'&&store.importOffer?store.importOffer():null,
         /** Leaving the page: send unsynced account progress with a request that outlives it. */
         flushKeepalive:()=>store.flushKeepalive(),
     };

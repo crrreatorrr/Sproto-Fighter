@@ -63,6 +63,12 @@ describe('menu navigation', () => {
     repeat.reset();
     expect(repeat.next('up', 503)).toBe(true);
   });
+
+  it('moves once for a held direction where nothing may repeat, until it is let go', () => {
+    const repeat = new MenuRepeat();
+    expect([repeat.next('down', 0, false), repeat.next('down', 5000, false)]).toEqual([true, false]);
+    expect([repeat.next('', 5001, false), repeat.next('down', 5002, false)]).toEqual([false, true]);
+  });
 });
 
 describe('latch on connect', () => {

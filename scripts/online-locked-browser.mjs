@@ -15,7 +15,8 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const errors = [], hellos = [];
   const payload = Buffer.from(JSON.stringify({ uid: 'qa-player', usn: 'qa', exp: 4102444800 })).toString('base64url');
-  const session = JSON.stringify({ token: `e30.${payload}.sig` });
+  // As the SDK keeps a running visit: it resumes nothing less.
+  const session = JSON.stringify({ game: 'sproto-fighter', playerId: 'qa-player', ranked: false, sid: 'qa-session', token: `e30.${payload}.sig`, effects: {}, relics: [], ticketsCapLeft: 200 });
   /** The hub's side of one duel, up to the refusal: ticket, match, HELLO, CANCEL. */
   await context.routeWebSocket(/:7350\//, ws => ws.onMessage(raw => {
     const message = JSON.parse(raw), reply = body => ws.send(JSON.stringify(body));
@@ -34,14 +35,15 @@ try {
     const response = await route.fetch();
     await route.fulfill({ response, body: (await response.text()) + '\nwindow.__qa = { state: () => state };\n' });
   });
-  await context.route(/:7350\//, () => { /* the hub's HTTP API never answers */ });
+  await context.route(/:7350\//, route => {
+    // The hub's HTTP API knows the player and answers nothing else.
+    if (route.request().url().includes('/rpc/profile.get')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ playerId: 'qa-player', relics: [], effects: {}, ticketsCapLeft: 200, serverTime: Date.now() }) });
+  });
   const visit = async storage => {
     const page = await context.newPage();
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(([session, storage]) => {
       sessionStorage.setItem('hub:sproto-fighter:session', session);
-      // The SDK's stand-in for the hub, which a development build uses, takes the player's id from here.
-      localStorage.setItem('hub:deviceId', 'qa-player');
       for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value);
     }, [session, storage]);
     await page.goto(base);

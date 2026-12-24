@@ -14,7 +14,7 @@ export function createPartnerPicker(canPlay:(id:PlayableFighterId)=>boolean){
         </div>
         <div class="partner-actions">
             <button class="quiet" type="button" id="partner-back">Back</button>
-            <div class="system-menu" role="group" aria-label="Menu options"><button class="quiet" type="button" id="partner-main-menu">Main menu</button><button class="quiet" type="button" id="partner-controls">Controller settings</button><button class="quiet" type="button" id="partner-fullscreen">Full screen: Off</button><button class="quiet" type="button" id="partner-hub">Return to hub</button></div>
+            <div class="system-menu" role="group" aria-label="Menu options"><button class="quiet" type="button" id="partner-main-menu">Main menu</button><button class="quiet" type="button" id="partner-controls">Controller settings</button><button class="quiet" type="button" id="partner-fullscreen">Full screen: Off</button><button class="quiet" type="button" id="partner-sign-in" hidden>Sign in</button><button class="quiet" type="button" id="partner-hub">Return to hub</button></div>
             <button class="start-fight" type="button" id="partner-confirm">Continue</button>
         </div>
         <section class="selection-roster" aria-label="Choose your partner">

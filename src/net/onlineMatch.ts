@@ -77,7 +77,7 @@ export class OnlineMatch {
   /** `rematchOf` pairs only with the opponent from that match (who must also choose Rematch). */
   async queue(options: { wager: boolean; fighter: PlayableFighterId; stage: string; rematchOf?: string }): Promise<void> {
     const connection = OnlineMatch.connection();
-    if (!connection) { this.setPhase('failed', 'Online play needs the hub: open Sproto Fighter from the arcade cabinet.'); return; }
+    if (!connection) { this.setPhase('failed', 'Online play needs the hub. Choose Sign in, or open the game from the hub’s arcade cabinet to play as a guest.'); return; }
     this.duel = new HubDuel(connection.client, connection.session, {
       onStart: start => this.begin(start),
       onSignal: message => {

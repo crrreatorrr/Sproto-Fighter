@@ -1,5 +1,6 @@
-import { createProgressStore, hubVisitStarting } from '@metaverse/hub-sdk';
+import { beginHubVisit, createProgressStore, hubVisitStarting } from '@metaverse/hub-sdk';
 import { HUB_GAME_ID } from './hub/config';
+import { hubPageUrl } from './hub/link';
 import { createStoryProgress, type SaveStorage } from './storyProgress';
 
 /**
@@ -17,6 +18,9 @@ try {
 export const storyProgress = createStoryProgress(browserStorage, undefined, undefined, createProgressStore);
 
 if (typeof window !== 'undefined') {
+  // After a sign-in this puts back the address the player left, so it comes before anything reads the address.
+  // It also takes out a ticket that another site sent.
+  beginHubVisit(HUB_GAME_ID, { hubUrl: hubPageUrl() });
   // A portal ticket or a live hub session: wait for the account before showing progress.
   if (hubVisitStarting(HUB_GAME_ID)) storyProgress.hold();
   window.addEventListener('storage', event => {

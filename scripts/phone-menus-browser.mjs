@@ -60,6 +60,10 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
     await tap('#controller-settings'); await check('controller settings');
     assert.equal(await page.evaluate(() => { const r = document.getElementById('touch-mode').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), true, `${size}: Controller settings opens at the touch controls`);
     await tap('#close-settings');
+    // The hub's longest question; scripts/account-browser.mjs has the real way to it.
+    await page.evaluate(async () => (await import('/src/hub/accountPrompts.ts')).showAccountPrompt(document.getElementById('account-dialog'), { title: 'Progress on this device', copy: 'Add progress from this device to a-name-of-24-letters-long? 248 story wins, 255 fighters. You can do this once for each game. If you choose Not mine, we will not ask again on this device.', yes: 'Add it', no: 'Not mine', later: 'Ask me later', accept() {}, decline() {} }, () => {}));
+    await page.waitForFunction(() => document.activeElement?.dataset?.part === 'later');
+    await check('account question'); await tap('#account-dialog [data-part=later]');
     await tap('#story-worlds'); await visible('#partner-confirm'); await check('partner select');
     await tap('#partner-confirm'); await visible('.campaign-window'); await check('story map');
     // A tap on the whole map zooms in, and the rival's Challenge button stays in reach.
@@ -80,5 +84,5 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
   } finally { await phone.close(); }
 }
 assert.deepEqual(problems, []);
-console.log('Phone menus: ten screens at three sizes, nothing off the screen, covered, cut off or too small.');
+console.log('Phone menus: eleven screens at three sizes, nothing off the screen, covered, cut off or too small.');
 process.exit(0);

@@ -87,7 +87,7 @@ function match({ touchFirst = false, touchScreen = true, pads = 1, by = 'finger'
   const state: Record<string, unknown> = {
     A, bossFightInput, bossKeyInput, padMask, keyboardMask, withoutP1Keys: (k: unknown) => k, keys: { ...KEYS }, keys2: { ...P2_KEYS },
     padKeys: { ...PAD_DEFAULTS, heavy: HEAVY_ON_P1, grab: 1 }, padKeys2: { ...PAD_DEFAULTS, block: BLOCK_ON_P2, grab: 6 }, padOwner: new PadOwner(),
-    online: null, touchFirst, touchScreen, touchSettings: { mode: 'auto' }, presentation: { phase: 'fight' }, running: false, started: false, dialog: { open: false }, story: { isOpen: false }, partnerPicker: { isOpen: false },
+    online: null, touchFirst, touchScreen, touchSettings: { mode: 'auto' }, presentation: { phase: 'fight' }, running: false, started: false, dialog: { open: false }, accountDialog: { open: false }, story: { isOpen: false }, partnerPicker: { isOpen: false },
     selection: { isOpen: true, pollPad: () => undefined }, versus, storyAnimation: { active: null, reset: () => undefined }, storyBoss: null, state: { fighters: [{ hp: 1, pips: 0 }, { hp: 1, pips: 0 }] },
     qaFrozen: false, qaSingleStep: false, feedbackHold: false, mode: 'versus', lastDevice: touchFirst ? 'touch' : 'key', hasPadP1: false,
     held: new HeldInputs(), queued: 0, queued2: 0, koSlow: 0, koSeen: false, KO_SLOW_RATE: 1, KO_SLOW_FRAMES: 20, doubleTapP1: new DoubleTapDash(), doubleTapP2: new DoubleTapDash(),

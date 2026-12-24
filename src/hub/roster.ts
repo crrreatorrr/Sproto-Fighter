@@ -49,7 +49,7 @@ const RELIC_SOURCES: Readonly<Record<string, Omit<RelicUnlock, 'relic'>>> = {
   hpos10i_core: { relicName: 'HPOS10I Core', game: 'HPOS10I' },
   genesis_shard: { relicName: 'Genesis Block Shard', game: "The People's Bitcoin" },
   cones_tip: { relicName: "Cone's Tip", game: 'NOBU: Saviour Dog' },
-  tinubu_crown: { relicName: "Tinubu's Crown", game: 'Sproto Duel' },
+  tinubu_crown: { relicName: "Archmage's Crown", game: 'Sproto Duel' },
   breakwater_coin: { relicName: 'Breakwater Coin', game: 'Sproto Arcade' },
 };
 

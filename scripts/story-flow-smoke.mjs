@@ -82,8 +82,8 @@ try {
       },
       escape:()=>$('journey-dialog').events.cancel({preventDefault(){}})};
   }
-  function fresh(disk=storage()) {
-    const d=dom(),progress=createStoryProgress(disk),events=[];
+  function fresh(disk=storage(),hooks={},account={}) {
+    const d=dom(),own=createStoryProgress(disk),events=[],progress={...own,snapshot:()=>({...own.snapshot(),...account})};
     let ready=true,launchResult=true,testing=false,mapChoose=null;
     const story=createStoryMode({
       pause:()=>events.push('pause'),resume:()=>events.push('resume'),ready:()=>ready,testing:()=>testing,
@@ -91,7 +91,7 @@ try {
       launch:async(stage,isStory,opponent,...rest)=>{
         events.push({stage,story:isStory,opponent,rest});
         return typeof launchResult==='function'?launchResult():launchResult;
-      },
+      },...hooks,
     },progress);
     return {...d,disk,progress,story,events,setReady:value=>ready=value,setTesting:value=>testing=value,setLaunch:value=>launchResult=value,
       launches:()=>events.filter(event=>typeof event==='object'),
@@ -122,6 +122,24 @@ try {
     for(let i=1;i<cards.length;i++){assert.equal(cards[i].disabled,true);await t.pick(i);}
     assert.equal(t.launches().length,0);
     t.$('free-levels').onclick();for(const card of t.$('journey-content').children[0].children)assert.equal(card.disabled,false);
+  });
+  await check('the story says where progress goes, also once the hub session is over',()=>{
+    const account={owner:'account',cloud:'synced'};let stopped=null;
+    const t=fresh(undefined,{savesStopped:()=>stopped},account);t.$('story-worlds').onclick();
+    // The line behind the dialog, and the one in it.
+    const status=()=>{t.story.refreshStatus();const line=t.$('journey-status').textContent,note=line.slice('FREE PLAY / '.length);assert.ok(t.$('journey-copy').textContent.includes(note),t.$('journey-copy').textContent);return line;};
+    assert.match(status(),/saves to your hub account and loads on any device/);
+    for(const cloud of ['offline','error']){account.cloud=cloud;assert.match(status(),/will sync when the hub is reachable/);assert.doesNotMatch(status(),/sign in/i);}
+    stopped='Your hub session has ended. SIGN-IN TEXT';
+    for(const cloud of ['synced','error']){account.cloud=cloud;assert.ok(status().endsWith(stopped));assert.doesNotMatch(t.$('journey-copy').textContent,/any device|reachable/);}
+  });
+  await check('the hub may speak on the map and on a result, not over a scene or a cutscene',async()=>{
+    const t=fresh();assert.equal(t.story.isResting,false,'closed');
+    t.$('story-worlds').onclick();assert.equal(t.story.isResting,true,'the map');
+    await t.action(0);assert.equal(t.story.isOpen&&t.story.isResting,false,'the opening');
+    if(!t.skipCutscene())await t.action(0);await flush();
+    t.story.finishMatch(1);t.story.onRoundEnd(1);await flush();
+    assert.match(t.$('journey-title').textContent,/Retry/);assert.equal(t.story.isResting,true,'a result');
   });
   await check('the fourth Trenches panel starts Yannix’s fight directly from the campaign',async()=>{
     const t=fresh();
