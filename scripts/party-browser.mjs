@@ -58,6 +58,8 @@ const fight = async page => {
   await page.waitForSelector('#partner-confirm', { state: 'visible' });
   await settle(page);
   await page.evaluate(() => document.getElementById('partner-confirm').click());
+  await page.waitForSelector('.versus-skip', { state: 'visible', timeout: 90000 });
+  await page.evaluate(() => document.querySelector('.versus-skip').click());
   await page.waitForFunction(() => window.neonRelay.snapshot().frame > 30, null, { timeout: 120000 });
 };
 
@@ -213,7 +215,7 @@ const checks = {
       if (place === 'overlay') {
         // Go: by the game's own way to the hub.
         await hand.press('#party-go', 'up', 'down');
-        await page.waitForURL(/\/hub\/$/, { timeout: 30000 });
+        await page.waitForURL(/\/hub\/#from=sproto-fighter$/, { timeout: 30000 });
       } else {
         await hand.press('#party-stay', ...(place === 'select' ? ['up', 'right'] : ['up', 'down', 'right']));
         await page.waitForFunction(() => document.getElementById('party-card').hidden);
