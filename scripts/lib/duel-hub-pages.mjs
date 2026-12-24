@@ -17,14 +17,14 @@ export async function duelHub(chromium, setup = {}) {
     let due = Date.now();
     clock = setInterval(() => { for (; due <= Date.now(); due += TICK_MS) state.hub.step(); }, TICK_MS / 2);
 
-    /** One player's page, with these `recruits` of the story to choose from. `drop()` cuts its connection, `offline` keeps new ones from opening. */
+    /** One player's page, with these `recruits` of the story to choose from. `drop()` cuts its connection, `offline` keeps new ones from opening, `loseJoin` breaks it once between a join and its answer. */
     async function open(id, { name = id, width = 1280, height = 720, touch = false, query = '', script, recruits = [] } = {}) {
       const context = await browser.newContext({ viewport: { width, height }, screen: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
       const errors = [], sockets = new Set();
       const token = `e30.${Buffer.from(JSON.stringify({ uid: id, usn: name, exp: 4102444800 })).toString('base64url')}.sig`;
       const session = { game: 'sproto-fighter', playerId: id, ranked: false, sid: id, token, effects: {}, relics: [], ticketsCapLeft: 0 };
       const player = {
-        id, context, errors, offline: false,
+        id, context, errors, offline: false, loseJoin: false,
         drop: async () => { for (const socket of [...sockets]) { sockets.delete(socket); socket.gone(); await socket.ws.close().catch(() => {}); } },
         page: null,
         /** Another page of the same player, or the same tab loaded anew (`page.reload()` keeps the tab's own storage). */
@@ -57,7 +57,13 @@ export async function duelHub(chromium, setup = {}) {
         const wire = state.hub.connect(id, name, text => { if (sockets.has(socket)) ws.send(text); }, () => void ws.close());
         const socket = { ws, gone: () => wire.closed() };
         sockets.add(socket);
-        ws.onMessage(raw => { if (sockets.has(socket)) wire.receive(String(raw)); });
+        ws.onMessage(raw => {
+          if (!sockets.has(socket)) return;
+          const lost = player.loseJoin && String(raw).includes('"match_join"');
+          if (lost) { player.loseJoin = false; sockets.delete(socket); }
+          wire.receive(String(raw));
+          if (lost) { wire.closed(); void ws.close(); }
+        });
         ws.onClose(() => { sockets.delete(socket); wire.closed(); });
       });
       player.page = await player.tab();

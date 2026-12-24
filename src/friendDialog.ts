@@ -2,7 +2,7 @@
 // the fighter select; main.ts owns the match (net/onlineMatch.ts) and tells it here how the room goes.
 import { PLAYABLE_FIGHTERS, ROSTER, type FighterId, type PlayableFighterId } from './core';
 import type { CallHub } from './net/hubCalls';
-import type { RoomPick, RoomPlan, RoomView } from './net/duelRoom';
+import { PASSING, type RoomPick, type RoomPlan, type RoomView } from './net/duelRoom';
 import { forgetRoom, saveRoom, type RoomNote } from './net/roomStore';
 import { CODE_ALPHABET, CODE_LENGTH, codeProblem, plainCode, roomTextOr } from './net/roomTexts';
 import { SIM_VERSION } from './net/simVersion';
@@ -28,6 +28,8 @@ export interface FriendHooks {
 
 export interface RoomState { note: RoomNote; view: RoomView; entered: boolean; ready: boolean }
 const WAIT_S = 600, JOIN_S = 120;
+/** Between two questions about the code. The first one waits as well: the hub ends a code just after its friend has come in. */
+const CODE_CHECK_MS = 1500;
 
 const clock = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 /** What the room page says: what is going on, and how long it can go on. `name` is the friend's, once known. */
@@ -35,11 +37,13 @@ export function roomWords(room: RoomState, name: string, now: number): { status:
   const { note, view, entered, ready } = room, friend = name || 'Your friend', them = name || 'your friend';
   // The hub closes the room a little after these: it counts from when it saw the friend.
   const time = note.friendAt === null
-    ? `The code works for ${clock(note.madeAt + WAIT_S * 1000 - now)} more, for one friend.`
-    : `The room closes in ${clock(note.friendAt + JOIN_S * 1000 - now)}, unless you are both ready before.`;
+    ? `The code works for ${clock(note.madeAt + WAIT_S * 1000 - now)} ${note.sooner ? 'or less' : 'more'}, for one friend.`
+    : `The room closes in ${clock(note.friendAt + JOIN_S * 1000 - now)}${note.sooner ? ' or sooner' : ''}, unless you are both ready before.`;
+  // Nobody can tell a lost connection from a friend who has left for good, so both are named.
+  const away = `${note.role === 'host' && note.sooner && !name ? 'Your friend came in while you were away, and has used up the code. They are' : `${friend} is`} not in the room now. After a lost connection they come back by themselves. If they left, leave this room and make a new one.`;
   const status = !view.inside ? (entered ? `The connection was lost. Going back into the room…${ready ? ' You are still ready.' : ''}` : 'Going into the room…')
     : note.friendAt === null ? 'Send this code to your friend. Waiting for them to type it…'
-      : view.other === null ? `${friend} is not in the room right now, but can come back.${ready ? ' You are ready.' : ''}`
+      : view.other === null ? `${ready ? 'You are ready. ' : ''}${away}`
         : ready ? `You are ready. The fight starts as soon as ${them} is ready too.`
           : `${friend} is here. Press Ready to fight: it can start at any moment then.`;
   return { status, time };
@@ -76,7 +80,7 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
   let notice = '';
   /** Choosing for a rematch: no room behind it, and the dialog closes afterwards. */
   let onlyFighter: (() => void) | null = null;
-  let timer = 0, copied = 0, buttonsNow = '';
+  let timer = 0, copied = 0, buttonsNow = '', codeCheck = 0;
 
   /** Another page: what was meant for the last one must not press this one. */
   function show(next: typeof page, focus: HTMLElement = part('title')) {
@@ -141,40 +145,75 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
     if (dialog.open) dialog.close();
   }
 
-  function enter(note: RoomNote) {
+  /** `fresh`: this page has just made the room or used its code. After a reload nobody knows when this player first came in. */
+  function enter(note: RoomNote, fresh: boolean) {
     room = { note, view: { inside: false, other: null }, entered: false, ready: false };
     friendName = '';
     saveRoom(note);
     show('room');
     const mine = room;
+    let firstTry = fresh;
     hooks.enter({
       matchId: note.matchId,
       // Once the friend has been in the room, their place is theirs and the code has ended.
-      renew: note.role === 'friend' && note.friendAt === null ? () => hooks.call('fighter.room_join', { code: note.code, sim: SIM_VERSION }) : undefined,
+      renew: note.role === 'friend' && note.friendAt === null ? () => { firstTry = false; return useCode(note.code); } : undefined,
       onRoom: view => {
         if (room !== mine) return;
-        const arrived = view.other !== null && room.view.other === null;
+        const before = room.view, back = view.inside && !before.inside, arrived = view.other !== null && before.other === null;
+        // Only who was in the room all the time knows when the friend came, or that nobody did.
+        const unsure = back && note.friendAt === null;
         if (view.other) friendName = view.other;
         room.view = view;
         if (view.inside) room.entered = true;
-        if (note.friendAt === null && (note.role === 'friend' ? view.inside : view.other !== null)) { note.friendAt = Date.now(); saveRoom(note); }
+        if (note.friendAt === null && (note.role === 'friend' ? view.inside : view.other !== null)) friendCame(note, note.role === 'friend' ? !firstTry : back);
+        if (unsure && view.other === null) void askAboutCode(mine);
         if (arrived && note.role === 'host') uiSound('ui_match_found');
         draw();
       },
     });
+  }
+  const useCode = (code: string) => hooks.call('fighter.room_join', { code, sim: SIM_VERSION });
+  function friendCame(note: RoomNote, sooner: boolean) { note.friendAt = Date.now(); note.sooner = sooner; saveRoom(note); }
+  /**
+   * Alone in the room, and not sure why. The code tells: it ends with the friend's arrival, and until then it lets its own
+   * maker in. So a host whose code has ended had a visitor while away, and a friend whose code still works is in a room of
+   * their own account, with the code typed on a second device.
+   */
+  async function askAboutCode(mine: RoomState) {
+    const { note } = mine, check = ++codeCheck;
+    const over = () => room !== mine || check !== codeCheck || mine.view.other !== null || (note.role === 'host' && note.friendAt !== null);
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve, CODE_CHECK_MS));
+      if (over()) return;
+      if (!mine.view.inside) continue;
+      const answer = await useCode(note.code);
+      if (over()) return;
+      if (answer.ok) {
+        if (note.role === 'host') return;
+        Object.assign(note, { role: 'host', friendAt: null, sooner: true });
+        saveRoom(note);
+      } else if (answer.error === 'room_not_found') {
+        // A code that has run out says nothing about a friend, and its room ends in the same moment.
+        if (note.role === 'friend' || Date.now() > note.madeAt + WAIT_S * 1000) return;
+        friendCame(note, true);
+      } else if (PASSING.includes(answer.error)) continue;
+      else return;
+      draw();
+      return;
+    }
   }
   async function ask(kind: 'create' | 'join', code = '') {
     if (busy) return;
     busy = kind; notice = '';
     const mine = ++request;
     draw();
-    const answer = await hooks.call(kind === 'create' ? 'fighter.room_create' : 'fighter.room_join', kind === 'create' ? { sim: SIM_VERSION } : { code, sim: SIM_VERSION });
+    const answer = await (kind === 'create' ? hooks.call('fighter.room_create', { sim: SIM_VERSION }) : useCode(code));
     if (mine !== request) return;
     busy = '';
     const matchId = answer.ok ? answer.body.matchId : null, made = answer.ok && kind === 'create' ? answer.body.code : code;
     if (!answer.ok || typeof matchId !== 'string' || typeof made !== 'string') { refuse(answer.ok ? 'bad_answer' : answer.error, answer.ok ? null : answer.retryAt); return; }
     field.value = '';
-    enter({ matchId, code: made, role: kind === 'create' ? 'host' : 'friend', userId: hooks.userId(), madeAt: Date.now(), friendAt: null, ...hooks.pick() });
+    enter({ matchId, code: made, role: kind === 'create' ? 'host' : 'friend', userId: hooks.userId(), madeAt: Date.now(), friendAt: null, sooner: false, ...hooks.pick() }, true);
     if (kind === 'create') button('copy').focus();
   }
   function refuse(reason: string, retryAt: number | null) {
@@ -319,7 +358,7 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
     /** The menu's own button: the room this page is in, or the way to one. */
     open: () => { onlyFighter = null; open(room ? 'room' : 'home'); },
     /** Back into a room after a reload. */
-    resume(note: RoomNote) { open('home'); enter(note); },
+    resume(note: RoomNote) { open('home'); enter(note, false); },
     /** Another fighter for a rematch. `done` runs when the dialog has closed again. */
     changeFighter(done: () => void) { onlyFighter = done; openFighters(); },
     /** The fight starts: the room has done its work. */
@@ -331,7 +370,7 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
       room = null;
       forgetRoom();
       busy = '';
-      notice = roomTextOr(reason, { friendCame: last.note.friendAt !== null, mine: seat === null ? null : seat === (last.note.role === 'host' ? 0 : 1) });
+      notice = roomTextOr(reason, { friendCame: last.note.friendAt !== null, role: last.note.role, mine: seat === null ? null : seat === (last.note.role === 'host' ? 0 : 1) });
       uiSound('ui_connection_lost');
       if (dialog.open) show('home'); else open('home');
     },

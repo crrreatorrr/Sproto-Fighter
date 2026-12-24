@@ -21,7 +21,9 @@ const CONNECT_MS = 10_000;
 const HEARTBEAT_MS = 5000;
 const ROOM_GONE = /match_over|not found/i;
 /** Answers to the code that say nothing about the room: the next try may work. */
-const PASSING = ['offline', 'rpc_failed', 'bad_answer', 'rate_limited'];
+export const PASSING = ['offline', 'rpc_failed', 'bad_answer', 'rate_limited'];
+/** Refusals of the code that a player who is in the room already gets as well: the code ends with their own arrival. */
+const PLACE_MAY_STAND = ['room_not_found', 'maintenance'];
 
 /** Who is in the room, as far as this page can see. */
 export interface RoomView {
@@ -109,11 +111,13 @@ export class RoomDuel extends HubDuel {
         return;
       }
       if (ROOM_GONE.test(problem)) { this.end('match_over'); return; }
+      const noPlace = /not_a_player/.test(problem);
       if (!this.arrived && this.plan.renew) {
         const answer = await this.plan.renew();
         if (this.left) { this.reconnecting = false; return; }
-        if (!answer.ok && !PASSING.includes(answer.error)) { this.end(answer.error); return; }
-      } else if (/not_a_player/.test(problem)) { this.end('match_over'); return; }
+        // The last try may have come through, with only its answer lost. Then the next join gets in without the code.
+        if (!answer.ok && !PASSING.includes(answer.error) && (noPlace || !PLACE_MAY_STAND.includes(answer.error))) { this.end(answer.error); return; }
+      } else if (noPlace) { this.end('match_over'); return; }
       // Looked at after a try, not before: a phone that slept through the two minutes still asks the hub once.
       if (Date.now() - since > ROOM_LOST_MS) { this.end('offline'); return; }
       await new Promise(resolve => setTimeout(resolve, RETRY_MS));

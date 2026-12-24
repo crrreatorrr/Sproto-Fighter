@@ -19,6 +19,8 @@ export interface RoomTrouble {
   mine?: boolean | null;
   /** Whether a friend ever came in, for `join_timeout`. */
   friendCame?: boolean;
+  /** Who this page is in the room, for `room_closed`. */
+  role?: 'host' | 'friend';
   /** When the hub takes players again, in milliseconds, for `maintenance`. */
   retryAt?: number | null;
   now?: number;
@@ -53,7 +55,9 @@ const TEXTS: Record<string, string | ((trouble: RoomTrouble) => string)> = {
   bad_answer: 'The hub had a problem. Try again in a moment.',
   unknown_call: 'Playing with a code is not available on the hub right now.',
   // Why a room ends before the fight.
-  room_closed: 'The room is closed: you made a new one, or nobody was in it for 2 minutes.',
+  room_closed: ({ role }) => role === 'friend'
+    ? 'Your friend closed this room by making a new one. Ask them for the new code.'
+    : 'The room is closed: you made a new one, or nobody was in it for 2 minutes.',
   player_left: 'The room is closed, because a player was taken out of it.',
   join_timeout: ({ friendCame }) => friendCame
     ? 'You were not both ready within 2 minutes, so the room closed.'
