@@ -107,7 +107,7 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
     part('status').classList.toggle('friend-notice', page === 'home' && !!notice && !busy);
   }
   function drawRoom(now: RoomState) {
-    const { fighter } = hooks.pick(), words = roomWords(now, friendName, Date.now()), alone = now.note.friendAt === null;
+    const { fighter } = hooks.pick(), words = roomWords(now, friendName, Date.now()), alone = now.note.friendAt === null, stood = button('leave').offsetTop;
     if (page === 'room') say(part('title'), now.note.role === 'host' ? 'Your room' : 'Your friend’s room');
     say(part('status'), words.status);
     say(part('time'), words.time);
@@ -123,9 +123,10 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
     button('ready').hidden = now.ready || alone;
     button('ready').disabled = !now.view.inside;
     say(button('leave'), alone && now.note.role === 'host' ? 'Cancel' : 'Leave the room');
-    // The buttons move when the friend arrives and when Ready is said. A press meant for the old place must not land on another one.
+    // The buttons change when the friend arrives and when Ready is said, and they move with the length of the words above them.
+    // A press meant for the old place must not land on another one.
     const buttons = `${alone} ${now.ready}`;
-    if (buttons !== buttonsNow) { buttonsNow = buttons; if (page === 'room') hooks.guard.hold(); }
+    if (buttons !== buttonsNow || button('leave').offsetTop !== stood) { buttonsNow = buttons; if (page === 'room') hooks.guard.hold(); }
   }
   /** Only what changed: a status that is written again each second would be read out again. */
   function say(element: HTMLElement, text: string) { if (element.textContent !== text) element.textContent = text; }

@@ -182,7 +182,8 @@ export class RoomDuel extends HubDuel {
     this.meet(joins);
     for (const player of leaves) this.others.delete(player.session_id);
     const mine = (player: Presence) => player.user_id === this.userId;
-    // The hub gives the place to the newest page of an account. This one lets go instead of taking it back.
+    // The hub gives the place to the newest page of an account. This one lets go instead of taking it back. Often it never
+    // hears of it: the hub can have taken it out of the match before the news goes out.
     if (this.self && (joins.some(player => mine(player) && player.session_id !== this.self) || leaves.some(player => mine(player) && player.session_id === this.self))) {
       this.end('open_elsewhere');
       return;
