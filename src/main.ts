@@ -47,6 +47,7 @@ import {createPartnerPicker} from './partnerPicker';
 import { connectHub, hubExitUrl, type HubLink } from './hub/link';
 import { createAccountPrompts, showAccountPrompt, type PromptMoment } from './hub/accountPrompts';
 import { createSharedItems, type Nameplate } from './hub/sharedItems';
+import { announceOnlineWin, onlineTitleNote } from './hub/onlineTitle';
 import { createItemsDialog } from './itemsDialog';
 import { nameplateAt } from './nameplate';
 import { BELT_OPPONENT, BELT_WORLD, STORY_BOSSES } from './hub/config';
@@ -719,7 +720,7 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
 }
 /** Back to the fighter select (the main menu). `confirmed` when the caller already asked about forfeiting. */
 function returnToSelection(confirmed = false) {
-    if(online){if(!confirmed&&onlineUnsettled()&&!window.confirm('Leave this online match? Leaving forfeits it.'))return;void online.leave();online=null;stopHiddenClock();}
+    if(online){if(!confirmed&&onlineUnsettled()&&!window.confirm('Leave this online match? Leaving forfeits it.'))return;leaveOnline(online);}
     storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;
     versus.hide();
     countdown.hide();
@@ -1531,8 +1532,10 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
                     showOnlineOverlay('No rematch', 'Your opponent didn’t choose Rematch.', 'Find another opponent', 'ONLINE', () => void queueOnline(setup));
                 }, 30000);
             }
-            else if (phase === 'queued') showOnlineOverlay('Finding an opponent…', wager ? 'Both players stake 10 Tickets; the winner takes 20. The hub verifies the result before paying.' : 'Looking for another player. Pick “Main menu” to stop searching.', 'Searching…', 'ONLINE', null);
+            else if (phase === 'queued') showOnlineOverlay('Finding an opponent…', [wager ? 'Both players stake 10 Tickets; the winner takes 20. The hub verifies the result before paying.' : 'Looking for another player. Pick “Main menu” to stop searching.', onlineTitleNote(hub)].join(' ').trim(), 'Searching…', 'ONLINE', null);
             if (phase === 'failed') onlineCue(match, 'ui_connection_lost');
+            // The hub settles a match it started, so a win may count that this page never hears of.
+            if (phase === 'failed' && match.start && !match.outcome) announceTitle(match);
             if (phase === 'failed' && detail === 'fighter_locked' && !match.start) showDuelLock(setup.fighter, wager);
             else if (phase === 'failed' && presentation.phase !== 'result') showOnlineOverlay('Online match unavailable', onlineFailureText(detail) + (match.start?.wager && !match.outcome ? ' The hub settles a wagered match it started without you: one that is left counts as a forfeit.' : ''), 'Back to fighter select', 'ONLINE', returnToSelection);
             // After the KO, still waiting for the verdict: "Waiting for the hub" would never change.
@@ -1549,6 +1552,7 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
         },
         onOutcome: outcome => {
             if (match !== online) return;
+            announceTitle(match);
             // A forfeit, or a refund for a match nobody finished (timeout, both_left), comes without a KO: end the round
             // now. A verified KO or draw waits for this side's own outro, which the same inputs are about to reach.
             if (presentation.phase !== 'result' && outcome.status !== 'cancelled' && outcome.reason !== 'verified' && outcome.reason !== 'draw') { showOnlineResult(); return; }
@@ -1559,6 +1563,15 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
     selection.hide(); $('fight-view').hidden = false;
     showOnlineOverlay('Connecting to the hub…', '', 'Connecting…', 'ONLINE', null);
     await match.queue({ wager, fighter: setup.fighter, stage: setup.stage, rematchOf });
+}
+/** The match is over, or its connection is: name the title the hub's server may have given for it. */
+function announceTitle(match: OnlineMatch) {
+    if (hub && match.start) void announceOnlineWin(hub, match.outcome, match.start.seat, hubToast);
+}
+function leaveOnline(match: OnlineMatch) {
+    // Between the K.O. and the hub's verdict: this page will not hear it any more, and a win counts all the same.
+    if (match.confirmedKo && !match.outcome) announceTitle(match);
+    void match.leave(); online = null; stopHiddenClock();
 }
 /** The hub refused a fighter its player has not unlocked. Say whose and what to do; the button leads to the fighter select, where the advice stays readable. */
 function showDuelLock(fighter: FighterId, wager: boolean) {
@@ -1667,7 +1680,7 @@ function showOnlineResult() {
     onlineCue(match, outcome?.status === 'cancelled' || outcome?.reason === 'forfeit' ? 'ui_connection_lost' : 'ui_result_tally');
     const title = winnerSeat === 2 ? 'Double knockout.' : winnerSeat === seat ? 'You win.' : winnerSeat === null || winnerSeat === undefined ? 'Match over.' : 'You lose.';
     showOnlineOverlay(title, outcome ? onlineOutcomeText(outcome, seat) : 'Waiting for the hub to confirm the result…', 'Rematch', match.start.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', () => {
-        void match.leave(); online = null; stopHiddenClock();
+        leaveOnline(match);
         void queueOnline({ ...selection.getSetup(), mode: match.start?.wager ? 'online-wager' : 'online' }, match.matchId ?? undefined);
     });
 }

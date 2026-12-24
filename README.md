@@ -395,7 +395,8 @@ QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   # one fixed dev-server port p
 game on emulated phones with several fingers (`scripts/lib/touch-phone.mjs`),
 `online-locked-browser` walks through a duel the hub cancels with `fighter_locked`,
 and `account-browser` signs in, answers the question about this device's progress,
-puts an item on and lets the hub session end, all against the SDK's mock hub.
+puts an item on, lets the hub session end and wins the online title, all against the
+SDK's mock hub.
 
 GitHub Actions runs the typecheck, vitest, the build and every check on each
 push to main and each pull request. Two checks guard art loading:
@@ -445,6 +446,13 @@ a result the server verified. Tickets have no real-money value.
   select. Nothing is staked by then (`src/hub/duelLock.ts`).
 - After a match, **Rematch →** pairs you with the same opponent if they choose
   it too.
+- The hub gives the title **Duelist** for the first online win of a hub account
+  over another one; matches with a guest do not count, and a win by forfeit
+  counts only after 30 seconds and with more health left. The game never asks for
+  it: after a win, or a match whose result never arrived, it looks 2 and 6
+  seconds later what the account owns, and names the title once
+  (`src/hub/onlineTitle.ts`). Whoever leaves sooner has the title, without the
+  message.
 - Online rounds cannot pause. Leaving a live online match forfeits it after a
   browser confirmation that a controller cannot answer. On a controller, wait
   for the result screen, then choose Rematch or press B for fighter select.

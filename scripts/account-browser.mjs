@@ -1,5 +1,5 @@
-// The hub account in the real page: Sign in and back, the question about this device's progress, the items, and the end of the
-// hub session, which must never interrupt a fight. The hub is the SDK's own mock, run here: the page's requests to
+// The hub account in the real page: Sign in and back, the question about this device's progress, the items, the end of the
+// hub session, which must never interrupt a fight, and the title for an online win. The hub is the SDK's own mock, run here: the page's requests to
 // Nakama are answered by it, and the hub's page is left out.
 import assert from 'node:assert/strict';
 let chromium;
@@ -29,12 +29,25 @@ try {
       return error.code === 'rpc_failed' ? answer(error.status ?? 500, { message: error.message }) : answer(200, { ...error.details, error: error.code, message: error.message });
     }
   });
-  await context.routeWebSocket(/:7350\//, () => { /* no realtime needed */ });
+  // The realtime socket finds an opponent at once; `duel` sends what the hub's match would.
+  let socket = null, joined = 0, rejoin = true;
+  await context.routeWebSocket(/:7350\//, ws => {
+    socket = ws;
+    ws.onMessage(raw => {
+      const { cid, matchmaker_add, match_join } = JSON.parse(String(raw));
+      if (!cid) return;
+      if (match_join && !rejoin) return ws.send(JSON.stringify({ cid, error: { code: 3, message: 'match_over' } }));
+      ws.send(JSON.stringify(matchmaker_add ? { cid, matchmaker_ticket: { ticket: 't1' } } : match_join ? { cid, match: { match_id: 'm1.node', authoritative: true, presences: [] } } : { cid }));
+      if (matchmaker_add) setTimeout(() => ws.send(JSON.stringify({ matchmaker_matched: { ticket: 't1', match_id: 'm1.node', token: '', users: [] } })), 1500);
+      if (match_join) joined++;
+    });
+  });
+  const duel = (op, body) => socket.send(JSON.stringify({ match_data: { match_id: 'm1.node', op_code: String(op), data: Buffer.from(JSON.stringify(body)).toString('base64') } }));
   await context.route(`${base}hub/`, route => route.fulfill({ contentType: 'text/html', body: '<title>hub</title>' }));
   // Test hook only: end a round, and read the save.
   await context.route(/\/src\/main\.ts(\?|$)/, async route => {
     const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()) + '\nwindow.__qa = { state: () => state, story: storyProgress, hub: () => hub, moment: accountPromptMoment, nameplate: () => localNameplate, launch: () => launchSelection(selection.getSetup(), false, undefined, true) };\n' });
+    await route.fulfill({ response, body: (await response.text()) + '\nwindow.__qa = { state: () => state, story: storyProgress, hub: () => hub, moment: accountPromptMoment, nameplate: () => localNameplate, launch: () => launchSelection(selection.getSetup(), false, undefined, true), ko: () => { online.confirmedKo = true; showOnlineResult(); } };\n' });
   });
   // A controller, for `pad` below.
   await context.addInitScript(() => {
@@ -255,8 +268,65 @@ try {
   await ready(); await label('HUB GUEST');
   assert.equal(await page.textContent('#sign-in'), 'Create account');
   assert.equal(await page.isVisible('#sign-in'), true);
+
+  // Online: the search says who can win the title, and a win names it once, from whichever seat.
+  const search = async note => {
+    await page.selectOption('#mode', 'online');
+    await page.click('#start-fight');
+    await page.waitForFunction(() => /Finding an opponent/.test(document.getElementById('overlay-title').textContent), null, { timeout: 30000 });
+    assert.match(await page.textContent('#overlay-copy'), note);
+  };
+  const play = async seat => {
+    const before = joined;
+    for (let i = 0; i < 100 && joined === before; i++) await page.waitForTimeout(100);
+    await page.waitForTimeout(200);
+    duel(2, { seat, fighters: ['highsproto', 'bront'], stage: 'ranch', names: ['QA', 'Rival'], wager: null });
+    await page.waitForFunction(() => document.getElementById('overlay').hidden && window.neonRelay.snapshot().frame > 0, null, { timeout: 120000 });
+  };
+  const toast = () => page.evaluate(() => { const t = document.getElementById('hub-toast'); return t.hidden ? null : t.textContent; });
+  const outcome = winnerSeat => duel(6, { status: 'settled', winnerSeat, reason: 'forfeit', wager: false });
+  await search(/A guest earns no title/);
+  const player = async name => {
+    hub = createMockHub({ player: { name } });
+    await page.goto(`${base}${await hub.enter('sproto-fighter')}`); await page.reload();
+    await ready(); await label(`SIGNED IN / ${name}`);
+  };
+  const named = () => page.waitForFunction(() => /You earned Duelist/.test(document.getElementById('hub-toast').textContent), null, { timeout: 15000 });
+  await player('mika');
+  await search(/first win over another signed-in player earns the title Duelist/); await play(1);
+  const asks = hub.calls('inventory.get').length;
+  outcome(0);
+  await page.waitForFunction(() => /You lose/.test(document.getElementById('overlay-title').textContent));
+  await page.waitForTimeout(2600);
+  assert.equal(hub.calls('inventory.get').length, asks, 'a loss asks for nothing');
+  await page.click('#overlay-select');
+  await search(/Duelist/); await play(1);
+  outcome(1); hub.player().give('fighter_duelist_title');
+  await page.waitForFunction(() => /You win/.test(document.getElementById('overlay-title').textContent));
+  await named();
+  await page.click('#overlay-select');
+  await page.reload(); await ready(); await label('SIGNED IN / mika');
+  await search(/^(?!.*Duelist)/); await play(0);
+  outcome(0);
+  await page.waitForTimeout(7000);
+  assert.doesNotMatch(await toast() ?? '', /Duelist/, 'named once');
+  // The verdict never reaches this page: the player goes on first, or the connection is lost. The hub settles it all the same.
+  for (const [name, leave] of [['remi', () => page.click('#overlay-select')], ['noor', () => page.click('#start')]]) {
+    await player(name); await search(/Duelist/); await play(0);
+    await page.evaluate(() => window.__qa.ko());
+    await page.waitForFunction(() => /Waiting for the hub/.test(document.getElementById('overlay-copy').textContent));
+    // Main menu asks first: the match is not settled yet.
+    page.once('dialog', question => question.accept());
+    await leave(); hub.player().give('fighter_duelist_title');
+    await named();
+  }
+  await player('sam'); await search(/Duelist/); await play(0);
+  rejoin = false; await socket.close();
+  await page.waitForFunction(() => !document.getElementById('overlay').hidden, null, { timeout: 15000 });
+  hub.player().give('fighter_duelist_title');
+  await named();
   assert.deepEqual(errors, []);
-  console.log('Hub account: Sign in and back, the import question, the items, and the end of a session, in the real page.');
+  console.log('Hub account: Sign in and back, the import question, the items, the end of a session, and the title for an online win, in the real page.');
 } finally {
   await browser?.close();
   await server.close();
