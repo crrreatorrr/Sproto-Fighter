@@ -1,23 +1,25 @@
 import { resolveHubEnv, type HubSdkEnv } from './env';
 import { HubSdkError } from './errors';
+import { MOCK_EARN_RULES, MOCK_SESSION_CAP, SERVER_ONLY_GAME } from './earnRules';
 import { relicForEvent } from './events';
-import { pbShopRow } from './pbShop';
+import { noSessionEquip, noSessionInventory } from './inventory';
 import { EMPTY_SAVE, encodeSave } from './save';
 import { NO_SESSION_EARN, createLiveHubSdk } from './live';
 import { createNakamaClient, LOCAL_NAKAMA } from './nakama';
+import { BOARD_ORDER } from './registry.gen.js';
 import { getOrCreateDeviceId, readNumber, writeNumber } from './storage';
 import { readTicketParam, stripTicketParam, verifyMockTicket, type TicketClaims } from './ticket';
 import {
   GAME_IDS,
   MOCK_TICKET_EARN_CAP,
   NOBU_TRIAL_CEIL_MS,
+  HPOS_ACT_TIME,
   NOBU_TRIAL_FLOOR_MS,
   TICKETS_PER_VERSE,
   VERSE_DAILY_CAP,
   canonicalGameId,
   isBoardId,
   isRelicId,
-  type BoardId,
   type ExchangeResult,
   type GameId,
   type HubSdk,
@@ -27,9 +29,8 @@ import {
   type RelicId,
   type SaveResult,
   type ScoreResult,
-  type SellResult,
-  type SpendResult,
 } from './types';
+import { goSignIn, visitEnvOf } from './visit';
 
 export type { HubSdkEnv };
 
@@ -42,31 +43,9 @@ interface MockSession {
   effects: Record<string, number | boolean | string>;
 }
 
-const BOARD_MODE: Record<BoardId, 'asc-best' | 'desc-set' | 'desc-incr'> = {
-  hpos10i_act_time: 'asc-best',
-  nobu_trial_time: 'asc-best',
-  pb_total_xp: 'desc-set',
-  sproto_wins: 'desc-incr',
-  meta: 'desc-set',
-};
-
 function isNobuVariant(value: string): value is keyof typeof NOBU_TRIAL_FLOOR_MS {
   return Object.prototype.hasOwnProperty.call(NOBU_TRIAL_FLOOR_MS, value);
 }
-
-/**
- * Reasons `tickets.earn` accepts and the most one earn may pay: the hub's `game.event_rule` rows with
- * a `max_amount` (server/modules/src/schema.ts 0007 and 0031, games/sproto_arcade.ts). 0 means the
- * reason exists but pays nothing: those wins are paid by story bosses or by the server.
- */
-const MOCK_EARN_RULES: Partial<Record<GameId, Readonly<Record<string, number>>>> = {
-  hpos10i: { level_end: 20 },
-  nobu: { level_end: 20 },
-  'peoples-bitcoin': { pb_bank: 200, pb_drop: 200, pb_lobby: 200, pb_sell: 200, pb_quest: 158 },
-  sproto: { win: 0, duel_win: 0 },
-  'sproto-fighter': { fighter_win: 0 },
-  'sproto-arcade': { arcade_clear: 20 },
-};
 
 function dayKey(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
@@ -181,7 +160,7 @@ function createMockHubSdk(env: HubSdkEnv): HubSdk {
   function creditRooms(session: MockSession): { sessionRoom: number; dailyRoom: number } {
     const sessionEarned = readNumber(resolved.session, sessionCreditKey(session.sid));
     return {
-      sessionRoom: Math.max(0, 200 - sessionEarned),
+      sessionRoom: Math.max(0, MOCK_SESSION_CAP - sessionEarned),
       dailyRoom: capLeft(session.game),
     };
   }
@@ -204,6 +183,12 @@ function createMockHubSdk(env: HubSdkEnv): HubSdk {
     const balance = readNumber(resolved.local, ticketsKey(session.game)) + amount;
     writeNumber(resolved.local, ticketsKey(session.game), balance);
     return balance;
+  }
+
+  /** Only SERVER_ONLY_GAME has a Ticket shop, and the hub refuses it from every browser: that game's server buys and sells. */
+  function refuseShop(session: MockSession): never {
+    if (session.game === SERVER_ONLY_GAME) throw new HubSdkError('server_only', "This shop is run by the game's server");
+    throw new HubSdkError('unknown_item', 'Unknown item');
   }
 
   /** The stored cloud save. A save from an older mock has no version; it reads as `mock-0`. */
@@ -295,6 +280,8 @@ function createMockHubSdk(env: HubSdkEnv): HubSdk {
     return openSession(claims);
   }
 
+  // 0.17.0: there is no hub behind this mock, so it has none of the new features. A game that wants
+  // them in a test uses `createMockHub` (`@metaverse/hub-sdk/mock`).
   return {
     async redeemTicket({ game: gameId }) {
       const game = canonicalGameId(gameId);
@@ -344,6 +331,7 @@ function createMockHubSdk(env: HubSdkEnv): HubSdk {
       if (!data || typeof data !== 'object') throw new HubSdkError('bad_event', 'Event data must be an object');
       if (!active) return {};
       const session = active;
+      if (session.game === SERVER_ONLY_GAME) throw new HubSdkError('server_reason', "This game's events are granted by its server");
       return withIdem(session.playerId, key, 'session.event', stable({ eventId, data }), () => {
         const relic = relicForEvent(session.game, eventId, data);
         if (!relic) return {};
@@ -360,10 +348,17 @@ function createMockHubSdk(env: HubSdkEnv): HubSdk {
       if (!active) return;
       // Same rules as the server's HubBoards.submit (Contract C13).
       const metaObj = (meta && typeof meta === 'object' ? meta : {}) as Record<string, unknown>;
-      if (boardId === 'meta' || boardId === 'sproto_wins') return { accepted: false, reason: 'server_board' };
-      if (!active.ranked && (active.game === 'hpos10i' || active.game === 'sproto')) return { accepted: false, reason: 'unranked' };
+      // Only the server writes meta and counts wins.
+      if (boardId === 'meta' || BOARD_ORDER[boardId] === 'incr') return { accepted: false, reason: 'server_board' };
+      if (!active.ranked && active.game === 'sproto') return { accepted: false, reason: 'unranked' };
       if (metaObj.godMode === true) return { accepted: false, reason: 'god_mode' };
       let variant = '';
+      if (boardId === 'hpos10i_act_time' && active.game === 'hpos10i') {
+        if (metaObj.zone !== HPOS_ACT_TIME.zone || metaObj.act !== HPOS_ACT_TIME.act) throw new HubSdkError('bad_variant', 'Unknown act');
+        if (value < HPOS_ACT_TIME.least || value > HPOS_ACT_TIME.most) throw new HubSdkError('implausible_score', 'Time is out of bounds');
+        // From the plaza HPOS10I is unranked: the server puts it on the board's `open` list.
+        if (!active.ranked) variant = 'open';
+      }
       if (boardId === 'nobu_trial_time') {
         variant = String(metaObj.level ?? '');
         if (!isNobuVariant(variant)) throw new HubSdkError('bad_variant', 'Unknown level');
@@ -374,15 +369,13 @@ function createMockHubSdk(env: HubSdkEnv): HubSdk {
       const storageKey = `hub:score:${active.playerId}:${boardId}${variant ? `:${variant}` : ''}`;
       const previous = readNumber(resolved.local, storageKey);
       const hasPrevious = resolved.local.getItem(storageKey) !== null;
-      const mode = BOARD_MODE[boardId];
+      const best = BOARD_ORDER[boardId] === 'asc';
       const whole = Math.round(value);
-      let next = whole;
-      if (mode === 'asc-best') next = hasPrevious ? Math.min(previous, whole) : whole;
-      if (mode === 'desc-incr') next = previous + whole;
+      const next = best && hasPrevious ? Math.min(previous, whole) : whole;
       const posted = !hasPrevious || next !== previous;
       writeNumber(resolved.local, storageKey, next);
       if (posted) resolved.local.setItem(`${storageKey}:meta`, stable(metaObj));
-      return { accepted: true, posted, value: next, order: mode === 'asc-best' ? 'asc' : 'desc' };
+      return { accepted: true, posted, value: next, order: best ? 'asc' : 'desc' };
     },
 
     getSession(): HubSessionInfo | null {
@@ -393,11 +386,23 @@ function createMockHubSdk(env: HubSdkEnv): HubSdk {
       return mockSessionInfo();
     },
 
+    supports: () => false,
+    sessionState: () => (active ? { status: 'live' } : { status: 'none' }),
+    onSessionState: () => () => undefined,
+    importStatus: async () => null,
+    recordImport: () => Promise.reject(new HubSdkError('unsupported', 'This hub does not have import.v1')),
+    getInventory: async () => noSessionInventory(),
+    equipItem: async (input) => noSessionEquip(input),
+    signIn(gameId, opts) {
+      const game = canonicalGameId(gameId);
+      if (!game) throw new HubSdkError('bad_game', `Unknown game "${gameId}"`);
+      goSignIn(game, opts ?? {}, visitEnvOf(env, resolved), resolved.assign);
+    },
 
     async getLeaderboard(boardId, opts): Promise<LeaderboardTop> {
       if (!isBoardId(boardId)) throw new HubSdkError('bad_board', `Unknown board "${boardId}"`);
       const variant = opts?.variant ?? '';
-      const order = BOARD_MODE[boardId] === 'asc-best' ? 'asc' : 'desc';
+      const order = BOARD_ORDER[boardId] === 'asc' ? 'asc' : 'desc';
       if (!active) return { boardId, variant, order, rows: [], me: null };
       if (boardId === 'nobu_trial_time' && !isNobuVariant(variant)) throw new HubSdkError('bad_variant', 'Unknown level');
       const raw = resolved.local.getItem(`hub:score:${active.playerId}:${boardId}${variant ? `:${variant}` : ''}`);
@@ -451,6 +456,7 @@ function createMockHubSdk(env: HubSdkEnv): HubSdk {
       const whole = Math.floor(amount);
       if (whole < 1 || whole > 1_000_000) throw new HubSdkError('bad_amount', 'Ticket amount must be a positive whole number');
       if (reason.startsWith('srv_')) throw new HubSdkError('server_reason', 'This reason is granted by the server');
+      if (session.game === SERVER_ONLY_GAME) throw new HubSdkError('server_reason', "This game's Tickets are granted by its server");
       return withIdem(session.playerId, key, 'tickets.earn', stable({ amount: whole, reason }), () => {
         const rules = MOCK_EARN_RULES[session.game] ?? {};
         const most = Object.prototype.hasOwnProperty.call(rules, reason) ? rules[reason] : undefined;
@@ -497,17 +503,7 @@ function createMockHubSdk(env: HubSdkEnv): HubSdk {
       }
       const whole = Math.floor(packs);
       if (!active) return { shop_id: shopId, item_id: itemId, packs: whole, units: whole, spent: 0, balance: 0 };
-      const session = active;
-      return withIdem(session.playerId, key, 'tickets.spend', stable({ shopId, itemId, packs: whole }), (): SpendResult => {
-        const row = session.game === 'peoples-bitcoin' ? pbShopRow(shopId, itemId) : undefined;
-        if (!row) throw new HubSdkError('unknown_item', 'Unknown item');
-        const spent = row.price * whole;
-        const balance = readNumber(resolved.local, ticketsKey(session.game));
-        if (balance < spent) throw new HubSdkError('insufficient_tickets', 'Not enough Tickets');
-        const next = balance - spent;
-        writeNumber(resolved.local, ticketsKey(session.game), next);
-        return { shop_id: shopId, item_id: itemId, packs: whole, units: row.packSize * whole, spent, balance: next };
-      });
+      return refuseShop(active);
     },
 
     async sellItem(shopId, itemId, packs, key) {
@@ -518,15 +514,7 @@ function createMockHubSdk(env: HubSdkEnv): HubSdk {
       }
       const whole = Math.floor(packs);
       if (!active) return { shop_id: shopId, item_id: itemId, packs: whole, units: whole, credited: 0, balance: 0 };
-      const session = active;
-      return withIdem(session.playerId, key, 'tickets.sell', stable({ shopId, itemId, packs: whole }), (): SellResult => {
-        const row = session.game === 'peoples-bitcoin' ? pbShopRow(shopId, itemId) : undefined;
-        if (!row) throw new HubSdkError('unknown_item', 'Unknown item');
-        const credited = row.sellPrice * whole;
-        if (credited <= 0) throw new HubSdkError('zero_value', 'This item cannot be sold');
-        const balance = applyCredit(session, credited);
-        return { shop_id: shopId, item_id: itemId, packs: whole, units: row.packSize * whole, credited, balance };
-      });
+      return refuseShop(active);
     },
 
     async getTicketBalance() {

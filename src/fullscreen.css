@@ -194,6 +194,11 @@ dialog { max-height: calc(100dvh - 24px); max-width: calc(100vw - 24px); overflo
   #app > .arena-header .brand { font-size: 15px; gap: 8px; }
   #app > .arena-header .hub-label { font-size: 9px; }
 }
+@media (max-width: 1500px) {
+  /* Items and Sign in come on top of the five buttons: closer together, the header keeps to one row. */
+  #app .top-navigation:where(:has(> :is(#items, #sign-in):not([hidden]))) { gap: 4px; }
+  #app .top-navigation:where(:has(> :is(#items, #sign-in):not([hidden]))) .quiet { padding-inline: 22px; }
+}
 @media (max-width: 1000px) {
   /* Keep the header to one row: the S/A crest stands in for the name, and the link status hides. */
   #app > .arena-header .brand > span:not(.brand-icon), #app > .arena-header .hub-label { display: none; }
