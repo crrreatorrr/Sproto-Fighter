@@ -30,18 +30,22 @@ export async function callHub(client: Client, session: Session, id: string, inpu
   }
 }
 
-function pageVisit() {
-  let storage: Storage | null = null;
-  try { storage = window.sessionStorage; } catch { /* storage disabled */ }
-  return storage && hubDuelSession(storage, nakamaUrl(), pageServerKey());
+/** This page's hub visit, looked up anew each time. `liveToken` is the SDK's own: a browser may keep no storage. */
+export function pageHub(liveToken: () => string | undefined): { call: CallHub; userId(): string } {
+  const visit = () => {
+    let storage: Storage | null = null;
+    try { storage = window.sessionStorage; } catch { /* storage disabled */ }
+    return hubDuelSession(storage, nakamaUrl(), pageServerKey(), liveToken());
+  };
+  return {
+    call: async (id, input) => {
+      const now = visit();
+      return now ? callHub(now.client, now.session, id, input) : refused('no_session');
+    },
+    /** The account that plays this hub visit, or '' without one. */
+    userId: () => visit()?.session.user_id ?? '',
+  };
 }
-/** Calls with this page's hub visit, looked up anew each time. */
-export const callPageHub: CallHub = async (id, input) => {
-  const visit = pageVisit();
-  return visit ? callHub(visit.client, visit.session, id, input) : refused('no_session');
-};
-/** The account that plays this hub visit, or '' without one. */
-export const pageUserId = (): string => pageVisit()?.session.user_id ?? '';
 
 /** What an answer says about the hub knowing a call: yes, no (an older hub), or not known yet. */
 export function knowsCall(answer: HubAnswer): boolean | null {

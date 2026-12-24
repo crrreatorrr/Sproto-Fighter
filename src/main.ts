@@ -1555,7 +1555,7 @@ const onlineMenu = createOnlineMenu({
     setup: () => selection.getSetup(), choose: next => selection.setSetup(next), canPlay: canPlayFighter,
     enter: plan => void queueOnline({ ...selection.getSetup(), mode: 'online-friend' }, undefined, plan),
     ready: pick => online?.ready(pick), leave: () => { if (online) leaveOnline(online); },
-    usesPad: () => lastDevice === 'pad', guard: pressGuard,
+    usesPad: () => lastDevice === 'pad', guard: pressGuard, hubToken: () => hub?.sdk.getSession?.()?.token,
 });
 void hubLink.then(() => onlineMenu.connect());
 /** How long Rematch waits for the other player: friends may talk about it first. */
@@ -1571,6 +1571,7 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string, room?: Roo
     const wager = setup.mode === 'online-wager', friends = setup.mode === 'online-friend';
     const match = new OnlineMatch({
         noHubText: NO_HUB_TEXT,
+        hubToken: hub?.sdk.getSession?.()?.token,
         onPhase: (phase, detail) => {
             if (match !== online) return;
             leaveWarning.update();

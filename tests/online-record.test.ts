@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROSTER } from '../src/core';
 import { agoText, lineDetail, lineTitle, readRecord, reasonText, recordText, type DuelLine } from '../src/net/duelRecord';
-import { callHub, knowsCall } from '../src/net/hubCalls';
+import { callHub, knowsCall, pageHub } from '../src/net/hubCalls';
 import { FakeDuelHub } from './fake-duel-hub';
 import { player, wire } from './hub-page';
 
@@ -74,5 +74,14 @@ describe('asking the hub', () => {
     const got = await ask();
     expect(got).toEqual({ ok: false, error: 'rate_limited', retryAt: null });
     expect(knowsCall(got)).toBe(true);
+  });
+  it('finds the visit where the browser keeps no storage: the SDK has it', async () => {
+    const token = player('ada').session.token;
+    vi.stubGlobal('window', { get sessionStorage() { throw new Error('blocked'); } });
+    const live = pageHub(() => token), none = pageHub(() => undefined);
+    expect(live.userId()).toBe('ada');
+    expect((await live.call('fighter.record')).ok).toBe(true);
+    expect(none.userId()).toBe('');
+    expect(await none.call('fighter.record')).toEqual({ ok: false, error: 'no_session', retryAt: null });
   });
 });

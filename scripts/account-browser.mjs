@@ -316,6 +316,8 @@ try {
     await player(name); await search(/Duelist/); await play(0);
     await page.evaluate(() => window.__qa.ko());
     await page.waitForFunction(() => /Waiting for the hub/.test(document.getElementById('overlay-copy').textContent));
+    // For half a second after the result has come, nothing is pressed.
+    await page.waitForTimeout(650);
     // Main menu asks first: the match is not settled yet.
     page.once('dialog', question => question.accept());
     await leave(); hub.player().give('fighter_duelist_title');

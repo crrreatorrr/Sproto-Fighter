@@ -14,7 +14,7 @@ function look() {
   const found = [], wide = innerWidth, tall = innerHeight;
   const scope = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('#overlay:not([hidden])') ?? document.getElementById('app');
   const name = el => `${el.id || el.dataset.part || el.className || el.tagName} "${(el.textContent || '').trim().slice(0, 24)}"`;
-  const outer = scope.getBoundingClientRect();
+  const outer = scope.getBoundingClientRect(), before = scope.scrollTop;
   if (scope.matches('dialog') && (outer.left < -.5 || outer.top < -.5 || outer.right > wide + .5 || outer.bottom > tall + .5)) found.push(`the dialog leaves the screen: ${[outer.left, outer.top, outer.right, outer.bottom].map(Math.round)}`);
   if (scope.matches('dialog') && scope.scrollWidth > scope.clientWidth + 1) found.push('the dialog scrolls sideways');
   const scrolls = el => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return true; return false; };
@@ -36,7 +36,8 @@ function look() {
     if (r.left < outer.left - 1 || r.right > outer.right + 1 || el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== 'inline') found.push(`${name(el)} runs out of the dialog`);
     if (parseFloat(getComputedStyle(el).fontSize) < 12) found.push(`${name(el)} is too small to read`);
   }
-  scope.scrollTop = 0;
+  // As the player had it: what has the focus is in sight again.
+  scope.scrollTop = before;
   return found;
 }
 
@@ -554,10 +555,10 @@ const checks = {
   },
 
   async 'the whole way by touch, keys and a controller'() {
-    hub = qa.state.newHub();
-    const host = await qa.open('bea');
     for (const by of ['touch', 'keys', 'pad']) {
-      hub.records = [];
+      // A hub of its own each time: one account makes five rooms a minute at most.
+      hub = qa.state.newHub();
+      const host = await qa.open('bea');
       await Promise.all([[568, 320], [320, 568], [1280, 720]].map(async ([width, height]) => {
         const id = `${by}${width}`;
         hub.records.push(...manyDuels(id));
@@ -613,9 +614,9 @@ const checks = {
         assert.deepEqual(one.errors, []);
         await one.close();
       }));
+      assert.deepEqual(host.errors, []);
+      await host.close();
     }
-    assert.deepEqual(host.errors, []);
-    await host.close();
   },
 
   async 'a controller types the code'() {
@@ -661,7 +662,10 @@ try {
   for (const [name, run] of Object.entries(checks)) {
     if (only && !name.includes(only)) continue;
     const before = problems.length;
-    try { await run(); if (problems.length > before) throw new Error(problems.slice(before).join('\n')); console.log(`PASS: ${name}`); } catch (error) { failed++; console.error(`FAIL: ${name}\n${error.stack}`); }
+    let fault = null;
+    try { await run(); } catch (error) { fault = error.stack; }
+    const found = [...problems.slice(before), ...(fault ? [fault] : [])];
+    if (found.length) { failed++; console.error(`FAIL: ${name}\n${found.join('\n')}`); } else console.log(`PASS: ${name}`);
   }
 } finally { await qa.close(); }
 process.exit(failed ? 1 : 0);

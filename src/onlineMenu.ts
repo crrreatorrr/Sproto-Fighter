@@ -3,7 +3,7 @@
 import { ROSTER, type PlayableFighterId } from './core';
 import { createFriendDialog, type FriendHooks } from './friendDialog';
 import { readRecord, recordText, type DuelRecord } from './net/duelRecord';
-import { callPageHub, hubHasRooms, knowsCall, pageUserId, type CallHub } from './net/hubCalls';
+import { hubHasRooms, knowsCall, pageHub } from './net/hubCalls';
 import { savedRoom } from './net/roomStore';
 import { createRecordDialog } from './recordDialog';
 import type { SelectionSetup } from './selectionMenu';
@@ -22,12 +22,12 @@ const FRESH_MS = 15_000;
 export interface OnlineMenuHooks extends Omit<FriendHooks, 'call' | 'userId' | 'pick' | 'choose'> {
   setup(): SelectionSetup;
   choose(next: Partial<SelectionSetup>): void;
-  call?: CallHub;
-  userId?: () => string;
+  /** The token of the SDK's live hub session, if there is one. */
+  hubToken(): string | undefined;
 }
 
 export function createOnlineMenu(hooks: OnlineMenuHooks) {
-  const call = hooks.call ?? callPageHub, userId = hooks.userId ?? pageUserId;
+  const { call, userId } = pageHub(hooks.hubToken);
   const app = document.getElementById('app')!, view = document.getElementById('selection-view')!, mode = document.getElementById('mode') as HTMLSelectElement;
   const make = (id: string) => { const dialog = document.createElement('dialog'); dialog.id = id; app.append(dialog); return dialog; };
   let connected = false, rooms: boolean | null = null, records: boolean | null = null;
