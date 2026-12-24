@@ -74,7 +74,7 @@ const checks = {
     await says(bea.page, part('you'), /Player 1 chooses the stage\.$/);
     await check(ada.page, 'room-first', { sizes: SIZES }); await check(bea.page, 'room-second', { sizes: SIZES });
     await settle(ada.page);
-    await ada.page.selectOption(part('stage'), 'ranch');
+    await ada.page.selectOption(part('stage'), 'helipad');
     await ada.page.click(part('change')); await settle(ada.page);
     await ada.page.click('.friend-fighter[data-fighter=bront]');
     await says(ada.page, part('you'), /Fat Head Dave/); await settle(ada.page);
@@ -82,7 +82,7 @@ const checks = {
     await ada.page.reload(); await ada.ready();
     await says(ada.page, part('status'), /^Player 2 is here/);
     assert.doesNotMatch(await text(ada.page, part('time')), /\d/);
-    assert.equal(await ada.page.inputValue(part('stage')), 'ranch');
+    assert.equal(await ada.page.inputValue(part('stage')), 'helipad');
     await says(ada.page, part('you'), /Fat Head Dave/);
     assert.equal(qa.state.hub.matches.size, 1);
     await check(ada.page, 'room-reloaded', { sizes: SIZES });
@@ -92,7 +92,8 @@ const checks = {
     await bea.page.tap(part('ready'));
     for (const { page } of [ada, bea]) { await closed(page); await page.waitForFunction(() => document.getElementById('overlay').hidden && window.neonRelay.snapshot().frame > 60, null, { timeout: 120000 }); }
     const room = roomOf();
-    assert.deepEqual([room.phase, room.stage], ['playing', 'ranch']);
+    assert.deepEqual([room.phase, room.hello.get('player-1').stage], ['playing', 'helipad']);
+    assert.match(await text(bea.page, '#stage-title'), /helipad/i, 'both fight on the stage of the first seat');
     for (const { page } of [ada, bea]) await page.waitForFunction(() => !document.getElementById('overlay').hidden && /You win|You lose|Double/.test(document.getElementById('overlay-title').textContent) && !/Waiting/.test(document.getElementById('overlay-copy').textContent), null, { timeout: 240000 });
     console.log(`  duel: ${await text(ada.page, '#overlay-title')} / ${await text(bea.page, '#overlay-title')} ${room.outcome.reason}`);
     await settle(ada.page);

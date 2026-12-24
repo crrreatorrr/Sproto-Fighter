@@ -55,7 +55,7 @@ async function trip(state?: 'ready' | 'wait' | 'solo' | 'ended') {
 /** One page of the game: what it would show, line by line, and the room it is in. */
 async function open(tab: MockPage) {
   const link = await connectHub(createHubSdk(tab.env));
-  const seen = { lines: [] as string[], views: [] as RoomView[], starts: [] as DuelStart[], over: [] as string[], cleared: 0, paused: 0, held: 0, went: 0, noTrip: 0, picks: [] as unknown[], again: [] as boolean[] };
+  const seen = { lines: [] as string[], views: [] as RoomView[], starts: [] as DuelStart[], over: [] as string[], cleared: 0, paused: 0, held: 0, freed: 0, went: 0, noTrip: 0, picks: [] as unknown[], again: [] as boolean[] };
   const page = {
     link, seen, doing: 'title' as Doing, place: 'select' as CardPlace | null, room: null as RoomDuel | null,
     screen: '' as '' | 'wait' | 'ask' | 'over' | 'room', alone: () => {}, answer: (_go: boolean) => {}, leave: () => {},
@@ -97,7 +97,7 @@ async function open(tab: MockPage) {
     },
     doing: () => page.doing, pause: () => { seen.paused++; }, clear: () => { seen.cleared++; page.doing = 'title'; }, cardPlace: () => page.place,
     goToHub: () => { seen.went++; }, visitId: () => pageHub(() => link.sdk.getSession!()?.token).visitId(), pick: () => ({ fighter: 'rivet', stage: 'dojo' }), choose: pick => { seen.picks.push({ fighter: pick.fighter, stage: pick.stage }); },
-    hold: () => { seen.held++; }, noTrip: () => { seen.noTrip++; }, store: tab.env.session as Storage,
+    hold: () => { seen.held++; return () => { seen.freed++; }; }, noTrip: () => { seen.noTrip++; }, store: tab.env.session as Storage,
   });
   const arrived = party.arrive(link);
   return { page, seen, link, party, arrived, view: () => seen.views.at(-1) };
@@ -145,7 +145,7 @@ describe('two who came together', () => {
     expect(bea.seen.starts[0]).toMatchObject({ seat: 1, stage: 'dojo' });
     expect(duels.calls.filter(call => call.id.includes('room'))).toEqual([]);
     expect(ada.seen.lines).toEqual(['Going into the duel with Player 2…']);
-    expect(ada.seen.noTrip + bea.seen.noTrip).toBe(0);
+    expect(ada.seen.noTrip + bea.seen.noTrip + ada.seen.freed + bea.seen.freed).toBe(0);
   });
 
   it('wait for a room that is being made, and say so', async () => {
@@ -189,7 +189,8 @@ describe('a player who has no duel to go to', () => {
     const ada = await open(mock.page(GAME, { hash: await mock.enter(GAME) }));
     await pass(3000);
     expect(bodies('party.arrival')).toHaveLength(1);
-    expect(ada.seen).toMatchObject({ lines: [], noTrip: 1, views: [], cleared: 0 });
+    // The title waited for the answer, and not a moment longer.
+    expect(ada.seen).toMatchObject({ lines: [], noTrip: 1, views: [], cleared: 0, held: 1, freed: 1 });
   });
 
   it('without a hub nothing is asked, held or waited for: the game goes on in the same moment', async () => {

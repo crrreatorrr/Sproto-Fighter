@@ -35,8 +35,8 @@ export interface PartyHooks {
   pick(): RoomPick;
   /** What the player had chosen before a reload. */
   choose(pick: RoomPick): void;
-  /** Nothing on the page is pressed for a moment. */
-  hold(): void;
+  /** Nothing on the page is pressed for a moment, or until what it returns is called. */
+  hold(): () => void;
   /** The player did not come for a duel with the party: the game goes on as ever. */
   noTrip(): void;
   /** This tab's own storage. Only tests pass one. */
@@ -60,9 +60,9 @@ export function createParty(hooks: PartyHooks) {
   /** Runs once no fight is in the way. */
   let free: (() => void)[] = [];
 
-  let told = false;
-  /** At once where the hub lists no parties: only a hub that has them is waited for. */
-  const noTrip = () => { if (!told) { told = true; hooks.noTrip(); } };
+  let told = false, release = () => {};
+  /** The title is the player's. At once where the hub lists no parties: only a hub that has them is waited for. */
+  const noTrip = () => { if (!told) { told = true; release(); hooks.noTrip(); } };
   const friend = () => trip?.seats.find(seat => seat.userId !== me)?.name ?? '';
   const keep = (more: Partial<PartyNote>) => { if (note) saveParty(note = { ...note, ...more }, hooks.store); };
   const stay = (travelId: string) => { void social?.party.stay(travelId).catch(() => undefined); };
@@ -140,7 +140,7 @@ export function createParty(hooks: PartyHooks) {
   const card = createPartyCard({
     go: () => hooks.goToHub(),
     // A press that was meant for what stood there does not answer for the player.
-    shown: () => hooks.hold(),
+    shown: () => { hooks.hold(); },
     stay: () => {
       const travel = invited();
       if (!travel) return;
@@ -197,7 +197,7 @@ export function createParty(hooks: PartyHooks) {
     };
     // A hub with parties nearly always answers within this time. Only then does anything wait for it at all.
     const listed = sdk.supports?.('party.v1') === true;
-    if (listed && hooks.doing() === 'title') hooks.hold();
+    if (listed && hooks.doing() === 'title') release = hooks.hold();
     if (listed) window.setTimeout(() => { if (arriving && !known && hooks.doing() === 'title') wait(); }, HOLD_MS);
     else noTrip();
     // The same constant as in HELLO: the hub compares the two pages with its own simulation before it makes a room.
