@@ -26,7 +26,7 @@ class Box {
   id = ''; hidden = false; textContent = ''; className = ''; type = ''; dataset: Record<string, string> = {};
   parent: Box | null = null; focused = 0; onclick: (() => void) | null = null;
   setAttribute() {} append() {} focus() { this.focused++; }
-  prepend(child: Box) { child.parent = this; } before(child: Box) { child.parent = this; } after(child: Box) { child.parent = this; }
+  before(child: Box) { child.parent = this; } after(child: Box) { child.parent = this; }
 }
 let boxes: Box[];
 
@@ -550,11 +550,16 @@ describe('the card when the party goes on', () => {
   it('waits for a menu, never takes the focus, and Go leaves by the game’s own way', async () => {
     const { bea } = await onward();
     expect(mine('party-card').hidden).toBe(true);
+    const { held } = bea.seen;
     bea.page.place = 'overlay';
     bea.party.frame();
     expect(mine('party-card').hidden).toBe(false);
     expect(boxes.some(one => one.textContent === 'Your party is going to Sproto Racer.')).toBe(true);
     expect(boxes.every(one => one.focused === 0)).toBe(true);
+    // What stood there has moved: a press that was meant for it does not press the card.
+    expect(bea.seen.held).toBe(held + 1);
+    bea.party.frame();
+    expect(bea.seen.held).toBe(held + 1);
     bea.page.place = null;
     bea.party.frame();
     expect(mine('party-card').hidden).toBe(true);

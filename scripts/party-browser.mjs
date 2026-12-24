@@ -50,7 +50,16 @@ const title = async page => { await closed(page); assert.equal(await page.isVisi
 const calls = (made, rpc, user) => made.hub.calls(rpc).filter(call => call.userId === user).map(call => call.body);
 const roomOf = () => [...qa.state.hub.matches.values()].at(-1);
 /** The seconds of the hub go by without waiting for them. */
-const later = seconds => { for (let i = 0; i < seconds * 10; i++) qa.state.hub.step(); };
+const later = seconds => { for (let at = 0; at < seconds * 1000; at += qa.TICK_MS) qa.state.hub.step(); };
+
+/** From the fighter select into a round against the CPU. */
+const fight = async page => {
+  await page.evaluate(() => document.getElementById('start-fight').click());
+  await page.waitForSelector('#partner-confirm', { state: 'visible' });
+  await settle(page);
+  await page.evaluate(() => document.getElementById('partner-confirm').click());
+  await page.waitForFunction(() => window.neonRelay.snapshot().frame > 30, null, { timeout: 120000 });
+};
 
 const checks = {
   async 'two pages in one room, a fight, a rematch, and a reload after it'() {
@@ -68,13 +77,13 @@ const checks = {
     await ada.page.selectOption(part('stage'), 'ranch');
     await ada.page.click(part('change')); await settle(ada.page);
     await ada.page.click('.friend-fighter[data-fighter=bront]');
-    await says(ada.page, part('you'), /Bront/i); await settle(ada.page);
+    await says(ada.page, part('you'), /Fat Head Dave/); await settle(ada.page);
     // A reload before the fight: the same room and the same picks, and no number that would be a guess.
     await ada.page.reload(); await ada.ready();
     await says(ada.page, part('status'), /^Player 2 is here/);
     assert.doesNotMatch(await text(ada.page, part('time')), /\d/);
     assert.equal(await ada.page.inputValue(part('stage')), 'ranch');
-    await says(ada.page, part('you'), /Bront/i);
+    await says(ada.page, part('you'), /Fat Head Dave/);
     assert.equal(qa.state.hub.matches.size, 1);
     await check(ada.page, 'room-reloaded', { sizes: SIZES });
     await settle(ada.page);
@@ -148,8 +157,7 @@ const checks = {
     await title(page);
     // The title works as ever.
     await settle(page);
-    await page.click('#start-fight');
-    await page.waitForFunction(() => window.neonRelay.snapshot().frame > 30, null, { timeout: 120000 });
+    await fight(page);
     assert.deepEqual(ada.errors, []);
     await ada.close();
   },
@@ -159,9 +167,10 @@ const checks = {
       const made = await qa.trip({ state: 'wait' });
       const ada = await come(made, made.page, { width, height, touch: by === 'touch', script: by === 'pad' ? PAD : undefined }), { page } = ada, hand = steer(ada, by);
       await seen(page, part('no'));
+      await settle(page);
       // This player pressed Fight before the hub had answered: the line about the party came later, and is not over the fight.
-      await page.evaluate(() => { document.getElementById('friend-dialog').close(); document.getElementById('start-fight').click(); });
-      await page.waitForFunction(() => window.neonRelay.snapshot().frame > 30, null, { timeout: 120000 });
+      await page.evaluate(() => document.getElementById('friend-dialog').close());
+      await fight(page);
       await says(page, part('status'), /^You came here for a duel with Player 2\. Join it now\? What you are doing here ends\. What you have won so far stays\.$/, 60000);
       await check(page, `ask-${by}`, { sizes: SIZES });
       await settle(page);
@@ -186,7 +195,7 @@ const checks = {
       await page.waitForTimeout(700);
       const shown = () => page.evaluate(() => { const card = document.getElementById('party-card'); return !card.hidden && !!card.getClientRects().length; });
       if (place === 'story') { await page.evaluate(() => document.getElementById('story-worlds').click()); await page.waitForSelector('#journey-dialog[open]'); }
-      if (place === 'overlay') { await page.evaluate(() => document.getElementById('start-fight').click()); await page.waitForFunction(() => window.neonRelay.snapshot().frame > 30, null, { timeout: 120000 }); }
+      if (place === 'overlay') { await settle(page); await fight(page); }
       const focus = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName), before = await focus();
       const { party } = await made.hub.plaza('player-1').rpc('party.travel', { game: 'sproto-racer' });
       if (place === 'overlay') {

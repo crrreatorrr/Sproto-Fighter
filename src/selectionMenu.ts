@@ -126,7 +126,7 @@ export function createSelectionMenu(hooks:{start:(setup:SelectionSetup)=>void;pr
  const zi=zoneButtons.indexOf(active as HTMLButtonElement);if(zi>=0){if(direction==='down'){selectedStage();return;}if(direction==='up'){el('random-stage').focus();return;}zoneButtons[(zi+(direction==='left'?-1:1)+zoneButtons.length)%zoneButtons.length].focus();return;}
  const si=stageButtons.indexOf(active as HTMLButtonElement);if(si>=0){if(direction==='up'){zoneButtons.find(b=>b.dataset.zone===stageZone(setup.stage))?.focus();return;}if(direction==='down'){el('mode').focus();return;}if((direction==='left'&&si===0)||(direction==='right'&&si===stageButtons.length-1)){el('random-stage').focus();return;}stageButtons[si+(direction==='left'?-1:1)].focus();return;}
  // The card about the party stands above everything else while it is shown (hub/partyCard.ts).
- const card=['party-go','party-stay'].map(id=>root.querySelector?.<HTMLElement>(`#party-card:not([hidden]) #${id}`)),ci=card.indexOf(active);
+ const card=['party-go','party-stay'].map(id=>root.parentElement?.querySelector?.<HTMLElement>(`#party-card:not([hidden]) #${id}`)),ci=card.indexOf(active);
  if(ci>=0){if(direction==='up')el('story-worlds')?.focus();else if(direction==='down')el('random-stage').focus();else card[1-ci]?.focus();return;}
  if(active===el('random-stage')){if(direction==='up'){(card[0]??el('story-worlds'))?.focus();return;}if(direction==='down'){zoneButtons.find(b=>b.dataset.zone===stageZone(setup.stage))?.focus();return;}zoneButtons[direction==='left'?zoneButtons.length-1:0].focus();return;}
  // Launch controls, top to bottom. Disabled ones (difficulty outside CPU, rules outside CPU / versus, a locked God Mode) are skipped.

@@ -92,6 +92,6 @@ export async function duelHub(chromium, setup = {}) {
       player.page = await player.tab();
       return player;
     }
-    return { base, state, OP, fighters: [...game.PLAYABLE_FIGHTERS], open, trip, mockHub, close };
+    return { base, state, OP, TICK_MS, fighters: [...game.PLAYABLE_FIGHTERS], open, trip, mockHub, close };
   } catch (error) { await close(); throw error; }
 }

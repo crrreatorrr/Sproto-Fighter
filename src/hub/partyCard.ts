@@ -7,9 +7,11 @@ export type CardPlace = 'select' | 'overlay' | 'story';
 export interface PartyCardHooks {
   go(): void;
   stay(): void;
+  /** It has just come up, and what stood in its place has moved. */
+  shown(): void;
 }
 
-export function createPartyCard({ go, stay }: PartyCardHooks, page: Document = document) {
+export function createPartyCard({ go, stay, shown }: PartyCardHooks, page: Document = document) {
   const card = page.createElement('div'), text = page.createElement('p'), row = page.createElement('div');
   const button = (id: string, words: string, kind: string, press: () => void) => {
     const made = page.createElement('button');
@@ -21,7 +23,8 @@ export function createPartyCard({ go, stay }: PartyCardHooks, page: Document = d
   row.append(button('party-go', 'Go', 'primary', go), button('party-stay', 'Stay here', 'quiet', stay));
   card.append(text, row);
   const homes: Record<CardPlace, (() => void)> = {
-    select: () => page.getElementById('selection-view')?.prepend(card),
+    // On a row of its own: the fighter select gets shorter, and none of its controls lie under the card.
+    select: () => page.getElementById('selection-view')?.before(card),
     // Above the rest of its menu, and inside the panel that scrolls on a small screen.
     overlay: () => page.getElementById('start')?.before(card),
     story: () => page.querySelector('#journey-dialog .dialog-top')?.after(card),
@@ -38,7 +41,7 @@ export function createPartyCard({ go, stay }: PartyCardHooks, page: Document = d
       }
       if (!next) return;
       if (text.textContent !== words) text.textContent = words;
-      card.hidden = false;
+      if (card.hidden) { card.hidden = false; shown(); }
     },
   };
 }

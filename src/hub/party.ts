@@ -139,6 +139,8 @@ export function createParty(hooks: PartyHooks) {
   }
   const card = createPartyCard({
     go: () => hooks.goToHub(),
+    // A press that was meant for what stood there does not answer for the player.
+    shown: () => hooks.hold(),
     stay: () => {
       const travel = invited();
       if (!travel) return;
