@@ -59,6 +59,9 @@ async function check(page, screen, sizes = null) {
     if (process.env.ROOM_SHOTS) await page.screenshot({ path: `${process.env.ROOM_SHOTS}/${width}x${height}-${screen}.png` });
   }
 }
+/** One after the other: the pages of a check share one host. */
+let last = Promise.resolve();
+const turn = run => (last = last.catch(() => {}).then(run));
 /** To the dialog, by the menu's own way. */
 async function friends(player, press = 'click') {
   const { page } = player;
@@ -85,6 +88,38 @@ async function join(player, code, press = 'click') {
 const sentBy = (id, op) => hub.sent.filter(message => message.user === id && message.op === op).map(message => message.body);
 const joinCalls = id => hub.calls.filter(call => call.user === id && call.id === 'fighter.room_join' && call.body.code).length;
 const roomOf = id => [...hub.matches.values()].filter(match => match.room && match.players[0] === id).at(-1);
+
+/** Ten duels and more of `one`, with the longest name an account can have, and one whose account is gone. */
+const manyDuels = one => { const reasons = ['verified', 'forfeit', 'time_up', 'draw']; return Array.from({ length: 21 }, (_, i) => ({ players: [one, 'bea'], names: [one, i === 1 ? '' : i % 3 ? 'bea' : LONG], fighters: ['rivet', 'vaudream'], winner: reasons[i % 4] === 'draw' ? null : i % 2, reason: reasons[i % 4], mode: ['quick', 'room', 'wager'][i % 3], seconds: 20 + i * 13, at: Date.now() - i * 7e6 })); };
+/** Runs in the page before the game: a controller whose pressed button is `window.__pad`. */
+const PAD = () => { navigator.getGamepads = () => [{ id: 'QA pad', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === window.__pad, touched: false, value: i === window.__pad ? 1 : 0 })) }]; };
+const BUTTON = { yes: 0, back: 1, start: 9, up: 12, down: 13, left: 14, right: 15 };
+const KEY = { yes: 'Enter', back: 'Escape', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+/** A player who uses only `by`: touch, keys or pad. The last two go from control to control, and the one they press must be in sight. */
+function steer({ page }, by) {
+  const push = async (...names) => { for (const name of names) if (by === 'keys') await page.keyboard.press(KEY[name]); else for (const down of [BUTTON[name], null]) await page.evaluate(b => new Promise(done => { window.__pad = b; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 20))); }), down); };
+  const at = selector => page.evaluate(s => !!document.activeElement?.matches(s), selector);
+  const go = async (selector, ...ways) => {
+    for (const way of ways) for (let i = 0; i < 60 && !(await at(selector)); i++) await push(way);
+    const seen = await page.evaluate(() => { const el = document.activeElement, r = el.getBoundingClientRect(), top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return [el.id || el.dataset.part || el.className || el.tagName, r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1 && !!top && el.contains(top)]; });
+    assert.ok(await at(selector), `${by} reaches ${selector}, not ${seen[0]}`);
+    assert.ok(seen[1], `${by}: ${selector} is in sight`);
+  };
+  /** The letters of the code by rows and columns, for a player without a keyboard. */
+  const spell = async code => {
+    for (const [i, letter] of [...code].entries()) {
+      const where = () => page.evaluate(letter => { const keys = [...document.querySelectorAll('.friend-keys button')], top = keys[0].getBoundingClientRect().top; return [keys.indexOf(document.activeElement), keys.findIndex(key => key.textContent === letter), keys.filter(key => Math.abs(key.getBoundingClientRect().top - top) < 5).length]; }, letter);
+      let steps = 0;
+      for (let [from, to, columns] = await where(); from !== to; [from, to, columns] = await where()) {
+        assert.ok(from >= 0 && steps++ < 40, `${by} reaches ${letter}`);
+        await push(from - to >= columns ? 'up' : to - from >= columns ? 'down' : from > to ? 'left' : 'right');
+      }
+      await push('yes');
+      assert.equal(await page.inputValue('#friend-code'), code.slice(0, i + 1));
+    }
+  };
+  return { push, go, spell, press: async (selector, ...ways) => { if (by === 'touch') { await page.tap(selector); return; } await go(selector, ...ways); await push('yes'); } };
+}
 
 const checks = {
   async 'an older hub keeps the old menu'() {
@@ -140,9 +175,7 @@ const checks = {
     await check(desk.page, 'record-empty');
     await settle(desk.page);
     await desk.page.keyboard.press('Escape');
-    // Ten duels, with the longest name an account can have, and one whose account is gone.
-    const reasons = ['verified', 'forfeit', 'time_up', 'draw'];
-    hub.records = Array.from({ length: 21 }, (_, i) => ({ players: ['ada', 'bea'], names: ['ada', i === 1 ? '' : i % 3 ? 'bea' : LONG], fighters: ['rivet', 'vaudream'], winner: reasons[i % 4] === 'draw' ? null : i % 2, reason: reasons[i % 4], mode: ['quick', 'room', 'wager'][i % 3], seconds: 20 + i * 13, at: Date.now() - i * 7e6 }));
+    hub.records = manyDuels('ada');
     for (const { page } of [touch, desk]) {
       await page.reload(); await page.waitForFunction(() => window.neonRelay);
       await page.selectOption('#mode', 'online');
@@ -216,6 +249,7 @@ const checks = {
       await page.tap('#friend-code');
       await page.evaluate(([height, top]) => { window.__seen = { height, top }; visualViewport.dispatchEvent(new Event('resize')); }, [height2, top]);
       await page.waitForTimeout(150);
+      assert.ok(await page.evaluate(() => { const [field, join] = ['#friend-code', '[data-part=join]'].map(s => { const r = document.querySelector(`#friend-dialog ${s}`).getBoundingClientRect(); return (r.top + r.bottom) / 2; }); return Math.abs(field - join) < 1; }), `${width}x${height}: Join stands level with the field`);
       const covered = () => page.evaluate(() => ['#friend-code', '[data-part=join]'].map(s => document.querySelector(`#friend-dialog ${s}`).getBoundingClientRect()).filter(r => r.top < visualViewport.offsetTop - .5 || r.bottom > visualViewport.offsetTop + visualViewport.height + .5 || r.right > innerWidth).length);
       assert.equal(await covered(), 0, `${width}x${height}: the field and Join with the keyboard open`);
       if (process.env.ROOM_SHOTS) await page.screenshot({ path: `${process.env.ROOM_SHOTS}/${width}x${height}-typing.png` });
@@ -225,7 +259,7 @@ const checks = {
       assert.equal(await page.evaluate(() => document.activeElement.id), 'friend-code');
       assert.equal(await covered(), 0, `${width}x${height}: the same with a notice`);
       const notice = await page.evaluate(() => { const r = document.querySelector('#friend-status').getBoundingClientRect(); return r.height > 0 && r.top >= visualViewport.offsetTop && r.bottom <= visualViewport.offsetTop + visualViewport.height; });
-      if (height2 >= 110) assert.ok(notice, `${width}x${height}: the notice can be read above the keyboard`);
+      assert.ok(notice, `${width}x${height}: the notice can be read above the keyboard`);
       if (process.env.ROOM_SHOTS) await page.screenshot({ path: `${process.env.ROOM_SHOTS}/${width}x${height}-typing-notice.png` });
       await page.fill('#friend-code', '');
       await page.evaluate(() => { window.__seen = undefined; document.activeElement.blur(); visualViewport.dispatchEvent(new Event('resize')); });
@@ -519,44 +553,100 @@ const checks = {
     await ada.close();
   },
 
+  async 'the whole way by touch, keys and a controller'() {
+    hub = qa.state.newHub();
+    const host = await qa.open('bea');
+    for (const by of ['touch', 'keys', 'pad']) {
+      hub.records = [];
+      await Promise.all([[568, 320], [320, 568], [1280, 720]].map(async ([width, height]) => {
+        const id = `${by}${width}`;
+        hub.records.push(...manyDuels(id));
+        const one = await qa.open(id, { width, height, touch: by === 'touch' || width < 1000 && by === 'pad', recruits: qa.fighters, script: by === 'pad' ? PAD : undefined }), { page } = one, hand = steer(one, by), look = name => check(page, `${by}-${name}`);
+        await page.waitForSelector('#mode option[value=online-friend]', { state: 'attached' });
+        if (by === 'touch') await page.selectOption('#mode', 'online-friend');
+        else { await hand.go('#mode', 'down'); for (let i = 0; i < 12 && await page.inputValue('#mode') !== 'online-friend'; i++) await hand.push('right'); }
+        await says(page, '#duel-record', /wins/);
+        await look('select');
+        // The record: every line of it, and back.
+        await hand.press('#duel-record', 'down');
+        await seen(page, '.record-list li'); await settle(page);
+        await look('record');
+        if (by === 'touch') await page.tap('#record-dialog [data-part=close]'); else { await hand.go('.record-list li:last-child', 'down'); await hand.push('back'); }
+        await page.waitForFunction(() => !document.getElementById('record-dialog').open);
+        await settle(page);
+        // A room of one's own, and out of it.
+        await hand.press('#start-fight', 'down');
+        await seen(page, part('create')); await settle(page);
+        await look('home');
+        await hand.press(part('create'), 'down', 'up');
+        await says(page, part('status'), /Send this code/); await settle(page);
+        await look('waiting');
+        await hand.press(part('leave'), 'down');
+        await seen(page, part('create')); await settle(page);
+        // The friend's room, with another fighter, up to Ready.
+        await turn(async () => {
+          await friends(host);
+          const code = await create(host);
+          if (by === 'pad') { await hand.go('.friend-keys button', 'up'); await hand.spell(code); await settle(page); await hand.press(part('join'), 'down'); }
+          else { if (by === 'touch') await page.tap('#friend-code'); else await hand.go('#friend-code', 'up'); await page.keyboard.type(code.toLowerCase()); if (by === 'touch') await page.tap(part('join')); else await hand.push('yes'); }
+          await seen(page, part('ready')); await settle(page);
+          await look('friend');
+          await hand.press(part('change'), 'down');
+          await seen(page, '.friend-fighter'); await settle(page);
+          await look('fighters');
+          const chosen = await text(page, '.friend-fighter[data-fighter=zephyr]');
+          // The chosen one has the focus, and this one stands a few places before it.
+          await hand.press('.friend-fighter[data-fighter=zephyr]', 'left');
+          await says(page, part('you'), new RegExp(`^You fight as ${chosen}\\.`)); await settle(page);
+          await hand.press(part('ready'), 'down', 'up');
+          await says(page, part('status'), /^You are ready/); await settle(page);
+          await look('ready');
+          await hand.press(part('leave'), 'down');
+          await seen(page, part('create')); await settle(page);
+          await host.page.keyboard.press('Escape'); await host.page.keyboard.press('Enter');
+          await seen(host.page, part('create')); await settle(host.page);
+          await host.page.keyboard.press('Escape'); await settle(host.page);
+        });
+        await hand.press('#friend-dialog [data-part=close]', 'up', 'down');
+        await page.waitForFunction(() => !document.getElementById('friend-dialog').open);
+        assert.equal(await page.isVisible('#selection-view'), true);
+        assert.deepEqual(one.errors, []);
+        await one.close();
+      }));
+    }
+    assert.deepEqual(host.errors, []);
+    await host.close();
+  },
+
   async 'a controller types the code'() {
     hub = qa.state.newHub();
-    const script = () => { navigator.getGamepads = () => [{ id: 'QA pad', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === window.__pad, touched: false, value: i === window.__pad ? 1 : 0 })) }]; };
-    const ada = await qa.open('ada'), bea = await qa.open('bea', { script }), { page } = bea;
-    const A = 0, B = 1, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
-    const pad = async (...buttons) => { for (const button of buttons) for (const down of [button, null]) { await page.evaluate(b => { window.__pad = b; }, down); await page.waitForTimeout(70); } };
+    const ada = await qa.open('ada'), bea = await qa.open('bea', { script: PAD }), { page } = bea, { push: pad, spell } = steer(bea, 'pad');
     const focus = () => page.evaluate(() => document.activeElement.dataset.part ?? (document.activeElement.id || document.activeElement.textContent));
     await friends(ada);
     const code = await create(ada);
     await page.waitForSelector('#mode option[value=online-friend]', { state: 'attached' });
-    await pad(B);
+    await pad('back');
     await page.focus('#mode');
-    for (let i = 0; i < 12 && await page.inputValue('#mode') !== 'online-friend'; i++) await pad(RIGHT);
-    await pad(START, A);
+    for (let i = 0; i < 12 && await page.inputValue('#mode') !== 'online-friend'; i++) await pad('right');
+    await pad('start', 'yes');
     await seen(page, part('create'));
     assert.equal(await focus(), 'create');
     await seen(page, '.friend-keys button');
     await check(page, 'home-controller');
     await settle(page);
-    await pad(UP);
+    await pad('up');
     assert.equal(await focus(), 'Delete', 'up from Create is the end of the letters');
-    // To each letter by rows and columns.
-    for (const letter of code) {
-      const [from, to, columns] = await page.evaluate(letter => { const keys = [...document.querySelectorAll('.friend-keys button')], top = keys[0].getBoundingClientRect().top; return [keys.indexOf(document.activeElement), keys.findIndex(key => key.textContent === letter), keys.filter(key => Math.abs(key.getBoundingClientRect().top - top) < 5).length]; }, letter);
-      for (let step = from; step !== to;) { if (step - to >= columns) { await pad(UP); step -= columns; } else if (to - step >= columns) { await pad(DOWN); step += columns; } else if (step > to) { await pad(LEFT); step--; } else { await pad(RIGHT); step++; } }
-      assert.equal(await focus(), letter);
-      await pad(A);
-    }
+    await spell(code);
     assert.equal(await page.inputValue('#friend-code'), code);
     assert.equal(await focus(), 'join');
     await settle(page);
-    await pad(A);
+    await pad('yes');
     await seen(page, part('ready')); await settle(page);
     // B keeps the room and goes to the button that leaves it.
-    await pad(B); assert.equal(await focus(), 'leave');
+    await pad('back'); assert.equal(await focus(), 'leave');
     assert.equal(roomOf('ada').present.has('bea'), true);
-    await pad(UP); assert.equal(await focus(), 'ready');
-    await pad(A);
+    await pad('up'); assert.equal(await focus(), 'ready');
+    await pad('yes');
     await says(page, part('status'), /^You are ready/);
     await ada.page.click(part('ready'));
     await page.waitForFunction(() => !document.getElementById('friend-dialog').open, null, { timeout: 30000 });

@@ -25,6 +25,7 @@
 
 /* Play a friend */
 .friend-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; }
+#app #friend-dialog .friend-row .primary { margin: 0; }
 .friend-row > span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; font-size: 15px; line-height: 1.4; }
 .friend-or { margin-top: 18px; padding-top: 14px; border-top: 1px solid #6d5a3a77; }
 #friend-dialog form label { display: block; font-size: 14px; }
@@ -52,6 +53,9 @@
 #friend-dialog.typing > section { order: -1; }
 #friend-dialog.typing .friend-row { margin: 4px 0; }
 #app#app #friend-dialog.typing > p { margin: 2px 0; }
+/* A word on a wrong code takes the place of the label above the field: under it there may be no room left. */
+#friend-dialog.typing > .friend-notice, #friend-dialog.typing > .friend-notice + section { order: -2; }
+#friend-dialog.typing > .friend-notice + section label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #friend-dialog.typing input { height: 44px; }
 
 @media (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (max-width: 650px) {
