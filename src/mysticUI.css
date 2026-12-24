@@ -368,6 +368,15 @@ dialog { overflow-y: auto; }
 .dialog-top { align-items: flex-start; }
 .dialog-top > div { flex: 1; }
 .dialog-top > button { flex-shrink: 0; }
+#items-dialog { width: min(720px, 94vw); }
+.items-list { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 8px; }
+.items-list li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 12px; border: 1px solid #80704a; background: #0a1020c0; }
+.items-list li > div { flex: 1; min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.items-list li:not(.owned) strong { color: #a9b3c6; }
+.items-list li.owned strong { color: #ffe5b0; }
+.items-list span, .items-list em { font-size: 13px; line-height: 1.35; font-style: normal; }
+.items-list em { flex-shrink: 0; color: #b9cbdc; }
+.items-list button { flex-shrink: 0; }
 .dialog-bottom, .fight-heading, .arena-bar, .arena-footer, footer { flex-wrap: wrap; }
 .binding-row { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .binding-row button { min-width: 0; padding-inline: 18px; }

@@ -53,6 +53,9 @@ const RELIC_SOURCES: Readonly<Record<string, Omit<RelicUnlock, 'relic'>>> = {
   breakwater_coin: { relicName: 'Breakwater Coin', game: 'Sproto Arcade' },
 };
 
+/** The game a Relic is won in. */
+export const relicGame = (relic: string): string | undefined => RELIC_SOURCES[relic]?.game;
+
 function source(relic: string): RelicUnlock {
   return { relic, ...RELIC_SOURCES[relic] };
 }

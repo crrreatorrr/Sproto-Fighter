@@ -203,7 +203,8 @@ round). The pause and result menu has **Resume** (or the result's own action),
 **Restart**, **Main menu**, **Story worlds**, **Settings**, **Controller
 settings**, **Full screen**, **Send feedback**, **Sign in** and **Return to
 hub**; the fighter select reaches the header (Story worlds, Settings, Controller
-settings, Full screen, Sign in, Return to hub) by moving up past Random Stage.
+settings, Items during a hub visit, Full screen, Sign in, Return to hub) by
+moving up past Random Stage.
 Settings, Story worlds and the partner select carry the same options. Layout:
 `src/fullscreen.css`; full screen: `src/fullscreen.ts`.
 Fight-screen prompts follow the device you used last. On the keyboard, player 1
@@ -393,8 +394,8 @@ QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   # one fixed dev-server port p
 `touch-browser`, `touch-story-browser` and `phone-menus-browser` play and measure the
 game on emulated phones with several fingers (`scripts/lib/touch-phone.mjs`),
 `online-locked-browser` walks through a duel the hub cancels with `fighter_locked`,
-and `account-browser` signs in, answers the question about this device's progress and
-lets the hub session end, all against the SDK's mock hub.
+and `account-browser` signs in, answers the question about this device's progress,
+puts an item on and lets the hub session end, all against the SDK's mock hub.
 
 GitHub Actions runs the typecheck, vitest, the build and every check on each
 push to main and each pull request. Two checks guard art loading:
@@ -497,6 +498,15 @@ Five fighters require Hub Relics for new player recruitment:
 | HPOS10I Core (HPOS10I) | Sun God |
 | Genesis Block Shard (The People's Bitcoin) | Captain Green |
 | All four Four Lights Relics (Crown, Tip, Core, Shard; the Coin does not count) | Error 333 |
+
+During a hub visit the header has **Items**: the hub's items that count in this game, and everything this game gives,
+also what is used elsewhere, such as what comes with the Tidebreaker Belt. An item that fits
+the hub's `nameplate` slot for Fighter (the Gavel, the Speed Trail, the Warlock Robe) can be worn there; it is drawn
+beside the player's own fighter name, and the title chosen in the plaza stands after the fighter's role. Both are
+looks: the simulation never sees them, and an opponent does not either. The hub owns all of it and is asked on every
+visit (`src/hub/sharedItems.ts`); without an answer the game starts without them. 18+ items are not listed until the
+account has said yes to them in the hub, and what they unlock counts all the same. The drawings are code
+(`src/nameplate.ts`), with a plain sign for an item this version does not know.
 
 Every other fighter, including the earlier Relic picks (Halloween 2008, $Bitcoin Obama, Big Swole, Bongraker, Sproto Duo), is recruited in story mode. The mapping is `src/hub/roster.ts`; the story campaign includes three as guardians, while `RELIC_ONLY_RECRUITS` in `src/storyProgress.ts` preserves the same five player recruitment requirements. Locked fighters remain previewable and usable as CPU opponents. A save that already recruited one of the five in an older campaign keeps it.
 

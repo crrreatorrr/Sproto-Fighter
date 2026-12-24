@@ -55,6 +55,8 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
       for (const problem of await page.evaluate(look, height < 330 ? 40 : 44)) problems.push(`${size} ${screen}: ${problem}`);
     };
     const visible = selector => page.waitForFunction(s => { const el = document.querySelector(s); return !!el && !el.closest('[hidden]') && el.getClientRects().length > 0; }, selector, { timeout: 90000 });
+    // The most a menu can hold: a guest of the hub has Items and Create account.
+    await page.evaluate(() => { document.getElementById('items').hidden = false; for (const button of document.querySelectorAll('[id$=sign-in]')) { button.hidden = false; button.textContent = 'Create account'; } });
     await check('fighter select');
     await tap('#settings'); await check('settings'); await tap('#close-settings');
     await tap('#controller-settings'); await check('controller settings');
@@ -64,6 +66,13 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
     await page.evaluate(async () => (await import('/src/hub/accountPrompts.ts')).showAccountPrompt(document.getElementById('account-dialog'), { title: 'Progress on this device', copy: 'Add progress from this device to a-name-of-24-letters-long? 248 story wins, 255 fighters. You can do this once for each game. If you choose Not mine, we will not ask again on this device.', yes: 'Add it', no: 'Not mine', later: 'Ask me later', accept() {}, decline() {} }, () => {}));
     await page.waitForFunction(() => document.activeElement?.dataset?.part === 'later');
     await check('account question'); await tap('#account-dialog [data-part=later]');
+    // Every row there can be, with the longest words; scripts/account-browser.mjs has the real ones.
+    await page.evaluate(async () => {
+      const rows = Array.from({ length: 18 }, (_, i) => ({ id: `item-${i}`, name: 'A Name of 24 Letters Long', text: 'Beat the last boss of the Boss Gauntlet. Unlocks Autistophrenic Sprotagonist. One of the four for Error 333.', owned: i < 6, worn: i === 1, wearable: i < 3 }));
+      (await import('/src/itemsDialog.ts')).createItemsDialog(document.getElementById('items-dialog'), { rows: () => rows, failed: true, busy: false, load: async () => {}, wear: async () => 'Your hub session has ended. Sign in again to change what you wear.' }, () => {}).open();
+    });
+    await check('items'); await tap('#items-dialog [data-item="item-0"]'); await check('items, refused');
+    await tap('#items-dialog [data-part=close]');
     await tap('#story-worlds'); await visible('#partner-confirm'); await check('partner select');
     await tap('#partner-confirm'); await visible('.campaign-window'); await check('story map');
     // A tap on the whole map zooms in, and the rival's Challenge button stays in reach.
@@ -84,5 +93,5 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
   } finally { await phone.close(); }
 }
 assert.deepEqual(problems, []);
-console.log('Phone menus: eleven screens at three sizes, nothing off the screen, covered, cut off or too small.');
+console.log('Phone menus: thirteen screens at three sizes, nothing off the screen, covered, cut off or too small.');
 process.exit(0);

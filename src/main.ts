@@ -46,6 +46,9 @@ import { createFightBark } from './storyDialogueView';
 import {createPartnerPicker} from './partnerPicker';
 import { connectHub, hubExitUrl, type HubLink } from './hub/link';
 import { createAccountPrompts, showAccountPrompt, type PromptMoment } from './hub/accountPrompts';
+import { createSharedItems, type Nameplate } from './hub/sharedItems';
+import { createItemsDialog } from './itemsDialog';
+import { nameplateAt } from './nameplate';
 import { BELT_OPPONENT, BELT_WORLD, STORY_BOSSES } from './hub/config';
 import { OnlineMatch } from './net/onlineMatch';
 import type { DuelOutcome } from './net/hubDuel';
@@ -485,6 +488,13 @@ function accountPromptMoment():PromptMoment{
  if(selection.isOpen)return 'select';
  return !running&&resultShowing()&&!onlineUnsettled()&&!$('overlay').hidden?'result':null;
 }
+/** What this account wears at its name, drawn for its own player only. Looks: the simulation never sees it. */
+let localNameplate:Nameplate|null=null;
+const sharedItems=createSharedItems(()=>{localNameplate=sharedItems.nameplate();$('items').hidden=!sharedItems.available;itemsDialog.draw();});
+const itemsDialog=createItemsDialog($<HTMLDialogElement>('items-dialog'),sharedItems,()=>menuSound('menuBack'));
+$('items').onclick=()=>itemsDialog.open();
+/** The hub's dialog on top of the menus: its question or notice, or the items. */
+function openHubDialog(){return document.querySelector<HTMLDialogElement>('#account-dialog[open],#items-dialog[open]');}
 function offerAccountPrompt(){
  const prompt=accountPrompts.take(accountPromptMoment());
  if(prompt)showAccountPrompt(accountDialog,prompt,()=>menuSound('menuBack'));
@@ -499,6 +509,7 @@ void hubLink.then(link=>{
   hubRelics=link.relics;writeRelicCache(storage,hubRelics);selection.refreshLocks();
  }else if(link.error)console.warn('Hub connection unavailable:',link.error);
  showAccount(link);
+ sharedItems.attach(link);
  link.onSessionEnd(text=>{accountPrompts.sessionEnded(text);showAccount(link);story.refreshStatus();});
 });
 // ---- In-game feedback: N twice, or the pause menu's button (src/feedback.ts) ----
@@ -690,6 +701,8 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
     if(selectedPartner&&selectedPartner!==ROSTER[chosen].partner)state.fighters[0].partner=selectedPartner;
     // This fight's own art is in, whatever the overlay's button was waiting for.
     ($('start') as HTMLButtonElement).disabled=false;$('reset').hidden=false;
+    // The items can be opened while a story fight loads; the round must not begin behind them. `typeof`: some checks run this alone.
+    if(typeof itemsDialog!=='undefined')itemsDialog.close();
     start();
     // start() refuses while Settings or the story map is open over the loading fight: closing it starts the round.
     if(!started){started=true;resumeAfterSettings=dialog.open;resumeAfterJourney=story.isOpen;}
@@ -1099,12 +1112,13 @@ bindFullscreenButtons(['fullscreen-toggle', 'overlay-fullscreen', 'settings-full
 for (const p of [1, 2] as const) $(`controls-p${p}`).onclick = () => { controlsPlayer = p; remapping = null; updateControls(); };
 $('controls-tabs').onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); controlsPlayer = controlsPlayer === 1 ? 2 : 1; remapping = null; updateControls(); $(`controls-p${controlsPlayer}`).focus(); } };
 window.addEventListener('keydown', e => {
-    // `typeof` so the versus harness can run this listener without the hub's dialog.
-    if (typeof accountDialog !== 'undefined' && accountDialog.open) {
-        // Its two buttons stand side by side or stacked: every arrow steps through them. navigateDialog offers left and right
+    // `typeof` so the versus harness can run this listener without the hub's dialogs.
+    const hubDialog = typeof openHubDialog === 'function' ? openHubDialog() : null;
+    if (hubDialog) {
+        // Their buttons stand side by side or stacked: every arrow steps through them. navigateDialog offers left and right
         // to the focused control first, as a key that arrives here again, so it is only given up and down.
         const direction = menuKeyDirection(e.code);
-        if (direction && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); navigateDialog(accountDialog, direction === 'up' || direction === 'left' ? 'up' : 'down'); }
+        if (direction && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); navigateDialog(hubDialog, direction === 'up' || direction === 'left' ? 'up' : 'down'); }
         return;
     }
     if (dialog.open) {
@@ -1223,8 +1237,8 @@ function pollPad(): number {
     if (running && started && (frame.lost.includes(1) || (mode === 'versus' && frame.lost.includes(2)))) pause();
     const pad = frame.p1, second = frame.p2;
     // `typeof` so the harnesses can run this function without the hub's dialog.
-    const accountOpen=()=>typeof accountDialog!=='undefined'&&accountDialog.open;
-    const wasSelection=selection.isOpen,wasModal=story.isOpen||dialog.open||accountOpen(),wasOverlay=!running&&!selection.isOpen;
+    const hubDialog=()=>typeof openHubDialog==='function'?openHubDialog():null;
+    const wasSelection=selection.isOpen,wasModal=story.isOpen||dialog.open||!!hubDialog(),wasOverlay=!running&&!selection.isOpen;
     const wasPartnerOpen=!!document.querySelector?.('#partner-picker:not([hidden])')&&!dialog.open;
     selection.pollPad(pad);
     if (!pad) {
@@ -1265,9 +1279,9 @@ function pollPad(): number {
     // Either player's Start pauses local versus.
     const secondStart = mode === 'versus' && !!secondButtons[PAD.start] && !previousPad2[PAD.start];
     previousPad2 = secondButtons;
-    if(wasModal&&(story.isOpen||dialog.open||accountOpen())&&!remapping&&!boundPadThisFrame){
+    if(wasModal&&(story.isOpen||dialog.open||hubDialog())&&!remapping&&!boundPadThisFrame){
         // Settings and the hub's dialog can open over Story worlds: the dialog on top takes the controller.
-        const activeDialog=dialog.open?dialog:accountOpen()?accountDialog:document.querySelector<HTMLDialogElement>('dialog[open]')!;
+        const activeDialog=dialog.open?dialog:hubDialog()??document.querySelector<HTMLDialogElement>('dialog[open]')!;
         const direction=menuDirection(buttons,pad.axes);
         // The hub's question opens unasked: a direction held for the menu below must not walk on to one of its answers.
         if(menuRepeat.next(direction,performance.now(),activeDialog.id!=='account-dialog'))navigateDialog(activeDialog,direction);
@@ -1338,7 +1352,7 @@ function navigateDialog(dialog: HTMLDialogElement, direction: MenuDirection) {
         const handled = !active.dispatchEvent(new KeyboardEvent('keydown', { key: step > 0 ? 'ArrowRight' : 'ArrowLeft', code: step > 0 ? 'ArrowRight' : 'ArrowLeft', bubbles: true, cancelable: true }));
         if (handled) return;
     }
-    const controls = Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)'))
+    const controls = Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled), li[tabindex="0"]'))
         .filter(el => el.offsetParent !== null && el.tabIndex >= 0);
     if (!controls.length) return;
     const index = active ? controls.indexOf(active) : -1;
@@ -1896,7 +1910,8 @@ function frameTick(now: number): boolean {
         // On a controller the fixed boss keys (X shield, C beam, V ball) would name the wrong buttons: X fires the beam there.
         // The touch buttons are labelled Shield, Beam and Ball themselves.
         storyBoss&&storyBossArt?(c)=>drawStoryBossAttacks(c,state,storyBoss!,storyBossArt!,lastDevice==='pad'?{shield:padButtonName(padKeys.heavy),beam:padButtonName(padKeys.light),ball:padButtonName(padKeys.medium)}:lastDevice==='touch'?{shield:'',beam:'',ball:''}:undefined):undefined,
-        storyBoss?storyBossTitle(storyBoss.form):undefined,storyAnimation.portalPull(),recovery);
+        storyBoss?storyBossTitle(storyBoss.form):undefined,storyAnimation.portalPull(),recovery,
+        nameplateAt(localNameplate,online?.start));
     if(!selection.isOpen&&storyAnimation.bossRevealOpacity>0){
         const opacity=storyAnimation.bossRevealOpacity;
         const x=VIEW_WIDTH/2,y=VIEW_HEIGHT*.62;

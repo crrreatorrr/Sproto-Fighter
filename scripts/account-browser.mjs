@@ -1,4 +1,4 @@
-// The hub account in the real page: Sign in and back, the question about this device's progress, and the end of the
+// The hub account in the real page: Sign in and back, the question about this device's progress, the items, and the end of the
 // hub session, which must never interrupt a fight. The hub is the SDK's own mock, run here: the page's requests to
 // Nakama are answered by it, and the hub's page is left out.
 import assert from 'node:assert/strict';
@@ -34,7 +34,7 @@ try {
   // Test hook only: end a round, and read the save.
   await context.route(/\/src\/main\.ts(\?|$)/, async route => {
     const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()) + '\nwindow.__qa = { state: () => state, story: storyProgress, hub: () => hub, moment: accountPromptMoment };\n' });
+    await route.fulfill({ response, body: (await response.text()) + '\nwindow.__qa = { state: () => state, story: storyProgress, hub: () => hub, moment: accountPromptMoment, nameplate: () => localNameplate, launch: () => launchSelection(selection.getSetup(), false, undefined, true) };\n' });
   });
   // A controller, for `pad` below.
   await context.addInitScript(() => {
@@ -140,6 +140,48 @@ try {
   await pad(0); await dialog(false);
   assert.deepEqual(await page.evaluate(() => window.__answers), [], '"Ask me later" answers nothing');
 
+  // The items: put on by mouse, taken off by the keys and by a controller, and drawn at the player's name.
+  hub.player().give('hpos_speed_trail'); hub.player().give('fighter_duelist_title');
+  await hub.plaza().rpc('loadout.equip', { v: 1, target: 'hub', slot: 'title', itemId: 'fighter_duelist_title', seq: Date.now() });
+  await page.reload(); await ready(); await label('SIGNED IN');
+  const wears = (item, title) => page.waitForFunction(([item, title]) => { const n = window.__qa.nameplate(); return (n?.item ?? null) === item && (n?.title ?? null) === title; }, [item, title], { timeout: 30000 });
+  await wears(null, 'Duelist');
+  // The hub does not answer: Try again, which works.
+  hub.fail('inventory.get', 'offline', 1);
+  await page.click('#items');
+  await page.waitForSelector('#items-dialog [data-part=again]', { state: 'visible' });
+  assert.match(await page.textContent('#items-dialog [data-part=copy]'), /^The hub did not answer\. This is what it said before\.$/);
+  await page.click('#items-dialog [data-part=again]');
+  await page.waitForFunction(() => /Looks only/.test(document.querySelector('#items-dialog [data-part=copy]').textContent));
+  assert.equal(await page.isVisible('#items-dialog [data-part=again]'), false);
+  // The arrows reach every row, also those without a button.
+  const stops = new Set();
+  for (let i = 0; i < 20; i++) { await page.keyboard.press('ArrowDown'); stops.add(await page.evaluate(() => document.activeElement.dataset.item)); }
+  assert.deepEqual((await page.evaluate(() => [...document.querySelectorAll('#items-dialog li')].map(li => li.dataset.item ?? li.querySelector('button').dataset.item))).filter(id => !stops.has(id)), []);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('items-dialog').open);
+  await page.click('#items');
+  await page.waitForSelector('#items-dialog [data-item=hpos_speed_trail]');
+  assert.match(await page.textContent('#items-dialog [data-part=list]'), /Duelist.*Worn/);
+  assert.doesNotMatch(await page.textContent('#items-dialog'), /Gavel|Shard/, '18+ things are not named');
+  await page.click('#items-dialog [data-item=hpos_speed_trail]');
+  await wears('hpos_speed_trail', 'Duelist');
+  await page.waitForFunction(() => document.activeElement?.dataset.item === 'hpos_speed_trail' && document.activeElement.textContent === 'Take off');
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+  await wears(null, 'Duelist');
+  await pad(0); await wears('hpos_speed_trail', 'Duelist');
+  await pad(1);
+  await page.waitForFunction(() => !document.getElementById('items-dialog').open);
+  assert.equal(await page.isVisible('#selection-view'), true, 'B closed the items only');
+  await page.reload(); await ready(); await wears('hpos_speed_trail', 'Duelist');
+
+  // A story fight begins without the versus card: it must not run behind the items.
+  await page.click('#items');
+  await page.evaluate(() => window.__qa.launch());
+  assert.equal(await page.evaluate(() => document.getElementById('items-dialog').open), false, 'the fight closes the items');
+  await page.waitForFunction(() => window.neonRelay.snapshot().frame > 5, null, { timeout: 90000 });
+  await page.reload(); await ready(); await wears('hpos_speed_trail', 'Duelist');
+
   // The hub session ends in a fight: nothing until its result, then once.
   await page.evaluate(() => {
     // Every frame until the fight runs: the fighter select is still open while it loads, and must not be interrupted.
@@ -152,6 +194,9 @@ try {
   await page.click('.versus-skip', { timeout: 90000 });
   await page.waitForFunction(() => window.neonRelay.snapshot().frame > 5, null, { timeout: 90000 });
   assert.deepEqual([...new Set(await page.evaluate(() => window.__qa.loading))], [null], 'no prompt while a fight loads');
+  // What the player wears is on the picture, and nowhere in the fight.
+  assert.equal(await page.evaluate(() => /speed_trail|Duelist/.test(JSON.stringify(window.__qa.state()))), false);
+  if (process.env.ACCOUNT_SHOT) await page.screenshot({ path: process.env.ACCOUNT_SHOT });
   await hub.enter('sproto-racer');
   // A write finds out that it is over.
   await page.evaluate(() => window.__qa.hub().onRoundEnd({ winner: 0, mode: 'cpu', storyWorld: null, storyRival: 'vela', stage: 'yacht', fighter: 'rivet' }));
@@ -211,7 +256,7 @@ try {
   assert.equal(await page.textContent('#sign-in'), 'Create account');
   assert.equal(await page.isVisible('#sign-in'), true);
   assert.deepEqual(errors, []);
-  console.log('Hub account: Sign in and back, the import question, and the end of a session, in the real page.');
+  console.log('Hub account: Sign in and back, the import question, the items, and the end of a session, in the real page.');
 } finally {
   await browser?.close();
   await server.close();

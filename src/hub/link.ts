@@ -21,6 +21,8 @@ export class HubLink {
   account: HubAccountView | null = null;
   /** What to tell the player once the hub session has ended, else null. The game itself goes on. */
   endedText: string | null = null;
+  /** What the hub said at the start of this visit (`worn`, `items`, …). Null when standalone. */
+  session: InitResult | null = null;
   balance: number | null = null;
   error: string | null = null;
   private saves = true;
@@ -58,6 +60,7 @@ export class HubLink {
   }
 
   attach(session: InitResult | null): void {
+    this.session = session;
     this.connected = session !== null;
     this.playerId = session?.playerId || null;
     this.relics = [...(session?.relics ?? [])];
@@ -66,6 +69,7 @@ export class HubLink {
   }
 
   fail(err: unknown): void {
+    this.session = null;
     this.connected = false;
     this.playerId = null;
     this.relics = [];

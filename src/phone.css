@@ -143,6 +143,7 @@
   }
   #app dialog .dialog-top { display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 6px; }
   #app dialog .dialog-top > div { flex: none; }
+  #app #items-dialog .dialog-top { flex-direction: row; justify-content: space-between; }
   #app dialog .system-menu { order: -1; flex-wrap: nowrap; gap: 4px; }
   #app dialog h2 { font-size: 20px; line-height: 1.15; margin: 2px 0; }
   #app dialog p { font-size: 14px; line-height: 1.4; }
