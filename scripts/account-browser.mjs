@@ -11,7 +11,6 @@ const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
 let browser;
 try {
   const { createMockHub } = await server.ssrLoadModule('@metaverse/hub-sdk/mock');
-  if (!createMockHub) { console.log('SKIP: the SDK\'s mock hub comes with 0.17.0.'); process.exit(0); }
   let hub = createMockHub({ player: { name: 'kenji' } });
   browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -227,7 +226,7 @@ try {
   await page.click('#start');
   await page.evaluate(() => { const s = window.__qa.state(); s.fighters[1].hp = 0; s.winner = 1; });
   await dialog(true);
-  assert.match(await asked(), /Your hub session has ended/);
+  assert.match(await asked(), /Your hub session has ended\. Your progress is saved\./);
   assert.equal(await page.evaluate(() => document.getElementById('overlay').hidden), false, 'on the result');
   await page.click('#account-dialog [data-part=no]'); await dialog(false);
   await page.click('#overlay-select');
@@ -261,6 +260,15 @@ try {
   assert.match(await asked(), /^You are signed out of the hub\./);
   assert.equal(await page.evaluate(() => window.__qa.story.snapshot().owner), 'device');
   assert.equal(await page.isHidden('#account-dialog [data-part=later]'), true, 'two buttons are enough here');
+  await page.click('#account-dialog [data-part=no]'); await dialog(false);
+
+  // The hub still takes saves after this ending, but the last one does not arrive: then nothing is called saved.
+  await signIn('#sign-in'); await label('SIGNED IN / kenji');
+  await hub.enter('sproto-racer');
+  hub.fail('save.get', 'offline', 9);
+  await page.evaluate(() => window.__qa.hub().onRoundEnd({ winner: 0, mode: 'cpu', storyWorld: null, storyRival: 'vela', stage: 'yacht', fighter: 'rivet' }));
+  await dialog(true);
+  assert.match(await asked(), /^Your hub session has ended\. Your progress is kept on this device/);
   await page.click('#account-dialog [data-part=no]'); await dialog(false);
 
   // A guest of the hub makes an account in the same place.

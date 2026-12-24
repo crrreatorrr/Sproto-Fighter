@@ -307,6 +307,10 @@
   #app :is(.top-navigation, .system-menu):has(> :is(#items, [id$=sign-in]):not([hidden])) { flex-wrap: wrap; }
   :is(#partner-picker, #journey-dialog):has([id$=sign-in]:not([hidden])) { --menu-row: minmax(44px, auto); }
   #app :is(.top-navigation, .system-menu):has(> :is(#items, [id$=sign-in]):not([hidden])) .quiet { min-width: min-content; }
+  /* "Sign in" has the shortest words of all: wide enough for a finger. */
+  #app :is(.top-navigation, .system-menu) [id$=sign-in] { padding-inline: 10px; }
+  /* A message goes under the second row as well. A fight has no header. */
+  body:has(.top-navigation > :is(#items, [id$=sign-in]):not([hidden])):not(:has(#fight-view:not([hidden]))) #hub-toast { top: calc(106px + var(--safe-t)); }
   #app > .arena-header .brand { display: none; }
   #selection-view:not([hidden]) { --phone-start: 52%; --phone-stage: 132px; grid-template: "setup" minmax(0, .8fr) "roster" minmax(0, 1fr) "bar" 48px / minmax(0, 1fr); }
   #partner-picker:not([hidden]) { grid-template: "back menu" var(--menu-row, 44px) "lineup lineup" auto "roster roster" minmax(0, 1fr) "confirm confirm" 48px / 64px minmax(0, 1fr); }

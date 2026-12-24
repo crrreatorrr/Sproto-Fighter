@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HubLink, connectHub } from '../src/hub/link';
-import { ONE_LOGIN } from '../src/hub/nextSdk';
 import { isFighterAvailable } from '../src/hub/roster';
 import { hubDuelSession } from '../src/net/hubDuel';
 import { HubSdkError, SESSION_ENDED_TEXT, beginHubVisit, createHubSdk, type HubSdk, type HubSessionState } from '@metaverse/hub-sdk';
@@ -122,7 +121,7 @@ describe('HubLink', () => {
       [new HubSdkError('session_ticket_cap', 'session_ticket_cap', undefined, 0), 'Boss defeated | No Tickets credited: this visit\'s Ticket limit is reached'],
       [new TypeError('Failed to fetch'), 'Boss defeated | Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'],
       // An SDK or a hub that does not say what it did with the report keeps it.
-      [new HubSdkError('session_closed', 'session_closed'), `Boss defeated | ${ONE_LOGIN ? 'No Tickets yet: your hub session has ended. This win is kept and sent when you sign in again' : 'Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'}`],
+      [new HubSdkError('session_closed', 'session_closed'), 'Boss defeated | No Tickets yet: your hub session has ended. This win is kept and sent when you sign in again'],
       [new HubSdkError('bad_event', 'Event data must be an object'), 'Boss defeated | No Tickets credited: the hub refused the report (bad_event)'],
       // Hub SDK 0.12: a timed-out request has no status, and the outbox keeps it (and a too_soon refusal) queued.
       [new HubSdkError('timeout', 'request timed out', undefined, undefined, undefined, undefined, { timeoutMs: 15000 }), 'Boss defeated | Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'],
@@ -150,8 +149,7 @@ async function load(page: MockPage) {
 }
 const fromPlaza = async (hub: MockHub, player?: string) => hub.page(GAME, { hash: await hub.enter(GAME, player ? { player } : {}) });
 
-// The SDK's mock hub comes with 0.17.0: with the vendored 0.16.1 these skip themselves.
-describe.skipIf(!createMockHub)('signing in from the game', () => {
+describe('signing in from the game', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
   it.each([['this host', '', '/hub/'], ['another host', 'https://hub.example.test/hub/', 'https://hub.example.test/hub/']])('goes to the hub’s sign-in, not to the plaza, and Return to hub still goes to the plaza (hub on %s)', (_, address, plaza) => {
@@ -198,13 +196,19 @@ describe.skipIf(!createMockHub)('signing in from the game', () => {
     const guest = createMockHub({ player: { name: 'guest-1', guest: true } });
     const { link } = await load(await fromPlaza(guest));
     expect([link.connected, link.signedIn, link.account?.guest]).toEqual([true, false, true]);
+    expect(link.signInText).toBe('Create account');
+    // Once the session is over there is no guest to make an account of: the way back is to sign in.
+    await guest.enter('sproto-racer');
+    await link.onRoundEnd({ winner: 0, mode: 'cpu', storyWorld: null, storyRival: 'vela', stage: 'yacht', fighter: 'rivet' });
+    await vi.waitFor(() => expect(link.endedText).not.toBeNull());
+    expect(link.signInText).toBe('Sign in');
     const old = createMockHub({ features: [] });
     const visit = (await load(await fromPlaza(old))).link;
     expect([visit.connected, visit.signedIn, visit.account]).toEqual([true, true, null]);
   });
 });
 
-describe.skipIf(!createMockHub)('the end of a hub session', () => {
+describe('the end of a hub session', () => {
   const endings: [string, (hub: MockHub, sdk: HubSdk) => Promise<unknown>, HubSessionState, 'saved' | 'device'][] = [
     ['expired', async hub => hub.advance(6 * 3_600_000 + 1000), { status: 'ended', reason: 'expired', savesContinue: true }, 'saved'],
     ['superseded', async hub => hub.enter('sproto-racer'), { status: 'ended', reason: 'superseded', savesContinue: true }, 'saved'],

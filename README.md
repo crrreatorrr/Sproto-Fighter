@@ -194,17 +194,17 @@ the roster scrolls on its own on the right), dialogs scroll inside themselves,
 and a fight hides the page header so the 1280 × 720 canvas scales to the
 window (letterboxed, never stretched or cropped). Every menu also offers
 **Main menu** (the fighter select; leaving a live online match still asks
-first), **Sign in** (with hub SDK 0.17.0, while no hub account is playing: to the hub's
-sign-in and back; a guest of the hub reads **Create account**), **Return to hub** (the hub session's exit, or the hub page when the game
+first), **Sign in** (while no hub account is playing: to the hub's sign-in and
+back; a guest of the hub reads **Create account**), **Return to hub** (the hub session's exit, or the hub page when the game
 was opened on its own), **Controller settings** and **Full screen** (browser
 full screen, shown where the browser allows it; Escape or F11 leaves it, and an
 Escape that leaves full screen does nothing else, except pausing a running
 round). The pause and result menu has **Resume** (or the result's own action),
 **Restart**, **Main menu**, **Story worlds**, **Settings**, **Controller
-settings**, **Full screen**, **Send feedback**, **Sign in** (with hub SDK
-0.17.0) and **Return to hub**; the fighter select reaches the header (Story worlds, Settings, Controller
-settings, Items during a hub visit, Full screen, Sign in, Return to hub; Items and
-Sign in need hub SDK 0.17.0) by moving up past Random Stage.
+settings**, **Full screen**, **Send feedback**, **Sign in** and **Return to
+hub**; the fighter select reaches the header (Story worlds, Settings, Controller
+settings, Items during a hub visit, Full screen, Sign in, Return to hub) by
+moving up past Random Stage.
 Settings, Story worlds and the partner select carry the same options. Layout:
 `src/fullscreen.css`; full screen: `src/fullscreen.ts`.
 Fight-screen prompts follow the device you used last. On the keyboard, player 1
@@ -396,7 +396,7 @@ game on emulated phones with several fingers (`scripts/lib/touch-phone.mjs`),
 `online-locked-browser` walks through a duel the hub cancels with `fighter_locked`,
 and `account-browser` signs in, answers the question about this device's progress,
 puts an item on, lets the hub session end and wins the online title, all against the
-mock hub of SDK 0.17.0 (it skips itself with 0.16.1).
+SDK's mock hub.
 
 GitHub Actions runs the typecheck, vitest, the build and every check on each
 push to main and each pull request. Two checks guard art loading:
@@ -430,9 +430,8 @@ integration adds no purchases, generation calls, remote push or hosting.
 ## Online play
 
 Pick **Online · Find an opponent** or **Online · Wager 10 Tickets** in the
-fighter select. Online play needs a hub session: open the game from the hub's
-arcade cabinet, which also works for a guest, or, with hub SDK 0.17.0, choose
-**Sign in** in any menu.
+fighter select. Online play needs a hub session: choose **Sign in** in any menu,
+or open the game from the hub's arcade cabinet, which also works for a guest.
 Matches use rollback netcode over a direct WebRTC
 connection, falling back to the hub relay. The hub runs the same simulation
 from both players' inputs and decides the result, so wagers are paid only on
@@ -450,7 +449,7 @@ a result the server verified. Tickets have no real-money value.
 - The hub gives the title **Duelist** for the first online win of a hub account
   over another one; matches with a guest do not count, and a win by forfeit
   counts only after 30 seconds and with more health left. The game never asks for
-  it. With hub SDK 0.17.0 it says so: after a win, or a match whose result never arrived, it looks 2 and 6
+  it: after a win, or a match whose result never arrived, it looks 2 and 6
   seconds later what the account owns, and names the title once
   (`src/hub/onlineTitle.ts`). Whoever leaves sooner has the title, without the
   message.
@@ -494,9 +493,7 @@ NAKAMA_URL=http://127.0.0.1:7350 HUB_DATABASE_URL=postgres://... node scripts/on
 
 ## Metaverse Hub integration
 
-**Waiting for hub SDK 0.17.0:** **Sign in**, the question about this device's progress, the message at the end of a hub session, **Items** with what is worn at the name, and the message about the title Duelist. With the vendored 0.16.1 a player sees none of them, and nothing moves into an account. `src/hub/nextSdk.ts` reads the new SDK parts and goes away when 0.17.0 is vendored.
-
-The optional hub adapter uses the vendored `@metaverse/hub-sdk` 0.16.1 (see `vendor/hub-sdk/VENDOR.md`). A hub that never answers no longer holds a visit open: the SDK gives up after 15 seconds, and story progress made meanwhile stays in this browser. Story progress (cleared encounters, recruited fighters, God Mode) belongs to whoever plays: a visit from the hub saves it to that hub account, in this browser and in the account's cloud save, so it loads on any device and never shows up in another account. Play without a hub session keeps its own progress in this browser, and so does progress saved before accounts did. It moves into an account only when the player says so: after signing in (hub SDK 0.17.0), the fighter select asks once whether to add this device's progress. **Add it** brings the story wins and the recruited fighters the account lacks, but not the five Relic fighters or God Mode (that comes with the finished route); **Not mine** is remembered on this browser; **Ask me later** stores nothing, and the next visit asks again. The question opens unasked, so it ignores every button, key and tap for its first half second. Guests are not asked, and this browser's own save never changes. `src/storyProgress.ts` advances progress only through the SDK's `createProgressStore`. With hub SDK 0.17.0, when the hub session ends during a visit (its time is up, the player opened another game, or they signed out), the game goes on, and the next menu or result says so and offers **Sign in** (`src/hub/accountPrompts.ts`). A boss win reported after that waits on this device and is sent after the next sign-in. A page that finds out about a sign-out only as it loads says so too: it plays on this browser's own progress and reports nothing.
+The optional hub adapter uses the vendored `@metaverse/hub-sdk` 0.16.1 (see `vendor/hub-sdk/VENDOR.md`). A hub that never answers no longer holds a visit open: the SDK gives up after 15 seconds, and story progress made meanwhile stays in this browser. Story progress (cleared encounters, recruited fighters, God Mode) belongs to whoever plays: a visit from the hub saves it to that hub account, in this browser and in the account's cloud save, so it loads on any device and never shows up in another account. Play without a hub session keeps its own progress in this browser, and so does progress saved before accounts did. It moves into an account only when the player says so: after signing in, the fighter select asks once whether to add this device's progress. **Add it** brings the story wins and the recruited fighters the account lacks, but not the five Relic fighters or God Mode (that comes with the finished route); **Not mine** is remembered on this browser; **Ask me later** stores nothing, and the next visit asks again. The question opens unasked, so it ignores every button, key and tap for its first half second. Guests are not asked, and this browser's own save never changes. `src/storyProgress.ts` advances progress only through the SDK's `createProgressStore`. When the hub session ends during a visit (its time is up, the player opened another game, or they signed out), the game goes on, and the next menu or result says so and offers **Sign in** (`src/hub/accountPrompts.ts`). A boss win reported after that waits on this device and is sent after the next sign-in. A page that finds out about a sign-out only as it loads says so too: it plays on this browser's own progress and reports nothing.
 
 A linked visit can return to the hub, earn Tickets for defeating a story boss, and earn the Tidebreaker Belt by winning the first story fight (Yannix, encounter 1), including a replay of it. That report sends `world: 1`, the server's Belt rule; it is a fixed wire value, not the chapter. The client reports `fighter.boss_defeated` for the ten bosses the hub lists (`STORY_BOSSES` in `src/hub/config.ts`: the three Relic guardians, Golden Sproto, the art duo, Nick, Juicy, Morelight and VMU); the server pays 20 Tickets once per boss per day and the toast shows what it credited. Ordinary CPU wins report nothing, because the hub has no rule that pays them (its `fighter_win` ceiling is 0). CPU difficulty and first-clear travel as event data for a future per-difficulty rule. Losses, draws, practice and God Mode award no hub rewards: an assisted round reports nothing, so the SDK's `godMode` option is not needed (sending the event with it would still grant the Belt, and a hub without `trust_godmode_tickets` would pay it). God Mode still saves local story progression normally.
 
@@ -504,13 +501,13 @@ Five fighters require Hub Relics for new player recruitment:
 
 | Relic (game) | Unlocks |
 | --- | --- |
-| Tinubu's Crown (Sproto Duel) | Yelnacio Globulous |
+| Archmage's Crown (Sproto Duel) | Yelnacio Globulous |
 | Cone's Tip (NOBU: Saviour Dog) or Breakwater Coin (Sproto Arcade) | Pissing Sproto |
 | HPOS10I Core (HPOS10I) | Sun God |
 | Genesis Block Shard (The People's Bitcoin) | Captain Green |
 | All four Four Lights Relics (Crown, Tip, Core, Shard; the Coin does not count) | Error 333 |
 
-With hub SDK 0.17.0 the header has **Items** during a hub visit: the hub's items that count in this game, and everything this game gives,
+During a hub visit the header has **Items**: the hub's items that count in this game, and everything this game gives,
 also what is used elsewhere, such as what comes with the Tidebreaker Belt. An item that fits
 the hub's `nameplate` slot for Fighter (the Gavel, the Speed Trail, the Warlock Robe) can be worn there; it is drawn
 beside the player's own fighter name, and the title chosen in the plaza stands after the fighter's role. Both are

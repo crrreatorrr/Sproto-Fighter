@@ -1,7 +1,6 @@
-import { createProgressStore, hubVisitStarting } from '@metaverse/hub-sdk';
+import { beginHubVisit, createProgressStore, hubVisitStarting } from '@metaverse/hub-sdk';
 import { HUB_GAME_ID } from './hub/config';
 import { hubPageUrl } from './hub/link';
-import { beginHubVisit } from './hub/nextSdk';
 import { createStoryProgress, type SaveStorage } from './storyProgress';
 
 /**
@@ -21,14 +20,16 @@ export const storyProgress = createStoryProgress(browserStorage, undefined, unde
 if (typeof window !== 'undefined') {
   // After a sign-in this puts back the address the player left, so it comes before anything reads the address.
   // It also takes out a ticket that another site sent.
-  beginHubVisit?.(HUB_GAME_ID, { hubUrl: hubPageUrl() });
+  beginHubVisit(HUB_GAME_ID, { hubUrl: hubPageUrl() });
   // A portal ticket or a live hub session: wait for the account before showing progress.
   if (hubVisitStarting(HUB_GAME_ID)) storyProgress.hold();
   window.addEventListener('storage', event => {
     if (storyProgress.watches(event.key)) storyProgress.sync();
   });
   window.addEventListener('focus', () => storyProgress.sync());
-  window.addEventListener('pageshow', () => {
+  window.addEventListener('pageshow', event => {
+    // The browser's Back shows the page as it was, with the account of that moment: start again with today's.
+    if (event.persisted) return window.location.reload();
     leaving = false;
     storyProgress.sync();
   });
