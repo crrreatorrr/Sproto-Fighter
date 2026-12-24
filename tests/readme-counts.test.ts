@@ -66,7 +66,7 @@ describe('README counts match the registries',()=>{
   allBe(/bonus recruits, the last with encounter (\d+)/g,last);
  });
  it('Relic fighters, the SDK version and the slow checks',()=>{
-  expect(readme).toContain(`Archmage's Crown (Sproto Duel) | ${ROSTER[RELIC_FIGHTERS.tinubu_crown].name} |`);
+  expect(readme).toContain(`Tinubu's Crown (Sproto Duel) | ${ROSTER[RELIC_FIGHTERS.tinubu_crown].name} |`);
   expect(readme).toContain(`\`@metaverse/hub-sdk\` ${JSON.parse(file('vendor/hub-sdk/package.json')).version} `);
   const slow=/const SLOW = new Set\(\[([^\]]*)\]/.exec(file('scripts/run-all.mjs'))![1].split(',').length;
   expect(slow).toBe(4);

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HubLink, connectHub } from '../src/hub/link';
+import { ONE_LOGIN } from '../src/hub/nextSdk';
 import { isFighterAvailable } from '../src/hub/roster';
 import { hubDuelSession } from '../src/net/hubDuel';
 import { HubSdkError, SESSION_ENDED_TEXT, beginHubVisit, createHubSdk, type HubSdk, type HubSessionState } from '@metaverse/hub-sdk';
@@ -121,7 +122,7 @@ describe('HubLink', () => {
       [new HubSdkError('session_ticket_cap', 'session_ticket_cap', undefined, 0), 'Boss defeated | No Tickets credited: this visit\'s Ticket limit is reached'],
       [new TypeError('Failed to fetch'), 'Boss defeated | Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'],
       // An SDK or a hub that does not say what it did with the report keeps it.
-      [new HubSdkError('session_closed', 'session_closed'), 'Boss defeated | No Tickets yet: your hub session has ended. This win is kept and sent when you sign in again'],
+      [new HubSdkError('session_closed', 'session_closed'), `Boss defeated | ${ONE_LOGIN ? 'No Tickets yet: your hub session has ended. This win is kept and sent when you sign in again' : 'Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'}`],
       [new HubSdkError('bad_event', 'Event data must be an object'), 'Boss defeated | No Tickets credited: the hub refused the report (bad_event)'],
       // Hub SDK 0.12: a timed-out request has no status, and the outbox keeps it (and a too_soon refusal) queued.
       [new HubSdkError('timeout', 'request timed out', undefined, undefined, undefined, undefined, { timeoutMs: 15000 }), 'Boss defeated | Tickets not confirmed yet: the report is kept and sent again when the hub is reachable'],
@@ -149,10 +150,12 @@ async function load(page: MockPage) {
 }
 const fromPlaza = async (hub: MockHub, player?: string) => hub.page(GAME, { hash: await hub.enter(GAME, player ? { player } : {}) });
 
-describe('signing in from the game', () => {
-  afterEach(() => { vi.unstubAllGlobals(); });
+// The SDK's mock hub comes with 0.17.0: with the vendored 0.16.1 these skip themselves.
+describe.skipIf(!createMockHub)('signing in from the game', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
-  it('goes to the hub’s sign-in, not to the plaza, and Return to hub still goes to the plaza', () => {
+  it.each([['this host', '', '/hub/'], ['another host', 'https://hub.example.test/hub/', 'https://hub.example.test/hub/']])('goes to the hub’s sign-in, not to the plaza, and Return to hub still goes to the plaza (hub on %s)', (_, address, plaza) => {
+    vi.stubEnv('VITE_HUB_URL', address);
     const went: string[] = [], held = new Map<string, string>();
     const storage = { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v), removeItem: (k: string) => void held.delete(k) };
     const location = { host: 'play.example.test', hostname: 'play.example.test', origin: 'https://play.example.test', pathname: '/sproto-fighter/', search: '?qa=1', hash: '', assign: (url: string) => void went.push(url) };
@@ -161,9 +164,9 @@ describe('signing in from the game', () => {
     vi.stubGlobal('sessionStorage', storage); vi.stubGlobal('localStorage', storage);
     const link = new HubLink();
     link.signIn();
-    expect(went.at(-1)).toMatch(/^\/hub\/#signin=sproto-fighter&state=[\w-]{43}$/);
+    expect(went.at(-1)!.replace(/state=[\w-]{43}$/, 'state=…')).toBe(`${plaza}#signin=sproto-fighter&state=…`);
     link.exitHub();
-    expect(went.at(-1)).toBe('/hub/#from=sproto-fighter');
+    expect(went.at(-1)).toBe(`${plaza}#from=sproto-fighter`);
     expect(went).toHaveLength(2);
   });
 
@@ -201,15 +204,16 @@ describe('signing in from the game', () => {
   });
 });
 
-describe('the end of a hub session', () => {
-  const endings: [string, (hub: MockHub, sdk: HubSdk) => Promise<unknown>, HubSessionState, string][] = [
-    ['expired', async hub => hub.advance(6 * 3_600_000 + 1000), { status: 'ended', reason: 'expired', savesContinue: true }, SESSION_ENDED_TEXT.saved],
-    ['superseded', async hub => hub.enter('sproto-racer'), { status: 'ended', reason: 'superseded', savesContinue: true }, SESSION_ENDED_TEXT.saved],
-    ['signed_out', async hub => hub.plaza().rpc('account.sign_out'), { status: 'ended', reason: 'signed_out', savesContinue: false }, SESSION_ENDED_TEXT.device],
+describe.skipIf(!createMockHub)('the end of a hub session', () => {
+  const endings: [string, (hub: MockHub, sdk: HubSdk) => Promise<unknown>, HubSessionState, 'saved' | 'device'][] = [
+    ['expired', async hub => hub.advance(6 * 3_600_000 + 1000), { status: 'ended', reason: 'expired', savesContinue: true }, 'saved'],
+    ['superseded', async hub => hub.enter('sproto-racer'), { status: 'ended', reason: 'superseded', savesContinue: true }, 'saved'],
+    ['signed_out', async hub => hub.plaza().rpc('account.sign_out'), { status: 'ended', reason: 'signed_out', savesContinue: false }, 'device'],
     // A hub from before 0.17.0 gives no reason.
-    ['closed', async (hub, sdk) => { hub.fail('session.event', 'session_closed'); void sdk; }, { status: 'ended', reason: 'closed', savesContinue: true }, SESSION_ENDED_TEXT.saved],
+    ['closed', async (hub, sdk) => { hub.fail('session.event', 'session_closed'); void sdk; }, { status: 'ended', reason: 'closed', savesContinue: true }, 'saved'],
   ];
-  it.each(endings)('%s: says so once, keeps the win for the next session, and offers Sign in', async (reason, end, state, text) => {
+  it.each(endings)('%s: says so once, keeps the win for the next session, and offers Sign in', async (reason, end, state, kind) => {
+    const text = SESSION_ENDED_TEXT[kind];
     const hub = createMockHub(reason === 'closed' ? { features: [] } : {});
     const page = await fromPlaza(hub);
     const { link } = await load(page);
@@ -222,7 +226,7 @@ describe('the end of a hub session', () => {
     expect(link.sdk.sessionState!()).toEqual(state);
     expect(notes).toEqual(['Boss defeated | No Tickets yet: your hub session has ended. This win is kept and sent when you sign in again']);
     expect(link.endedText).toBe(text);
-    expect(link.savesStopped).toBe(text === SESSION_ENDED_TEXT.device ? text : null);
+    expect(link.savesStopped).toBe(kind === 'device' ? text : null);
     expect(seen).toEqual([text]);
     expect(link.signedIn).toBe(false);
     expect(hub.player().tickets[GAME] ?? 0).toBe(0);

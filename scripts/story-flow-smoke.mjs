@@ -125,13 +125,27 @@ try {
   });
   await check('the story says where progress goes, also once the hub session is over',()=>{
     const account={owner:'account',cloud:'synced'};let stopped=null;
-    const t=fresh(undefined,{savesStopped:()=>stopped},account);t.$('story-worlds').onclick();
+    const t=fresh(undefined,{savesStopped:()=>stopped,canSignIn:()=>true},account);t.$('story-worlds').onclick();
     // The line behind the dialog, and the one in it.
     const status=()=>{t.story.refreshStatus();const line=t.$('journey-status').textContent,note=line.slice('FREE PLAY / '.length);assert.ok(t.$('journey-copy').textContent.includes(note),t.$('journey-copy').textContent);return line;};
     assert.match(status(),/saves to your hub account and loads on any device/);
     for(const cloud of ['offline','error']){account.cloud=cloud;assert.match(status(),/will sync when the hub is reachable/);assert.doesNotMatch(status(),/sign in/i);}
     stopped='Your hub session has ended. SIGN-IN TEXT';
     for(const cloud of ['synced','error']){account.cloud=cloud;assert.ok(status().endsWith(stopped));assert.doesNotMatch(t.$('journey-copy').textContent,/any device|reachable/);}
+  });
+  await check('the story names Sign in only where there is one',()=>{
+    for(const [canSignIn,note] of [[()=>true,/on this browser\. Sign in to save it to your account\./],[()=>false,/on this browser\. Play from the hub to save it to your account\./],[undefined,/Play from the hub/]]){
+      const t=fresh(undefined,{canSignIn});t.$('story-worlds').onclick();
+      assert.match(t.$('journey-copy').textContent,note);assert.match(t.$('journey-status').textContent,note);
+    }
+  });
+  await check('the note in the open dialog follows the progress, where there is a Sign in',()=>{
+    // Without one (hub SDK 0.16.1) the dialog keeps the words it opened with, as before.
+    for(const [canSignIn,now] of [[()=>true,/sync when the hub is reachable/],[()=>false,/loads on any device/]]){
+      const account={owner:'account',cloud:'synced'},t=fresh(undefined,{canSignIn},account);t.$('story-worlds').onclick();
+      account.cloud='offline';t.progress.abandonRun();
+      assert.match(t.$('journey-status').textContent,/sync when the hub is reachable/);assert.match(t.$('journey-copy').textContent,now);
+    }
   });
   await check('the hub may speak on the map and on a result, not over a scene or a cutscene',async()=>{
     const t=fresh();assert.equal(t.story.isResting,false,'closed');
@@ -584,7 +598,7 @@ try {
     const code=compile(functions.map(node=>node.getText(parsed)).join('\n')+'\n'+main.slice(start,end));
     const fixture=new Function('dependencies',`
       const {createStoryMode,storyProgress,STAGES,ROSTER,$,createRoundPresentation,createState,STORY_ENCOUNTERS,STORY_OPPONENTS,storyLocationForEncounter,isFreePlayAddition,depthEnabled,enableMatchDepth,storyChapterRule,PLAYABLE_FIGHTERS,COMBAT_STYLES}=dependencies;
-      const canPlayFighter=id=>storyProgress.isUnlocked(id),lockedFighter=()=> 'Defeat this fighter in story mode to recruit them.';
+      const ONE_LOGIN=false,canPlayFighter=id=>storyProgress.isUnlocked(id),lockedFighter=()=> 'Defeat this fighter in story mode to recruit them.';
       let setup={fighter:'highsproto',opponent:'vela',stage:'ranch',mode:'guard',godMode:false};
       let online=null,queued2=0,storyBoss=null,storyBossArt=null,bootArtReady=true,leaveGeneration=0,overlayAction=null;const noteMissingControls=()=>{},beginPads=()=>{};const bossStarts=[],godModeChanges=[];const stopHiddenClock=()=>{};const audio={prepareFighters(){},prepareBed(){}};
       let matchCpuSkill=4,matchDifficultyAssist=false,matchFirstClear=false;

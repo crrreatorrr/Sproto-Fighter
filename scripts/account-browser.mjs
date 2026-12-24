@@ -11,6 +11,7 @@ const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
 let browser;
 try {
   const { createMockHub } = await server.ssrLoadModule('@metaverse/hub-sdk/mock');
+  if (!createMockHub) { console.log('SKIP: the SDK\'s mock hub comes with 0.17.0.'); process.exit(0); }
   let hub = createMockHub({ player: { name: 'kenji' } });
   browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });

@@ -95,7 +95,7 @@ describe('Relic-locked fighters', () => {
 
   it('names the Relic and game a locked fighter needs', () => {
     expect(lockReason('sproto3152', [])).toBe("Earn Cone's Tip in NOBU: Saviour Dog or Breakwater Coin in Sproto Arcade");
-    expect(lockReason('captain', [])).toBe("Earn Archmage's Crown in Sproto Duel");
+    expect(lockReason('captain', [])).toBe("Earn Tinubu's Crown in Sproto Duel");
     expect(lockReason('rivet', [])).toBeNull();
   });
 

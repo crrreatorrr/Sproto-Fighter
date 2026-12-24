@@ -44,10 +44,11 @@ import { createStoryMode } from './storyMode';
 import { fightBark, gameDialogueJournal, hubUnlockLine, menuLine } from './storyDialogue';
 import { createFightBark } from './storyDialogueView';
 import {createPartnerPicker} from './partnerPicker';
-import { connectHub, hubExitUrl, type HubLink } from './hub/link';
+import { connectHub, hubExitUrl, NO_HUB_TEXT, type HubLink } from './hub/link';
 import { createAccountPrompts, showAccountPrompt, type PromptMoment } from './hub/accountPrompts';
 import { createSharedItems, type Nameplate } from './hub/sharedItems';
 import { announceOnlineWin, onlineTitleNote } from './hub/onlineTitle';
+import { ONE_LOGIN } from './hub/nextSdk';
 import { createItemsDialog } from './itemsDialog';
 import { nameplateAt } from './nameplate';
 import { BELT_OPPONENT, BELT_WORLD, STORY_BOSSES } from './hub/config';
@@ -485,9 +486,9 @@ function signInToHub(){
 }
 const SIGN_IN_BUTTONS=['sign-in','overlay-sign-in','settings-sign-in','journey-sign-in','partner-sign-in'];
 for(const id of SIGN_IN_BUTTONS)$(id).onclick=signInToHub;
-/** The header says whose account is playing; the menus offer Sign in when none is, or when its hub session is over. */
+/** The header says whose account is playing; the menus offer Sign in when none is, or when its hub session is over (with SDK 0.17.0). */
 function showAccount(link:HubLink){
- for(const id of SIGN_IN_BUTTONS){$(id).hidden=link.signedIn;$(id).textContent=link.account?.guest?'Create account':'Sign in';}
+ for(const id of SIGN_IN_BUTTONS){$(id).hidden=link.signedIn||!ONE_LOGIN;$(id).textContent=link.account?.guest?'Create account':'Sign in';}
  $('hub-label').classList.toggle('linked',link.connected&&!link.endedText);
  $('hub-label').textContent=link.endedText?'● HUB SESSION ENDED':link.connected?(link.account?.guest?'● HUB GUEST / BAR ARCADE':link.account?.name?`● SIGNED IN / ${link.account.name}`:'● HUB LINKED / BAR ARCADE'):link.error?'● HUB OFFLINE / 1V1':'● OFFLINE / 1V1';
 }
@@ -974,7 +975,7 @@ const story = createStoryMode({
         return false;
     },
     map:mountCampaignMap,
-    savesStopped:()=>hub?.savesStopped??null,
+    savesStopped:()=>hub?.savesStopped??null,canSignIn:()=>ONE_LOGIN,
     selectedFighter:()=>selection.getSetup().fighter,
     canPlayFighter,
     testing:()=>matchTesting,
@@ -1538,6 +1539,7 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
     if (online) { await online.leave(); online = null; }
     const wager = setup.mode === 'online-wager';
     const match = new OnlineMatch({
+        noHubText: NO_HUB_TEXT,
         onPhase: (phase, detail) => {
             if (match !== online) return;
             if (phase === 'queued' && rematchOf) {

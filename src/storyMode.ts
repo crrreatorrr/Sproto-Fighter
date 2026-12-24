@@ -10,7 +10,7 @@ import {arrivalDialogue,CAMPAIGN_WIN_TITLE,clearDialogue,endingDialogue,gameDial
 import {storyLineList} from './storyDialogueView';
 import {uiSound} from './uiSounds';
 
-type Hooks={beforeStory?:()=>Promise<boolean>;/** What to say once the hub takes no more saves on this visit, else null. */savesStopped?:()=>string|null;pause:()=>void;resume:()=>void;launch:(stage:StageId,story:boolean,opponent?:PlayableFighterId,difficulty?:{skill:number;assisted:boolean},startWithCountdown?:boolean)=>boolean|Promise<boolean>;ready:()=>boolean;testing?:()=>boolean;godMode?:()=>boolean;selectedFighter?:()=>PlayableFighterId;canPlayFighter?:(id:PlayableFighterId)=>boolean;map?:(parent:HTMLElement,progress:StoryProgress,choose:(encounter:Encounter)=>void)=>void};
+type Hooks={beforeStory?:()=>Promise<boolean>;/** What to say once the hub takes no more saves on this visit, else null. */savesStopped?:()=>string|null;/** Whether the menus have a Sign in to point at. */canSignIn?:()=>boolean;pause:()=>void;resume:()=>void;launch:(stage:StageId,story:boolean,opponent?:PlayableFighterId,difficulty?:{skill:number;assisted:boolean},startWithCountdown?:boolean)=>boolean|Promise<boolean>;ready:()=>boolean;testing?:()=>boolean;godMode?:()=>boolean;selectedFighter?:()=>PlayableFighterId;canPlayFighter?:(id:PlayableFighterId)=>boolean;map?:(parent:HTMLElement,progress:StoryProgress,choose:(encounter:Encounter)=>void)=>void};
 export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
     const modal=$<HTMLDialogElement>('journey-dialog');
@@ -52,12 +52,12 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         if(!save.persistent)return 'Browser saving is unavailable. Progress lasts only while this page stays open.';
         if(save.setAside)return 'The story save on this browser could not be read: it is damaged or from a newer version of the game. It is kept, and progress starts fresh.';
         if(save.owner==='account')return hooks.savesStopped?.()??(save.cloud==='offline'||save.cloud==='error'?'Progress saves to your hub account. It will sync when the hub is reachable.':'Progress saves to your hub account and loads on any device.');
-        return 'Progress saves on this browser. Sign in to save it to your account.';
+        return `Progress saves on this browser. ${hooks.canSignIn?.()?'Sign in':'Play from the hub'} to save it to your account.`;
     };
     /** The note as the open dialog shows it, so that it can be put right while the dialog stays open. */
     let shownNote='';
     const noteLine=()=>shownNote=storageNote();
-    const status=()=>{const copy=$('journey-copy'),before=shownNote;if(before&&copy.textContent?.includes(before))copy.textContent=copy.textContent.replace(before,noteLine);$('journey-status').textContent=active?`STORY / ${STAGES.find(s=>s.id===active!.stage)!.name.toUpperCase()} / ENCOUNTER ${active.index+1} OF ${total}${active.opponents.length>1?` / BOUT ${wave+1} OF ${active.opponents.length}`:''} / ${progress.snapshot().cleared.length} CLEARED`:'FREE PLAY / '+storageNote();};
+    const status=()=>{const copy=$('journey-copy'),before=shownNote;if(hooks.canSignIn?.()&&before&&copy.textContent?.includes(before))copy.textContent=copy.textContent.replace(before,noteLine);$('journey-status').textContent=active?`STORY / ${STAGES.find(s=>s.id===active!.stage)!.name.toUpperCase()} / ENCOUNTER ${active.index+1} OF ${total}${active.opponents.length>1?` / BOUT ${wave+1} OF ${active.opponents.length}`:''} / ${progress.snapshot().cleared.length} CLEARED`:'FREE PLAY / '+storageNote();};
     // The first action (Continue, Fight, Next opponent, Retry) is the default: Enter or controller A presses it.
     let primary:HTMLButtonElement|null=null;
     let stopCutscene:(()=>void)|null=null;
@@ -393,7 +393,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     modal.addEventListener('close',()=>{if(!modal.open){stopCutscene?.();stopCutscene=null;}});
     modal.addEventListener('cancel',e=>{e.preventDefault();if(typeof document.dispatchEvent==='function'&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('sproto-menu-ui',{bubbles:true}));back();});progress.subscribe(status);status();
     return {
-        get isOpen(){return modal.open;},/** Open between two fights, on a result or the map, and not on a scene. */get isResting(){return modal.open&&view!=='scene'&&view!=='cutscenes';},refreshStatus:()=>status(),get isActive(){return !!active;},get isLaunching(){return launching;},
+        get isOpen(){return modal.open;},/** Open between two fights, on a result or the map, and not on a scene. */get isResting(){return modal.open&&view!=='scene'&&view!=='cutscenes';},/** The hub session has ended: the note is another one now, behind the dialog and in it. */refreshStatus:()=>status(),get isActive(){return !!active;},get isLaunching(){return launching;},
         /** The bout on screen has ended and nothing replaced it: 'retry' after a loss or a broken-off gauntlet, 'won' after a clear. */
         get roundOver():'retry'|'won'|null{return onScreen&&!active&&!launching?onScreenWon?'won':'retry':null;},
         openMap:()=>selector(true),finishMatch,onRoundEnd,beforeBossOutro,

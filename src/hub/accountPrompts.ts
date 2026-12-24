@@ -1,4 +1,4 @@
-import { IMPORT_TEXT, type ImportOffer } from '@metaverse/hub-sdk';
+import { IMPORT_TEXT, type ImportOffer } from './nextSdk';
 
 /** One question or notice about the player's hub account, shown in a dialog. Closing it without an answer does nothing. */
 export interface AccountPrompt {

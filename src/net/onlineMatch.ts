@@ -16,6 +16,8 @@ export type OnlinePhase = 'connecting' | 'queued' | 'starting' | 'playing' | 'fi
 export type OnlineEvent = { kind: 'ko'; winner: 0 | 1 | 2; hp: [number, number]; byTime: boolean } | { kind: 'move'; slot: number; move: string };
 
 export interface OnlineHooks {
+  /** What to tell a player who has no hub visit. */
+  readonly noHubText: string;
   onPhase(phase: OnlinePhase, detail?: string): void;
   onStart(start: DuelStart): void;
   onEvent(event: OnlineEvent): void;
@@ -77,7 +79,7 @@ export class OnlineMatch {
   /** `rematchOf` pairs only with the opponent from that match (who must also choose Rematch). */
   async queue(options: { wager: boolean; fighter: PlayableFighterId; stage: string; rematchOf?: string }): Promise<void> {
     const connection = OnlineMatch.connection();
-    if (!connection) { this.setPhase('failed', 'Online play needs the hub. Choose Sign in, or open the game from the hub’s arcade cabinet to play as a guest.'); return; }
+    if (!connection) { this.setPhase('failed', this.hooks.noHubText); return; }
     this.duel = new HubDuel(connection.client, connection.session, {
       onStart: start => this.begin(start),
       onSignal: message => {

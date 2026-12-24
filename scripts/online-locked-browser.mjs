@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch { console.log('SKIP: playwright not installed.'); process.exit(0); }
 const { createServer } = await import('vite');
+const { newWords } = await import('./lib/one-login-words.mjs');
 const server = await createServer({ server: { host: '127.0.0.1', port: Number(process.env.QA_PORT) || 0, strictPort: !!process.env.QA_PORT, hmr: false, watch: null }, logLevel: 'error' });
 await server.listen();
 const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
@@ -14,6 +15,7 @@ try {
   browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const errors = [], hellos = [];
+  let oneLogin = false;
   const payload = Buffer.from(JSON.stringify({ uid: 'qa-player', usn: 'qa', exp: 4102444800 })).toString('base64url');
   // As the SDK keeps a running visit: it resumes nothing less.
   const session = JSON.stringify({ game: 'sproto-fighter', playerId: 'qa-player', ranked: false, sid: 'qa-session', token: `e30.${payload}.sig`, effects: {}, relics: [], ticketsCapLeft: 200 });
@@ -48,8 +50,12 @@ try {
     }, [session, storage]);
     await page.goto(base);
     await page.waitForFunction(() => window.neonRelay && !document.querySelector('#start-fight').disabled, null, { timeout: 120000 });
+    oneLogin = await page.evaluate(async () => (await import('/src/hub/nextSdk.ts')).ONE_LOGIN);
+    if (!oneLogin) await page.waitForFunction(() => document.getElementById('hub-label').textContent === '● HUB LINKED / BAR ARCADE', null, { timeout: 30000 });
     return page;
   };
+  /** An SDK before 0.17.0: nothing on the screen speaks of what that version brings. */
+  const nothingNew = async (page, where) => { if (!oneLogin) assert.deepEqual(await page.evaluate(newWords), [], where); };
   const search = async (page, mode) => {
     await page.evaluate(m => { const sel = document.getElementById('mode'); sel.value = m; sel.dispatchEvent(new Event('change', { bubbles: true })); }, mode);
     await page.click('#start-fight');
@@ -62,8 +68,11 @@ try {
 
   // The opponent's fighter: a starter needs no Relic, so it cannot be this player's.
   const page = await visit({});
+  await nothingNew(page, 'fighter select');
+  for (const menu of ['#settings', '#controller-settings']) { await page.click(menu); await nothingNew(page, menu); await page.click('#close-settings'); }
   await search(page, 'online-wager');
   const theirs = await notice(page);
+  await nothingNew(page, 'the notice');
   assert.equal(theirs.title, 'Your opponent’s fighter is locked');
   assert.match(theirs.copy, /No Tickets were taken\./);
   assert.equal(theirs.button, 'Back to fighter select');
@@ -77,12 +86,14 @@ try {
   await page.evaluate(() => { const sel = document.getElementById('mode'); sel.value = 'cpu'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
   await page.click('#start-fight');
   await page.waitForFunction(() => !document.getElementById('partner-picker').hidden, null, { timeout: 60000 });
+  await nothingNew(page, 'partner select');
   await page.click('#partner-confirm');
   await page.waitForFunction(() => !!document.querySelector('.versus-screen:not([hidden])'), null, { timeout: 60000 }).catch(() => undefined);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.neonRelay.presentationSnapshot().phase === 'fight' && window.neonRelay.snapshot().frame > 0, null, { timeout: 60000 });
   await page.evaluate(() => { window.__qa.state().fighters[1].hp = 0; });
   await page.waitForFunction(() => window.neonRelay.presentationSnapshot().phase === 'result' && !document.getElementById('overlay').hidden, null, { timeout: 60000 });
+  await nothingNew(page, 'the result');
   await page.keyboard.press('Escape');
   await backAtSelect(page);
   await search(page, 'online');
@@ -105,6 +116,12 @@ try {
   await backAtSelect(own);
   assert.equal(await own.textContent('#selection-announcement'), mine.copy);
   assert.equal(await own.getAttribute('#choose-player', 'aria-pressed'), 'true', 'ready to choose this player’s fighter');
+  if (!oneLogin) {
+    await own.click('#story-worlds');
+    await own.click('#partner-confirm');
+    await own.waitForSelector('.campaign-window');
+    await nothingNew(own, 'the story map');
+  }
   assert.deepEqual(errors, []);
   console.log('PASS: a locked fighter in an online duel is explained and leads back to the fighter select');
 } finally {

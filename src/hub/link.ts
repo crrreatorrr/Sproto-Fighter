@@ -1,5 +1,6 @@
-import { createHubSdk, HubSdkError, rewardWaits, SESSION_ENDED_TEXT, waitingText, type HubAccountView, type HubSdk, type InitResult } from '@metaverse/hub-sdk';
+import { createHubSdk, HubSdkError } from '@metaverse/hub-sdk';
 import { BELT_NAME, BELT_RELIC, BOSS_EVENT, HUB_GAME_ID } from './config';
+import { inVisit, ONE_LOGIN, rewardWaits, SESSION_ENDED_TEXT, waitingText, type HubAccountView, type HubSdk, type InitResult } from './nextSdk';
 import { planFighterWin, type FighterWin } from './report';
 import { nakamaUrl } from '../net/nakamaUrl';
 import { pageServerKey } from '../net/serverKey';
@@ -127,10 +128,10 @@ export class HubLink {
           sub = bossReportFailure(err);
           continue;
         }
-        const kept = rewardWaits(err);
+        const kept = waitingText && rewardWaits(err);
         // Only the first Belt is news: a later win's report has nothing to promise.
         if (kept && this.relics.includes(BELT_RELIC)) continue;
-        const message = kept ? waitingText(BELT_NAME, err) : err instanceof Error ? err.message : String(err);
+        const message = kept ? waitingText!(BELT_NAME, err) : err instanceof Error ? err.message : String(err);
         if (!title) title = 'Hub';
         sub = sub ? `${sub} · ${message}` : message;
       }
@@ -166,7 +167,7 @@ export class HubLink {
 function bossReportFailure(err: unknown): string {
   const code = err instanceof HubSdkError ? err.code : '';
   if (rewardWaits(err)) {
-    return code === 'session_closed'
+    return ONE_LOGIN && code === 'session_closed'
       ? 'No Tickets yet: your hub session has ended. This win is kept and sent when you sign in again'
       : 'Tickets not confirmed yet: the report is kept and sent again when the hub is reachable';
   }
@@ -176,13 +177,18 @@ function bossReportFailure(err: unknown): string {
   return `No Tickets credited: the hub refused the report (${code})`;
 }
 
+/** Why online play does not start without a visit, and what to do. */
+export const NO_HUB_TEXT = ONE_LOGIN
+  ? 'Online play needs the hub. Choose Sign in, or open the game from the hub’s arcade cabinet to play as a guest.'
+  : 'Online play needs the hub: open Sproto Fighter from the arcade cabinet.';
+
 /** Redeem a portal ticket when the fragment has one, or resume a cached visit. Never throws. */
 export async function connectHub(api?: HubSdk): Promise<HubLink> {
   const sdk = api ?? createBrowserSdk();
   const link = new HubLink(sdk);
   try {
     const profile = await sdk.init(HUB_GAME_ID);
-    link.attach(sdk.getSession?.() ? profile : null);
+    link.attach(inVisit(sdk) ? profile : null);
   } catch (err) {
     link.fail(err);
   }
@@ -199,7 +205,8 @@ function createBrowserSdk(): HubSdk {
   // Nakama's client server key (public, not a secret). `VITE_NAKAMA_SERVER_KEY` for a build,
   // `defaultkey` in dev or on a loopback host (see ../net/serverKey.ts). The SDK no longer embeds one.
   const serverKey = pageServerKey();
-  return createHubSdk({ serverUrl, serverKey, hubUrl: hubPageUrl() });
+  // SDK 0.17.0 also goes to the hub to sign in, so it needs the address it asks for. 0.16.1 only ever leaves.
+  return createHubSdk({ serverUrl, serverKey, hubUrl: hubPageUrl(), ...(ONE_LOGIN ? {} : { assign: redirectToHub }) });
 }
 
 /** Build-time hub page. Dev default is same-origin `/hub/`; production is `https://<domain>/hub`. `beginHubVisit` needs the same one. */

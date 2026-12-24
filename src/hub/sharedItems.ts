@@ -1,7 +1,8 @@
-import { earnedText, equipText, HubSdkError, type HubSdk, type Inventory, type ItemDef } from '@metaverse/hub-sdk';
+import { HubSdkError } from '@metaverse/hub-sdk';
 import { ROSTER } from '../core';
 import { HUB_GAME_ID } from './config';
 import type { HubLink } from './link';
+import { earnedText, equipText, type HubSdk, type Inventory, type ItemDef } from './nextSdk';
 import { ALL_FOUR_RELICS, ALL_RELICS_FIGHTER, RELIC_ALTERNATIVES, RELIC_FIGHTERS, relicGame } from './roster';
 
 /** The one slot the hub's contract gives this game (items-rewards.md §6.2). */
