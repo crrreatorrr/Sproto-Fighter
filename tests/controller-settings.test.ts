@@ -134,17 +134,18 @@ function fakeDocument(enabled = true) {
 describe('full screen option', () => {
   it('requests full screen, then leaves it, and labels the state', async () => {
     const doc = fakeDocument();
-    const button = { hidden: false, textContent: '', dataset: {} as Record<string, string>, onclick: null as null | (() => void), setAttribute: vi.fn() };
+    const button = { hidden: false, innerHTML: '', dataset: {} as Record<string, string>, onclick: null as null | (() => void), setAttribute: vi.fn() };
+    const label = () => button.innerHTML.replace(/<[^>]*>/g, '');
     bindFullscreenButtons([button as unknown as HTMLButtonElement], undefined, doc as unknown as FullscreenDocument);
-    expect(button.textContent).toBe(fullscreenLabel(false));
+    expect(button.innerHTML).toBe(fullscreenLabel(false));
     button.onclick!();
     await Promise.resolve(); await Promise.resolve();
     expect(doc.documentElement.requestFullscreen).toHaveBeenCalledTimes(1);
-    expect(button.textContent).toBe('Full screen: On');
+    expect(label()).toBe('Full screen: On');
     expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'true');
     await toggleFullscreen(doc as unknown as FullscreenDocument);
     expect(doc.exitFullscreen).toHaveBeenCalledTimes(1);
-    expect(button.textContent).toBe('Full screen: Off');
+    expect(label()).toBe('Full screen: Off');
   });
 
   it('is hidden where the browser cannot go full screen, and a refused request is reported, not thrown', async () => {

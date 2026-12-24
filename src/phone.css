@@ -64,6 +64,8 @@
   #app .top-navigation .quiet, #app .system-menu .quiet {
     flex: 1 1 0; min-width: 0; max-width: none; padding: 4px 2.4%; font-size: 13px; line-height: 1.1; letter-spacing: 0; white-space: normal; overflow-wrap: normal;
   }
+  /* Two lines fit into the frame, three do not: "Full screen" goes without its state, which the screen itself shows. */
+  :is(.top-navigation, .system-menu) [data-fullscreen] span { display: none; }
   /* With Items or Sign in in the row, each label's share starts at its longest word: "Sign in" needs less than "Controller settings". */
   #app :is(.top-navigation, .system-menu):has(> :is(#items, [id$=sign-in]):not([hidden])) .quiet { flex-basis: min-content; }
   #app main { padding: 4px 8px; }
@@ -303,12 +305,19 @@
 @media (pointer: coarse) and (max-width: 650px) and (orientation: portrait) {
   /* One word a line, and only the middle of the ornate frame: the labels need the room its gems take. */
   #app .top-navigation .quiet, #app .system-menu .quiet { font-size: 12px; line-height: 1.05; padding: 2px 4px; word-spacing: 100vw; background-size: 150% 100%; border-inline: 1px solid #80704a; }
+  /* "to hub" is no wider than "Return": two lines at the most. */
+  #app :is(.top-navigation, .system-menu) [id$=hub] { word-spacing: normal; }
   /* With Items or Sign in, a second row takes what does not fit in one. */
   #app :is(.top-navigation, .system-menu):has(> :is(#items, [id$=sign-in]):not([hidden])) { flex-wrap: wrap; }
   :is(#partner-picker, #journey-dialog):has([id$=sign-in]:not([hidden])) { --menu-row: minmax(44px, auto); }
   #app :is(.top-navigation, .system-menu):has(> :is(#items, [id$=sign-in]):not([hidden])) .quiet { min-width: min-content; }
+  /* "Sign in" has the shortest words of all: wide enough for a finger. */
+  #app :is(.top-navigation, .system-menu) [id$=sign-in] { padding-inline: 10px; }
+  /* A message goes under the second row as well. A fight has no header. */
+  body:has(.top-navigation > :is(#items, [id$=sign-in]):not([hidden])):not(:has(#fight-view:not([hidden]))) #hub-toast { top: calc(106px + var(--safe-t)); }
   #app > .arena-header .brand { display: none; }
-  #selection-view:not([hidden]) { --phone-start: 52%; --phone-stage: 132px; grid-template: "setup" minmax(0, .8fr) "roster" minmax(0, 1fr) "bar" 48px / minmax(0, 1fr); }
+  /* However many rows the header takes, the picture (four ninths of the height without the bar, less 80px) leaves room for the first choice below it. */
+  #selection-view:not([hidden]) { container-type: size; --phone-start: 52%; --phone-stage: clamp(84px, (100cqh - 60px) * 4 / 9 - 80px, 132px); grid-template: "setup" minmax(0, .8fr) "roster" minmax(0, 1fr) "bar" 48px / minmax(0, 1fr); }
   #partner-picker:not([hidden]) { grid-template: "back menu" var(--menu-row, 44px) "lineup lineup" auto "roster roster" minmax(0, 1fr) "confirm confirm" 48px / 64px minmax(0, 1fr); }
   #journey-dialog[open]:has(.campaign) { grid-template: "top" var(--menu-row, 44px) "copy" auto "tools" 44px "regions" 44px "map" minmax(120px, 1fr) "rival" auto "actions" auto / minmax(0, 1fr); }
   #journey-dialog .campaign-rival { max-height: 34dvh; padding: 8px; gap: 6px 10px; }

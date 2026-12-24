@@ -1,4 +1,4 @@
-import { ITEM_TEXT } from './hub/nextSdk';
+import { ITEM_TEXT } from '@metaverse/hub-sdk';
 import { SESSION_OVER, type ItemRow, type createSharedItems } from './hub/sharedItems';
 
 /** The Items dialog: what the hub account owns that counts in this game, and what it wears at its name. */

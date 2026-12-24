@@ -1,7 +1,7 @@
+import { announceEarned } from '@metaverse/hub-sdk';
 import type { DuelOutcome } from '../net/hubDuel';
 import { DUELIST_TITLE } from './config';
 import type { HubLink, Notify } from './link';
-import { announceEarned } from './nextSdk';
 
 /**
  * An online match is over. Its winner may have just earned a title: the hub's server decides and gives it, which can be
@@ -12,7 +12,7 @@ export async function announceOnlineWin(link: HubLink, outcome: DuelOutcome | nu
   const visit = link.session;
   // A refund, a cancelled match and a draw have no winning seat.
   if (!visit || (outcome && outcome.winnerSeat !== seat)) return;
-  await announceEarned?.(link.sdk, visit, ({ def, text }) => {
+  await announceEarned(link.sdk, visit, ({ def, text }) => {
     // A Relic has its own message (`HubLink.onRoundEnd`).
     if (def.type === 'relic') return;
     (visit.items ??= []).push(def.id);

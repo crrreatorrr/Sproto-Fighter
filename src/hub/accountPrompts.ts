@@ -1,4 +1,4 @@
-import { IMPORT_TEXT, type ImportOffer } from './nextSdk';
+import { IMPORT_TEXT, SESSION_ENDED_TEXT, type ImportOffer } from '@metaverse/hub-sdk';
 
 /** One question or notice about the player's hub account, shown in a dialog. Closing it without an answer does nothing. */
 export interface AccountPrompt {
@@ -23,15 +23,24 @@ export type ImportSource = () => Promise<ImportOffer | null> | null;
 
 /** Holds what the hub has to ask or say until the player is not fighting. Each is shown once per page load. */
 export function createAccountPrompts(hooks: PromptHooks) {
-  let ended: string | null = null, over = false;
+  let ended: string | null = null, last = '', over = false;
   let source: ImportSource | null = null, asking = false, offer: ImportOffer | null = null;
   async function add(from: ImportOffer) {
+    // The hub is asked first, which can take seconds.
+    hooks.notify('Progress on this device', 'Adding…');
     hooks.notify('Progress on this device', IMPORT_TEXT[await from.accept()]);
   }
   return {
     importFrom(next: ImportSource) { if (!over) source = next; },
-    /** The import question goes: the next sign-in asks it again. */
-    sessionEnded(text: string) { ended = text; over = true; source = offer = null; },
+    /**
+     * The import question goes: the next sign-in asks it again. `lastSave` tells whether the hub got this visit's last
+     * save. Without it the text would call progress saved that is only on this device.
+     */
+    sessionEnded(text: string, lastSave?: Promise<boolean>) {
+      last = text; over = true; source = offer = null;
+      if (!lastSave) { ended = text; return; }
+      void lastSave.catch(() => false).then(arrived => { if (last === text) ended = arrived ? text : SESSION_ENDED_TEXT.device; });
+    },
     /** What to show now, or null. Called every frame; taking a prompt counts as showing it. */
     take(moment: PromptMoment): AccountPrompt | null {
       if (moment && ended) {

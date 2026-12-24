@@ -23,9 +23,12 @@ export type {
   EventResult,
   ExchangeResult,
   GameId,
+  HubAccountView,
   HubGateView,
   HubSdk,
   HubSessionInfo,
+  ImportDecision,
+  ImportStatus,
   InitResult,
   LeaderboardRow,
   LeaderboardTop,
@@ -48,6 +51,8 @@ export type {
   ProgressStoreOptions,
   ProgressSync,
 } from './progress';
+export { IMPORT_TEXT } from './progressImport';
+export type { ImportOffer, ProgressImport } from './progressImport';
 export type { HubEventId } from './events';
 export { DEVICE_ID_KEY, getOrCreateDeviceId, memoryKeyValue } from './storage';
 export type { KeyValue } from './storage';
@@ -61,9 +66,53 @@ export {
 export type { MintTicketOptions, TicketClaims } from './ticket';
 export { createHubSdk, installHubSdk } from './createHubSdk';
 export type { HubSdkEnv } from './createHubSdk';
+export { beginHubVisit } from './visit';
+export type { HubVisitEnv, HubVisitStart, SignInOptions } from './visit';
+export { SESSION_ENDED_TEXT } from './sessionState';
+export type { HubSessionState, SessionEndReason } from './sessionState';
+export type { HubFeature } from './features';
+export { ITEM_TEXT, announceEarned, earnedText, equipText, readLook, reportGoal, usableHere, waitingText } from './inventory';
+export type {
+  EarnedItem,
+  EquipInput,
+  EquipResponse,
+  GoalEvent,
+  Inventory,
+  ItemDef,
+  ItemTarget,
+  ItemType,
+  ItemUse,
+  Look,
+  OwnedItem,
+  Worn,
+  WornRow,
+} from './inventory';
+export { createSocial, isMissing, runPartyArrival, socialFromSdk } from './social';
+export type {
+  HubParty,
+  HubSocial,
+  PartyArrival,
+  PartyArrivalResult,
+  PartyGameAdapter,
+  PartyInvite,
+  PartyMember,
+  PartyView,
+  Place,
+  ReportReason,
+  RoomKind,
+  SeatState,
+  SocialFeature,
+  SocialFriend,
+  SocialFriends,
+  SocialOptions,
+  SocialPrefs,
+  SocialTimers,
+  TravelView,
+  Who,
+} from './social';
 export { HubSdkError } from './errors';
 export type { HubSdkErrorDetails } from './errors';
-export { HUB_OUTBOX_DB, HUB_OUTBOX_DB_SCOPED } from './live';
+export { HUB_OUTBOX_DB, HUB_OUTBOX_DB_SCOPED, rewardWaits } from './live';
 export {
   DEFAULT_REQUEST_TIMEOUT_MS,
   LOCAL_NAKAMA,

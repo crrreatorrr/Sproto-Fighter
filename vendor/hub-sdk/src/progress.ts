@@ -1,6 +1,7 @@
 import { HubSdkError } from './errors';
 import { conflictSave, encodeSave } from './save';
 import { browserKeyValue, type KeyValue } from './storage';
+import type { ImportOffer, ProgressImport } from './progressImport';
 import { readTicketParam } from './ticket';
 import type { GameId, HubSdk, SaveResult } from './types';
 
@@ -38,7 +39,8 @@ export type ProgressOwner = { kind: 'device' } | { kind: 'pending' } | { kind: '
 /** Cloud state for an account: `local` (device or pending), `syncing`, `synced`, `offline` (will retry), `error` (will not). */
 export type ProgressSync = 'local' | 'syncing' | 'synced' | 'offline' | 'error';
 
-export type ProgressCloud = Pick<HubSdk, 'loadSave' | 'writeSave' | 'onBeforeExit'>;
+/** `getSession` tells the store when another player has signed in on the page (0.17.0): pass the SDK itself. */
+export type ProgressCloud = Pick<HubSdk, 'loadSave' | 'writeSave' | 'onBeforeExit' | 'importStatus' | 'recordImport' | 'getSession'>;
 
 export interface ProgressStoreOptions<T> {
   /** Storage key of the device copy. An account's copy is `${key}@${playerId}`. */
@@ -61,6 +63,8 @@ export interface ProgressStoreOptions<T> {
    * be based on stale state.
    */
   onRemote?(value: T): void;
+  /** How progress made before sign-in is added to an account (0.17.0). Without it, this game never offers to. */
+  import?: ProgressImport<T>;
 }
 
 export interface ProgressStore<T> {
@@ -101,6 +105,11 @@ export interface ProgressStore<T> {
    * and a page that lives on (back/forward cache) records the new version, or merges after a refusal.
    */
   flushKeepalive(): boolean;
+  /**
+   * Is there progress on this device to add to the signed-in account (0.17.0)? Ask it once `attach`
+   * has resolved. The game shows the question. Null when there is nothing to ask. Never rejects.
+   */
+  importOffer?(): Promise<ImportOffer | null>;
 }
 
 const MAX_RETRY_MS = 120_000;
@@ -248,6 +257,19 @@ export function createProgressStore<T>(options: ProgressStoreOptions<T>): Progre
     retryTimer = null;
   }
 
+  /**
+   * `cloud` acts for whoever is signed in. After an `init` with another player's ticket that is not this store's
+   * player any more, and until the game moves the store on, nothing of it may go to the new player's account.
+   */
+  function otherPlayer(): boolean {
+    const now = cloud?.getSession?.()?.playerId;
+    return owner.kind === 'account' && now !== undefined && now !== owner.playerId;
+  }
+
+  function checkPlayer(): void {
+    if (otherPlayer()) throw new HubSdkError('session_closed', 'Another player has signed in on this page; this progress waits on the device for its own player');
+  }
+
   function schedulePush(delay: number): void {
     if (owner.kind !== 'account' || !cloud) return;
     if (pushTimer) clearTimeout(pushTimer);
@@ -274,7 +296,11 @@ export function createProgressStore<T>(options: ProgressStoreOptions<T>): Progre
     emit();
     const startRevision = revision;
     pushing = (async () => {
+      // First `pushing` is set, then anything may fail: otherwise this push would clear it too early, and everything
+      // after it would wait for it for ever.
+      await null;
       try {
+        checkPlayer();
         let remote: SaveResult = await api.loadSave!();
         if (at !== epoch) return;
         let fromRemote = false;
@@ -292,6 +318,7 @@ export function createProgressStore<T>(options: ProgressStoreOptions<T>): Progre
           // No cloud save and nothing earned, or the cloud already has it all: nothing to write.
           if (stable(body) === stable(toCloud(theirs ?? model.empty()))) break;
           try {
+            checkPlayer();
             const saved = await api.writeSave!(body, base === undefined ? undefined : { ifVersion: base });
             if (at !== epoch) return;
             cloudVersion = saved?.data ? saved.version : undefined;
@@ -353,7 +380,7 @@ export function createProgressStore<T>(options: ProgressStoreOptions<T>): Progre
   }
 
   function flushKeepalive(): boolean {
-    if (owner.kind !== 'account' || !cloud?.writeSave || !isDirty(owner)) return false;
+    if (owner.kind !== 'account' || !cloud?.writeSave || !isDirty(owner) || otherPlayer()) return false;
     if (pushTimer) {
       clearTimeout(pushTimer);
       pushTimer = null;
@@ -394,7 +421,197 @@ export function createProgressStore<T>(options: ProgressStoreOptions<T>): Progre
     return true;
   }
 
-  return {
+  /** The account this device's progress was added to. It is never offered to another one. */
+  const importedByKey = `${key}:imported-by`;
+  /** Accounts that said this device's progress is not theirs. Known on this device only. */
+  const notMineKey = `${key}:not-mine`;
+  const heldNotMine = new Set<string>();
+  let warned = false;
+
+  function readNotMine(): string[] {
+    const list = readRaw(notMineKey);
+    // The newest last: the stored list keeps the last 50.
+    return [...(Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : []), ...heldNotMine];
+  }
+
+  function writeMark(k: string, mark: unknown): void {
+    try {
+      if (mark === null) storage?.removeItem(k);
+      else storage?.setItem(k, JSON.stringify(mark));
+    } catch {
+      // Storage is full: the question comes back next visit.
+    }
+  }
+
+  function importedBy(): string | null {
+    const mark = readRaw(importedByKey);
+    return typeof mark === 'string' ? mark : null;
+  }
+
+  /** `account` with `added` merged in, or null when the result is too big for a cloud save. */
+  function mergeToFit(account: T, added: T): T | null {
+    const merged = model.merge(account, model.normalize(added));
+    try {
+      encodeSave(toCloud(merged));
+      return merged;
+    } catch (error) {
+      options.onError?.(error);
+      return null;
+    }
+  }
+
+  /**
+   * "Add it": the account with this device's progress goes to the cloud first, and into the copy kept here only
+   * when the hub took it or may have taken it. After a refusal nothing is left that later saves would carry along.
+   */
+  async function addDevice(rules: ProgressImport<T>, o: ProgressOwner & { kind: 'account' }, api: ProgressCloud, at: number): Promise<'added' | 'pending' | 'failed'> {
+    let remote: SaveResult = await api.loadSave!();
+    const takenBefore = importedBy();
+    const hasAll = (account: T): boolean => !rules.from(readSlot({ kind: 'device' }), account);
+    /**
+     * Nothing was added, so the mark goes back, unless the account has it all by now: another tab has added it.
+     * `gone`: there is no device copy to compare with.
+     */
+    const refused = (gone = false): 'failed' => {
+      let keep = takenBefore !== null || importedBy() !== o.playerId;
+      try {
+        keep ||= !gone && hasAll(readSlot(o));
+      } catch {
+        // The game's own error, which it has heard about already.
+      }
+      if (!keep) writeMark(importedByKey, null);
+      return 'failed';
+    };
+    try {
+      for (let attempt = 0; ; attempt += 1) {
+        if (at !== epoch) return refused();
+        // Everything as it is now, not as it was when the question opened. Another account may have been quicker.
+        const takenBy = importedBy();
+        if (takenBy !== null && takenBy !== o.playerId) return 'failed';
+        const theirs = remote.data ? fromCloud(remote.data) : null;
+        const ours = model.merge(value, readSlot(o));
+        const account = theirs ? model.merge(ours, theirs) : ours;
+        const device = readSlot({ kind: 'device' });
+        const added = rules.from(device, account);
+        // The device's copy is gone, or the browser does not hand it out: the one import is not used up for that.
+        if (!added && takenBefore !== o.playerId && [model.empty(), model.normalize(null)].some((none) => stable(device) === stable(none))) return refused(true);
+        const next = added ? mergeToFit(account, added) : account;
+        if (!next) return refused();
+        const body = toCloud(next);
+        const base = remote.data ? remote.version : '';
+        const sent = revision;
+        // Before the write: when the page closes now, no other account is offered what may already be in this one.
+        writeMark(importedByKey, o.playerId);
+        if (importedBy() !== o.playerId) throw new Error('This browser cannot store whose progress this is');
+        let version = base;
+        let lost: unknown = null;
+        try {
+          checkPlayer();
+          if (stable(body) !== stable(toCloud(theirs ?? model.empty()))) {
+            const saved = await api.writeSave!(body, base === undefined ? undefined : { ifVersion: base });
+            version = saved?.data ? saved.version : undefined;
+          }
+        } catch (error) {
+          const current = conflictSave(error);
+          if (current && attempt + 1 < CONFLICT_RETRIES) {
+            remote = current;
+            continue;
+          }
+          if (current || isFinal(error)) throw error;
+          lost = error;
+        }
+        // Again: another tab of this player that was refused may have taken it back.
+        if (importedBy() === null) writeMark(importedByKey, o.playerId);
+        if (at !== epoch) return 'pending';
+        // The hub has it, or may have it: from here on an error in the game's own code is no refusal.
+        try {
+          value = model.merge(model.merge(value, readSlot(o)), next);
+          writeSlot(o, value);
+          if (lost !== null) {
+            setDirty(o, true);
+            failed(lost);
+          } else {
+            cloudVersion = version;
+            if (revision === sent) {
+              setDirty(o, false);
+              status = 'synced';
+            } else {
+              status = 'syncing';
+            }
+          }
+          if (theirs && stable(account) !== stable(ours)) options.onRemote?.(value);
+          emit();
+          return status === 'synced' && hasAll(value) ? 'added' : 'pending';
+        } catch (error) {
+          options.onError?.(error);
+          return 'pending';
+        }
+      }
+    } catch (error) {
+      options.onError?.(error);
+      return refused();
+    }
+  }
+
+  async function findImport(): Promise<ImportOffer | null> {
+    const rules = options.import;
+    if (!rules || !cloud?.importStatus || !cloud.recordImport) return null;
+    // A listener of the game that throws at the end of a save is no reason not to ask.
+    await pushing?.catch(() => undefined);
+    const o = owner;
+    const api = cloud;
+    const at = epoch;
+    // Only on top of what the cloud holds: otherwise the player would be asked about progress the account already has.
+    if (o.kind !== 'account' || status !== 'synced') return null;
+    const takenBy = importedBy();
+    if ((takenBy !== null && takenBy !== o.playerId) || readNotMine().includes(o.playerId)) return null;
+    const device = readSlot({ kind: 'device' });
+    const next = rules.from(device, value);
+    if (next ? !mergeToFit(value, next) : takenBy !== o.playerId) return null;
+    const hub = await api.importStatus!();
+    if (at !== epoch || otherPlayer() || !hub || hub.decision !== null) return null;
+    if (!next) {
+      // Added on an earlier visit that ended before the hub heard of it.
+      await api.recordImport!('imported');
+      return null;
+    }
+
+    return {
+      accountName: hub.accountName,
+      summary: rules.summary?.(device, value) ?? [],
+      async accept() {
+        // Between two saves, never during one.
+        while (pushing) await pushing.catch(() => undefined);
+        if (at !== epoch) return 'failed';
+        const adding = addDevice(rules, o, api, at)
+          .catch((error: unknown) => {
+            options.onError?.(error);
+            return 'failed' as const;
+          })
+          .finally(() => {
+            pushing = null;
+          });
+        pushing = adding.then(() => undefined);
+        const result = await adding;
+        if (result !== 'added') return result;
+        try {
+          // Told to the hub only once the cloud holds all of it. Until then the next visit finishes the job.
+          if (at !== epoch || otherPlayer()) return 'pending';
+          await api.recordImport!('imported');
+          return 'imported';
+        } catch (error) {
+          options.onError?.(error);
+          return 'pending';
+        }
+      },
+      async decline() {
+        heldNotMine.add(o.playerId);
+        writeMark(notMineKey, [...new Set(readNotMine())].slice(-50));
+      },
+    };
+  }
+
+  const store: ProgressStore<T> = {
     get: () => value,
     owner: () => owner,
     sync: () => status,
@@ -445,6 +662,10 @@ export function createProgressStore<T>(options: ProgressStoreOptions<T>): Progre
       const next: ProgressOwner = { kind: 'account', playerId };
       moveTo(next);
       cloud = api;
+      if (options.import && !warned && (!api.importStatus || !api.recordImport)) {
+        warned = true;
+        console.warn('hub-sdk: the import question never appears: attach() got an object without importStatus and recordImport. Pass the SDK itself, or add both to the wrapper.');
+      }
       offBeforeExit = api.onBeforeExit?.(() => void flushKeepalive()) ?? null;
       value = readSlot(next);
       if (earned) {
@@ -482,7 +703,17 @@ export function createProgressStore<T>(options: ProgressStoreOptions<T>): Progre
       }
       return push();
     },
+
+    async importOffer() {
+      try {
+        return await findImport();
+      } catch (error) {
+        options.onError?.(error);
+        return null;
+      }
+    },
   };
+  return store;
 }
 
 /**
@@ -490,6 +721,9 @@ export function createProgressStore<T>(options: ProgressStoreOptions<T>): Progre
  * in the URL fragment, or a live session from earlier in this tab. Games call
  * `store.hold()` when it is true, before `init` resolves, so a moment of play before the
  * account is known never lands in the device copy.
+ *
+ * Call `beginHubVisit` first, always (0.17.0). This function says yes to any ticket in the address, also to one that
+ * `beginHubVisit` refuses and removes: the store would then hold for a visit that never starts.
  */
 export function hubVisitStarting(game: GameId, hash?: string, session?: KeyValue): boolean {
   const fragment = hash ?? (typeof location !== 'undefined' ? location.hash : '');

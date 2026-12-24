@@ -1,8 +1,7 @@
-import { HubSdkError } from '@metaverse/hub-sdk';
+import { earnedText, equipText, HubSdkError, type HubSdk, type Inventory, type ItemDef } from '@metaverse/hub-sdk';
 import { ROSTER } from '../core';
 import { HUB_GAME_ID } from './config';
 import type { HubLink } from './link';
-import { earnedText, equipText, type HubSdk, type Inventory, type ItemDef } from './nextSdk';
 import { ALL_FOUR_RELICS, ALL_RELICS_FIGHTER, RELIC_ALTERNATIVES, RELIC_FIGHTERS, relicGame } from './roster';
 
 /** The one slot the hub's contract gives this game (items-rewards.md §6.2). */
@@ -51,8 +50,8 @@ export function createSharedItems(changed: () => void) {
   async function read(hub: HubSdk) {
     try {
       const answer = await hub.getInventory!();
-      // The hub always has a catalog: a list without one is no answer.
-      if (over || !answer.defs.size) { failed = true; return; }
+      // The hub always has a catalog, and every account owns the starters: a list without them is no answer.
+      if (over || !answer.defs.size || !answer.items.length) { failed = true; return; }
       inventory = answer;
       item = answer.shown[SLOT] ?? null;
       titleId = answer.shown.title ?? null;
@@ -89,6 +88,8 @@ export function createSharedItems(changed: () => void) {
       titleId = visit.worn?.title ?? null;
       // `worn` is all there is to draw, except a title's name. It is missing when the hub could not read it.
       if (titleId || !visit.worn) void load();
+      // Whatever finds out about the end, a save or a win: an open list says so at once.
+      link.onSessionEnd(() => { over = true; changed(); });
       changed();
     },
     /** False without a hub session, or on a hub that has no items yet: no Items button then. */
