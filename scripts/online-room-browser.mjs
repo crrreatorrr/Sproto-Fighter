@@ -277,6 +277,7 @@ const checks = {
     // The friend was ready and reloads: back in the same room, and asked for Ready again.
     ada.offline = true; await ada.drop();
     await says(bea.page, part('status'), /not in the room now/);
+    await settle(bea.page);
     await bea.page.tap(part('ready'));
     await says(bea.page, part('status'), /^You are ready\. ada is not in the room now/);
     await bea.page.reload(); await bea.page.waitForFunction(() => window.neonRelay);
