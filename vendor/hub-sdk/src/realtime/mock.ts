@@ -37,6 +37,11 @@ export interface MockRealtimeServer {
   /** Default: groups tickets with equal stringProperties.game into minCount and creates a relay match. Return a matchId to use an authoritative one. */
   onMatchmakerMatched(fn: (entries: MockMatchmakerEntry[]) => string | null | void): void;
   registerRpc(id: string, fn: (ctx: { userId: string }, body: unknown) => unknown): void;
+  /**
+   * Sends a notification to every open socket of this user (0.17.0). Not stored: with no socket it is lost.
+   * Optional, so a server that a game wrote for 0.16.1 still fits. `createMockRealtimeServer()` always has it.
+   */
+  notify?(userId: string, notification: { code: number; subject: string; content?: Record<string, unknown> }): void;
   /** Rooms accepted by joinChat; default all. Mirrors the server allowlist. */
   allowRooms(pattern: RegExp): void;
   /** Runs loop() of authoritative mock matches. */
@@ -123,7 +128,13 @@ export function mockLabelMatches(label: string | null, query: string): boolean {
   return true;
 }
 
-export function createMockRealtimeServer(options?: { now?: () => number }): MockRealtimeServer {
+export interface MockRealtimeServerOptions {
+  now?: () => number;
+  /** Answers every RPC that `registerRpc` has not taken (0.17.0). Throw `HubSdkError` to refuse. */
+  rpc?: (ctx: { userId: string }, id: string, body: unknown) => unknown;
+}
+
+export function createMockRealtimeServer(options?: MockRealtimeServerOptions): MockRealtimeServer {
   const now = options?.now ?? (() => Date.now());
   let pending = 0;
   let seq = 0;
@@ -331,13 +342,8 @@ export function createMockRealtimeServer(options?: { now?: () => number }): Mock
     }
   }
 
-  function channelIdFor(conn: Conn, target: string, type: number): string {
-    if (type === 2) {
-      const [a, b] = [conn.presence.userId, target].sort();
-      return `4.${a}.${b}.`;
-    }
-    if (type === 3) return `3.${target}..`;
-    return `2...${target}`;
+  function channelIdFor(target: string, type: number): string {
+    return type === 3 ? `3.${target}..` : `2...${target}`;
   }
 
   function joinChannel(conn: Conn, cid: string | undefined, body: Record<string, unknown>): void {
@@ -347,7 +353,12 @@ export function createMockRealtimeServer(options?: { now?: () => number }): Mock
       errorReply(conn, cid, 0, 'Error: room_not_allowed at mockChannelJoin (mock)');
       return;
     }
-    const id = channelIdFor(conn, target, type);
+    if (type === 2) {
+      // Closed for everyone on the live hub (docs/contracts/social-travel.md §9).
+      errorReply(conn, cid, 0, 'Error: not_allowed at mockChannelJoin (mock)');
+      return;
+    }
+    const id = channelIdFor(target, type);
     const channel = channels.get(id) ?? { id, members: new Map(), history: [] };
     channels.set(id, channel);
     const others = [...channel.members.values()].filter((c) => c !== conn).map((c) => wire(c.presence));
@@ -411,7 +422,8 @@ export function createMockRealtimeServer(options?: { now?: () => number }): Mock
 
   function callRpc(conn: Conn, cid: string | undefined, body: Record<string, unknown>): void {
     const id = String(body.id ?? '');
-    const fn = rpcs.get(id);
+    const fallback = options?.rpc;
+    const fn = rpcs.get(id) ?? (fallback && ((ctx: { userId: string }, input: unknown) => fallback(ctx, id, input)));
     if (!fn) {
       errorReply(conn, cid, 6, `RPC function not found: ${id}`);
       return;
@@ -427,6 +439,11 @@ export function createMockRealtimeServer(options?: { now?: () => number }): Mock
       const result = fn({ userId: conn.presence.userId }, input);
       push(conn, { cid, rpc: { id, payload: typeof result === 'string' ? result : JSON.stringify(result ?? {}) } });
     } catch (error) {
+      // The hub behind this socket does not have it: Nakama's own words.
+      if (error instanceof HubSdkError && error.status === 404) {
+        errorReply(conn, cid, 6, `RPC function not found: ${id}`);
+        return;
+      }
       const message = error instanceof HubSdkError ? error.code : error instanceof Error ? error.message : String(error);
       errorReply(conn, cid, 7, `Error: ${message} at mockRpc (mock)`);
     }
@@ -615,6 +632,12 @@ export function createMockRealtimeServer(options?: { now?: () => number }): Mock
 
     registerRpc(id, fn) {
       rpcs.set(id, fn);
+    },
+
+    notify(userId, { code, subject, content }) {
+      seq += 1;
+      const notification = { id: `note-${seq}`, code, subject, content: JSON.stringify(content ?? {}), create_time: new Date(now()).toISOString(), persistent: false };
+      for (const conn of conns) if (conn.presence.userId === userId) push(conn, { notifications: { notifications: [notification] } });
     },
 
     allowRooms(pattern) {
