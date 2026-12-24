@@ -486,6 +486,7 @@ where the VMU blackout starts.
 (`uiSounds.ts` imports nothing). `installUiSounds(audio, gate)` adds the one listener; `main.ts` calls it, and the gate
 notes the cue so the generic focus or click cue of the same press stays quiet. That goes by the press, not the clock:
 the generic cues are held until the code that played the cue has returned (and, for a click, until the click is over).
+Code that goes on with the press after an `await` notes it again first (`beforeStory`, which opens the story map).
 
 | Action | Id | Trigger |
 |---|---|---|

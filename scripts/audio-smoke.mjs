@@ -10,8 +10,8 @@
 // Integration (src/main.ts, src/audioGuard.ts): a keydown alone unlocks sound; Mute in settings persists across a
 // reload and survives a slider move; pausing a fight plays ui_pause_open once and low-passes and ducks the bed,
 // resuming plays ui_pause_close once and lifts both; no audio error was caught by the guard.
-// Slow devices: with 40 ms of work before every focus move, one press (pausing, resuming, Escape in Settings) still
-// plays one sound, and a cursor move straight after a slow pause plays its own.
+// Slow devices: with 40 ms of work before every focus move, one press (pausing, resuming, Escape in Settings, opening the
+// story map from the partner screen) still plays one sound, and a cursor move straight after a slow pause plays its own.
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import assert from 'node:assert/strict';
@@ -282,7 +282,12 @@ try{
  await page.waitForSelector('#overlay-story:visible',{timeout:5000});
  await page.click('#overlay-story');
  await page.waitForSelector('#partner-picker:not([hidden]) #partner-confirm',{timeout:15000});
- await page.click('#partner-confirm');
+ // The map opens only after Continue's own handler has returned, and building it is slow on any device.
+ await slowFocus(40);
+ once('Continue on the partner screen, which opens the story map,',await heardDuring('click',()=>page.click('#partner-confirm')),'ui_lock_in');
+ check('the story map is open with its first button focused',await page.evaluate(()=>!!document.querySelector('#journey-dialog[open]')&&document.activeElement===document.querySelector('#journey-actions button')));
+ once('moving on to its second button straight after it',await heardDuring('focusin',()=>page.keyboard.press('Tab')),'ui_select');
+ await slowFocus(0);
  await page.waitForFunction(()=>window.neonRelay.audioStatus().track==='story',null,{timeout:15000});
  await page.waitForFunction(()=>window.neonRelay.audioStatus().storyLoop,null,{timeout:15000}).catch(()=>undefined);
  // The paused fight's zone loops fade for a second before their PCM can go.

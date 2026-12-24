@@ -919,7 +919,10 @@ const story = createStoryMode({
         const partner=await partnerPicker.choose(setup.fighter,setup.partner);
         if(!partner)return false;
         selection.setSetup({partner});
-        return true;
+        // Continue's own handler has returned by now, which let the generic sounds go, but the map is still that press.
+        // So it opens here, right after the note; `true` would leave that to a later callback, when the note is over.
+        noteMenuCue();story.openMap();
+        return false;
     },
     map:mountCampaignMap,
     selectedFighter:()=>selection.getSetup().fighter,
