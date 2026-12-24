@@ -233,14 +233,21 @@ describe('a room before its fight', () => {
     expect(friend.seen.errors).toEqual(['room_not_found']);
   });
 
-  it('does not take the place back from another tab of the same player', async () => {
-    const { matchId, host } = await both();
+  it.each([[true, ['open_elsewhere']], [false, []]])('does not take the place back from another tab of the same player (told of it: %s)', async (tellsReplaced, errors) => {
+    hub.setup.tellsReplaced = tellsReplaced;
+    const { matchId, host, match } = await both();
     const second = page('ada', matchId);
     await pass(hub, 500);
-    expect(host.seen.errors).toEqual(['open_elsewhere']);
+    expect(host.seen.errors).toEqual(errors);
     expect(second.view()).toEqual({ inside: true, other: 'bea-name' });
+    const place = match.present.get('ada');
     await pass(hub, 5000);
+    // The first page is closed: that takes nothing from the second one.
+    await host.room.leave();
+    await pass(hub, 5000);
+    expect(match.present.get('ada')).toBe(place);
     expect(second.seen.errors).toEqual([]);
+    expect(second.view()).toEqual({ inside: true, other: 'bea-name' });
   });
 
   it('cannot join a fight that has begun without it', async () => {

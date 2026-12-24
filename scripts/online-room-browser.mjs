@@ -345,6 +345,7 @@ const checks = {
     // The friend was ready and reloads: back in the same room, and asked for Ready again.
     ada.offline = true; await ada.drop();
     await says(bea.page, part('status'), /not in the room now/);
+    await settle(bea.page);
     await bea.page.tap(part('ready'));
     await says(bea.page, part('status'), /^You are ready\. ada is not in the room now/);
     await bea.page.reload(); await bea.page.waitForFunction(() => window.neonRelay);
@@ -541,7 +542,6 @@ const checks = {
     const code = await create(phone, 'tap');
     hub.run(300);
     await desk.page.fill('#friend-code', code.toLowerCase()); await desk.page.click(part('join'));
-    await says(phone.page, part('status'), /open in another tab or window/);
     // The same room with its code, and no clock that promises more than this page knows.
     await says(desk.page, part('title'), /^Your room$/);
     await says(desk.page, part('status'), /^Send this code/);
@@ -549,6 +549,8 @@ const checks = {
     assert.match(await text(desk.page, part('time')), /^The code works for \d+:\d\d or less, for one friend\.$/);
     await settle(desk.page);
     await check(desk.page, 'room-second-device');
+    // The first page has not heard of it. Leaving there takes nothing from the second one.
+    await phone.page.tap(part('leave')); await seen(phone.page, part('create'));
     await join(bea, code);
     await says(desk.page, part('status'), /^bea is here/);
     assert.match(await text(desk.page, part('time')), /^The room closes in \d:\d\d, unless/);
@@ -558,6 +560,15 @@ const checks = {
     assert.equal(roomOf('ada').phase, 'playing');
     assert.deepEqual([...phone.errors, ...desk.errors, ...bea.errors], []);
     await phone.close(); await desk.close(); await bea.close();
+    // A hub that tells the first page: it lets go, and says where the room is.
+    hub = qa.state.newHub({ tellsReplaced: true });
+    const one = await qa.open('cyd'), two = await qa.open('cyd');
+    await friends(one); await friends(two);
+    const same = await create(one);
+    await two.page.fill('#friend-code', same); await two.page.click(part('join'));
+    await says(one.page, part('status'), /open in another tab or window/);
+    await says(two.page, part('title'), /^Your room$/);
+    await one.close(); await two.close();
   },
 
   async 'buttons that move are not pressed by mistake'() {
@@ -571,6 +582,22 @@ const checks = {
     await join(bea, code);
     await pressed;
     assert.match(await text(ada.page, part('status')), /Press Ready to fight/, 'a press in the moment of the change does not say Ready');
+    // The friend is away for a moment, and the words about that take more lines. When they are back, the buttons move up under the finger.
+    await ada.page.setViewportSize({ width: 320, height: 568 });
+    bea.offline = true; await bea.drop();
+    await says(ada.page, part('status'), /^bea is not in the room now/);
+    await settle(ada.page);
+    const under = ada.page.evaluate(selector => new Promise(done => {
+      const r = document.querySelector(selector).getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2, status = document.getElementById('friend-status');
+      const wait = () => { if (!/is here/.test(status.textContent)) { requestAnimationFrame(wait); return; } const found = document.elementFromPoint(x, y).closest('button'); found?.click(); done(found?.dataset.part); };
+      wait();
+    }), part('ready'));
+    bea.offline = false;
+    assert.equal(await under, 'leave', 'the case this is about');
+    await settle(ada.page);
+    assert.match(await text(ada.page, part('status')), /^bea is here/, 'a press in the moment of the move does not leave the room');
+    await ada.page.setViewportSize({ width: 568, height: 320 });
+    await settle(ada.page);
     // Two presses on one place: the first one is Ready, the second one finds Leave there.
     const twice = await ada.page.evaluate(selector => {
       const r = document.querySelector(selector).getBoundingClientRect(), x = (r.left + r.right) / 2, y = r.top + 8, under = [];
