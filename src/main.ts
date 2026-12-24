@@ -202,23 +202,34 @@ let confirmedKoInfo: AudioSnapshot['ko'] = null;
 // Browsers start Web Audio only inside a user gesture. iOS needs touchend; some browsers count only click. These stay
 // registered for the whole session (a later gesture resumes an interrupted context). A controller button is handled in pollPad.
 for (const type of ['pointerdown', 'keydown', 'touchend', 'click'] as const) window.addEventListener(type, () => { audio.unlock(); }, { capture: true, passive: true });
-/** The generic menu cues. A second event in the same turn (focus, then the click that caused it) is one press. */
+/** The generic menu cues. Separate events this close together (the browser's own focus, then the click that caused it) are one press. */
 const UI_CHAIN_MS = 16;
+/** A menu cue has played in the code now running (`cuedNow`), or since the click now being handled began (`cuedClick`). */
+let cuedNow = false, cuedClick = false;
+/**
+ * Every menu cue is noted here. What the same action goes on to do (draw the overlay, then focus Resume) belongs to
+ * that cue however long it takes, so the generic sounds stay quiet until the code that played it has returned: the
+ * browser runs the microtask then, also after a throw. The player's next key, click or button press sounds again.
+ */
+function noteMenuCue() {
+    lastMenuSound = performance.now(); cuedNow = cuedClick = true;
+    queueMicrotask(() => { cuedNow = false; });
+}
 const MENU_SOUND_IDS = { menuMove: 'ui_select', menuConfirm: 'ui_confirm', menuBack: 'ui_back' } as const;
 function menuSound(name: 'menuMove' | 'menuConfirm' | 'menuBack') {
     if (feedbackHold) return;
     // Each catalog id carries its legacy name, so a missing file still clicks and audioStatus().lastSound keeps the name.
-    lastMenuSound = performance.now(); audio.playId(MENU_SOUND_IDS[name], { volume: .8, legacy: name });
+    noteMenuCue(); audio.playId(MENU_SOUND_IDS[name], { volume: .8, legacy: name });
 }
 /** A specific UI cue from main itself (pause, online, results). It stands in for the generic click of the same turn. */
 function uiCue(id: UiSoundId) {
     if (feedbackHold) return;
-    lastMenuSound = performance.now(); audio.playId(id);
+    noteMenuCue(); audio.playId(id);
 }
-// Menu files ask for their own cues through uiSound() (src/uiSounds.ts). Stamping the chain time here keeps the
+// Menu files ask for their own cues through uiSound() (src/uiSounds.ts). Noting the cue here keeps the
 // generic focus / click below quiet for that press; chainedUi() is not checked, so paired cues both play.
-installUiSounds(audio, () => { if (feedbackHold) return false; lastMenuSound = performance.now(); return true; });
-const chainedUi = () => performance.now() - lastMenuSound < UI_CHAIN_MS;
+installUiSounds(audio, () => { if (feedbackHold) return false; noteMenuCue(); return true; });
+const chainedUi = () => cuedNow || performance.now() - lastMenuSound < UI_CHAIN_MS;
 let pointerArmed = false, focusedByPointer: EventTarget | null = null;
 document.addEventListener('pointerdown', () => { pointerArmed = true; focusedByPointer = null; }, true);
 document.addEventListener('focusin', e => {
@@ -226,11 +237,13 @@ document.addEventListener('focusin', e => {
     if (pointerArmed) focusedByPointer = e.target;
     menuSound('menuMove');
 });
+// The button's own handler has returned by the time the listener below hears the click. A click made by code that has already cued is part of that cue.
+document.addEventListener('click', () => { if (!cuedNow) cuedClick = false; }, true);
 document.addEventListener('click', e => {
     const button = e.target instanceof Element ? e.target.closest('button') : null;
     const fromPress = pointerArmed && button !== null && button === focusedByPointer;
     pointerArmed = false;
-    if (!button || fromPress || chainedUi()) return;
+    if (!button || fromPress || cuedClick || chainedUi()) return;
     menuSound('menuConfirm');
 });
 document.addEventListener('change', e => {
@@ -906,7 +919,10 @@ const story = createStoryMode({
         const partner=await partnerPicker.choose(setup.fighter,setup.partner);
         if(!partner)return false;
         selection.setSetup({partner});
-        return true;
+        // Continue's own handler has returned by now, which let the generic sounds go, but the map is still that press.
+        // So it opens here, right after the note; `true` would leave that to a later callback, when the note is over.
+        noteMenuCue();story.openMap();
+        return false;
     },
     map:mountCampaignMap,
     selectedFighter:()=>selection.getSetup().fighter,
