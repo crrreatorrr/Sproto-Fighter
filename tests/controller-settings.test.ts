@@ -169,7 +169,7 @@ describe('full screen option', () => {
   });
 });
 
-describe('every menu offers Main menu, the hub, Controller settings and Full screen', () => {
+describe('every menu offers Main menu, the hub, Sign in, Controller settings and Full screen', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const picker = readFileSync(new URL('../src/partnerPicker.ts', import.meta.url), 'utf8');
@@ -180,19 +180,22 @@ describe('every menu offers Main menu, the hub, Controller settings and Full scr
     if (label) expect(match![1]).toMatch(label);
   };
   const menus: [string, string, (string | null)[]][] = [
-    // [menu, markup, ids for Main menu, hub, Controller settings, Full screen]; the fighter select is the main menu.
-    ['fighter select header', block(html, '<nav class="top-navigation"', '</nav>'), [null, 'return-hub', 'controller-settings', 'fullscreen-toggle']],
-    ['pause and result menu', block(html, '<div id="overlay"', '<div class="arena-footer">'), ['overlay-select', 'overlay-hub', 'overlay-controls', 'overlay-fullscreen']],
-    ['Settings and Controller settings', block(html, '<dialog id="controls-dialog"', '</dialog>'), ['settings-main-menu', 'settings-hub', 'settings-controls', 'settings-fullscreen']],
-    ['Story worlds', block(html, '<dialog id="journey-dialog"', '</dialog>'), ['journey-main-menu', 'journey-hub', 'journey-controls', 'journey-fullscreen']],
-    ['partner select', block(picker, 'partner-actions', '</section>'), ['partner-main-menu', 'partner-hub', 'partner-controls', 'partner-fullscreen']],
+    // [menu, markup, ids for Main menu, hub, Controller settings, Full screen, Sign in]; the fighter select is the main menu.
+    ['fighter select header', block(html, '<nav class="top-navigation"', '</nav>'), [null, 'return-hub', 'controller-settings', 'fullscreen-toggle', 'sign-in']],
+    ['pause and result menu', block(html, '<div id="overlay"', '<div class="arena-footer">'), ['overlay-select', 'overlay-hub', 'overlay-controls', 'overlay-fullscreen', 'overlay-sign-in']],
+    ['Settings and Controller settings', block(html, '<dialog id="controls-dialog"', '</dialog>'), ['settings-main-menu', 'settings-hub', 'settings-controls', 'settings-fullscreen', 'settings-sign-in']],
+    ['Story worlds', block(html, '<dialog id="journey-dialog"', '</dialog>'), ['journey-main-menu', 'journey-hub', 'journey-controls', 'journey-fullscreen', 'journey-sign-in']],
+    ['partner select', block(picker, 'partner-actions', '</section>'), ['partner-main-menu', 'partner-hub', 'partner-controls', 'partner-fullscreen', 'partner-sign-in']],
   ];
-  it.each(menus)('%s', (_name, markup, [mainMenu, hub, controls, fullscreen]) => {
+  it.each(menus)('%s', (_name, markup, [mainMenu, hub, controls, fullscreen, signIn]) => {
     if (mainMenu) button(markup, mainMenu, /^Main menu$/);
     button(markup, hub!, /hub/i);
     button(markup, controls!, /^Controller settings$/);
     button(markup, fullscreen!, /^Full screen/);
-    for (const id of [mainMenu, hub, controls, fullscreen]) if (id) expect(main, `${id} is wired in main.ts`).toContain(`'${id}'`);
+    button(markup, signIn!, /^Sign in$/);
+    // Shown by main.ts once it knows that nobody is signed in.
+    expect(new RegExp(`<button[^>]*id="${signIn}"[^>]*>`).exec(markup)![0]).toContain(' hidden');
+    for (const id of [mainMenu, hub, controls, fullscreen, signIn]) if (id) expect(main, `${id} is wired in main.ts`).toContain(`'${id}'`);
   });
 
   it('keeps each menu’s own options', () => {

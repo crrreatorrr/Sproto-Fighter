@@ -63,12 +63,12 @@ export function menuDirection(buttons: readonly number[], axes: readonly number[
 export class MenuRepeat {
     private last: MenuDirection = '';
     private at = 0;
-    /** Returns true when `direction` should move the focus at time `now` (ms). */
-    next(direction: MenuDirection, now: number): boolean {
+    /** Returns true when `direction` should move the focus at time `now` (ms). `repeats` false: only once until it is let go. */
+    next(direction: MenuDirection, now: number, repeats = true): boolean {
         const fresh = direction !== this.last;
         this.last = direction;
         if (!direction) return false;
-        if (!fresh && now < this.at) return false;
+        if (!fresh && (!repeats || now < this.at)) return false;
         this.at = now + (fresh ? MENU_REPEAT_DELAY_MS : MENU_REPEAT_INTERVAL_MS);
         return true;
     }

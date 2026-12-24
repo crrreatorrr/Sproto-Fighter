@@ -1,19 +1,16 @@
-import { createHubSdk, HubSdkError, type HubSdk, type InitResult } from '@metaverse/hub-sdk';
+import { createHubSdk, HubSdkError } from '@metaverse/hub-sdk';
 import { BELT_NAME, BELT_RELIC, BOSS_EVENT, HUB_GAME_ID } from './config';
+import { inVisit, ONE_LOGIN, rewardWaits, SESSION_ENDED_TEXT, waitingText, type HubAccountView, type HubSdk, type InitResult } from './nextSdk';
 import { planFighterWin, type FighterWin } from './report';
 import { nakamaUrl } from '../net/nakamaUrl';
 import { pageServerKey } from '../net/serverKey';
 
 export type Notify = (title: string, sub: string) => void;
 
-/** Written by the SDK while a portal ticket or a cached visit is live. */
-const HUB_SESSION_KEY = `hub:${HUB_GAME_ID}:session`;
-
 /**
- * The game's view of one hub visit, entered from the arcade cabinet in the hub's Bar.
- * `init` returns a profile even for standalone play. The visit is hub-connected only when
- * sessionStorage holds `hub:sproto-fighter:session`. Otherwise the game plays on its own and
- * reports nothing.
+ * The game's view of one hub visit, entered from the arcade cabinet in the hub's Bar or by Sign in.
+ * `init` returns a profile even for standalone play. The visit is hub-connected only when the SDK
+ * holds a session. Otherwise the game plays on its own and reports nothing.
  */
 export class HubLink {
   connected = false;
@@ -21,10 +18,42 @@ export class HubLink {
   playerId: string | null = null;
   /** Relics from the hub init result. Empty when standalone. Nothing in the game writes these back. */
   relics: string[] = [];
+  /** Name, guest or not, and the 18+ answer. Null when standalone, and on a hub older than 0.17.0. */
+  account: HubAccountView | null = null;
+  /** What to tell the player once the hub session has ended, else null. The game itself goes on. */
+  endedText: string | null = null;
+  /** What the hub said at the start of this visit (`worn`, `items`, …). Null when standalone. */
+  session: InitResult | null = null;
   balance: number | null = null;
   error: string | null = null;
+  private saves = true;
+  private readonly endListeners = new Set<(text: string) => void>();
 
-  constructor(private readonly api: HubSdk = createBrowserSdk()) {}
+  constructor(private readonly api: HubSdk = createBrowserSdk()) {
+    api.onSessionState?.(state => {
+      const text = state.status === 'ended' ? SESSION_ENDED_TEXT[state.savesContinue ? 'saved' : state.atLoad ? 'loaded' : 'device'] : null;
+      if (text === this.endedText) return;
+      this.saves = state.status !== 'ended' || state.savesContinue;
+      this.endedText = text;
+      if (text) for (const listener of this.endListeners) listener(text);
+    });
+  }
+
+  /** An account is playing and its rewards count. Otherwise (alone, a guest, an ended session) the menus offer Sign in. */
+  get signedIn(): boolean {
+    return this.connected && !this.account?.guest && !this.endedText;
+  }
+
+  /** What to tell the player when the ended session also takes no more saves, else null: most endings let them go on. */
+  get savesStopped(): string | null {
+    return this.saves ? null : this.endedText;
+  }
+
+  /** Calls `listener` when the hub session ends, also when it already has. */
+  onSessionEnd(listener: (text: string) => void): void {
+    this.endListeners.add(listener);
+    if (this.endedText) listener(this.endedText);
+  }
 
   /** The SDK behind this visit, for features the SDK ships whole (the feedback window). */
   get sdk(): HubSdk {
@@ -32,16 +61,20 @@ export class HubLink {
   }
 
   attach(session: InitResult | null): void {
+    this.session = session;
     this.connected = session !== null;
     this.playerId = session?.playerId || null;
     this.relics = [...(session?.relics ?? [])];
+    this.account = session?.account ?? null;
     this.error = null;
   }
 
   fail(err: unknown): void {
+    this.session = null;
     this.connected = false;
     this.playerId = null;
     this.relics = [];
+    this.account = null;
     this.error = err instanceof Error ? err.message : String(err);
   }
 
@@ -95,7 +128,10 @@ export class HubLink {
           sub = bossReportFailure(err);
           continue;
         }
-        const message = err instanceof Error ? err.message : String(err);
+        const kept = waitingText && rewardWaits(err);
+        // Only the first Belt is news: a later win's report has nothing to promise.
+        if (kept && this.relics.includes(BELT_RELIC)) continue;
+        const message = kept ? waitingText!(BELT_NAME, err) : err instanceof Error ? err.message : String(err);
         if (!title) title = 'Hub';
         sub = sub ? `${sub} · ${message}` : message;
       }
@@ -114,6 +150,11 @@ export class HubLink {
     }
   }
 
+  /** Leave for the hub's sign-in, which brings the player back to this address. */
+  signIn(): void {
+    this.api.signIn?.(HUB_GAME_ID);
+  }
+
   /** Close the hub session and go back to the Bar's arcade cabinet. */
   exitHub(): void {
     const sdkNavigates = this.connected;
@@ -122,23 +163,24 @@ export class HubLink {
   }
 }
 
-/**
- * What a boss report that did not resolve means for its Tickets. The SDK keeps a write it may still
- * deliver (no answer, an HTTP error, a closed or expired session, a retry code) in its outbox and sends
- * it again on a later init with the same key; it drops a final refusal. Mirrors `finalRefusal` in
- * vendor/hub-sdk/src/live.ts.
- */
+/** What a boss report that did not resolve means for its Tickets. The SDK decides whether it keeps the report and sends it again. */
 function bossReportFailure(err: unknown): string {
-  if (err instanceof HubSdkError) {
-    if (err.code === 'daily_ticket_cap') return 'No Tickets credited: today\'s Ticket limit is reached';
-    if (err.code === 'session_ticket_cap') return 'No Tickets credited: this visit\'s Ticket limit is reached';
-    // `retryable`: a request timeout, rate_limited, too_soon or maintenance (hub SDK 0.12 and 0.13).
-    const kept = err.status !== undefined || err.retryable || err.code === 'rpc_failed' || err.code === 'session_closed' || err.code === 'unauthorized'
-      || err.code === 'not_game_session' || err.code === 'missing_ticket_key' || err.code === 'missing_recovery_pepper';
-    if (!kept) return `No Tickets credited: the hub refused the report (${err.code})`;
+  const code = err instanceof HubSdkError ? err.code : '';
+  if (rewardWaits(err)) {
+    return ONE_LOGIN && code === 'session_closed'
+      ? 'No Tickets yet: your hub session has ended. This win is kept and sent when you sign in again'
+      : 'Tickets not confirmed yet: the report is kept and sent again when the hub is reachable';
   }
-  return 'Tickets not confirmed yet: the report is kept and sent again when the hub is reachable';
+  if (code === 'session_closed') return 'No Tickets credited: your hub session has ended';
+  if (code === 'daily_ticket_cap') return 'No Tickets credited: today\'s Ticket limit is reached';
+  if (code === 'session_ticket_cap') return 'No Tickets credited: this visit\'s Ticket limit is reached';
+  return `No Tickets credited: the hub refused the report (${code})`;
 }
+
+/** Why online play does not start without a visit, and what to do. */
+export const NO_HUB_TEXT = ONE_LOGIN
+  ? 'Online play needs the hub. Choose Sign in, or open the game from the hub’s arcade cabinet to play as a guest.'
+  : 'Online play needs the hub: open Sproto Fighter from the arcade cabinet.';
 
 /** Redeem a portal ticket when the fragment has one, or resume a cached visit. Never throws. */
 export async function connectHub(api?: HubSdk): Promise<HubLink> {
@@ -146,7 +188,7 @@ export async function connectHub(api?: HubSdk): Promise<HubLink> {
   const link = new HubLink(sdk);
   try {
     const profile = await sdk.init(HUB_GAME_ID);
-    link.attach(hubSessionPresent() ? profile : null);
+    link.attach(inVisit(sdk) ? profile : null);
   } catch (err) {
     link.fail(err);
   }
@@ -163,11 +205,12 @@ function createBrowserSdk(): HubSdk {
   // Nakama's client server key (public, not a secret). `VITE_NAKAMA_SERVER_KEY` for a build,
   // `defaultkey` in dev or on a loopback host (see ../net/serverKey.ts). The SDK no longer embeds one.
   const serverKey = pageServerKey();
-  return createHubSdk({ serverUrl, serverKey, hubUrl: hubPageUrl(), assign: () => redirectToHub() });
+  // SDK 0.17.0 also goes to the hub to sign in, so it needs the address it asks for. 0.16.1 only ever leaves.
+  return createHubSdk({ serverUrl, serverKey, hubUrl: hubPageUrl(), ...(ONE_LOGIN ? {} : { assign: redirectToHub }) });
 }
 
-/** Build-time hub page. Dev default is same-origin `/hub/`; production is `https://<domain>/hub`. */
-function hubPageUrl(): string {
+/** Build-time hub page. Dev default is same-origin `/hub/`; production is `https://<domain>/hub`. `beginHubVisit` needs the same one. */
+export function hubPageUrl(): string {
   const configured = import.meta.env.VITE_HUB_URL?.trim();
   return configured ? configured.split('#')[0] : '/hub/';
 }
@@ -179,12 +222,4 @@ export function hubExitUrl(): string {
 function redirectToHub(): void {
   if (typeof window === 'undefined') return;
   window.location.assign(hubExitUrl());
-}
-
-function hubSessionPresent(): boolean {
-  try {
-    return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(HUB_SESSION_KEY) !== null;
-  } catch {
-    return false;
-  }
 }

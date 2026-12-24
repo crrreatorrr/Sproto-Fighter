@@ -64,7 +64,7 @@ describe('story progress per hub account', () => {
     expect(phone.isUnlocked(e.opponent)).toBe(true);
   });
 
-  it('keeps saves from older versions on this browser only', async () => {
+  it('keeps saves from older versions on this browser until the player adds them to an account', async () => {
     const { LEGACY_STORY_SAVE_KEY, createStoryProgress } = await import('../src/storyProgress');
     const p = createStoryProgress(disk({ [LEGACY_STORY_SAVE_KEY]: JSON.stringify({ version: 1, cleared: [] }) }), undefined, undefined, createProgressStore);
     expect(p.isUnlocked('rivet' as never)).toBe(true);

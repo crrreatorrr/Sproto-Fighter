@@ -4,6 +4,7 @@ import type { RoundPresentation } from './animationEvents';
 import { drawAlabamaCat, drawPower, drawSharedRanged, drawRetainDefeat, drawVitalikDefeatCaption } from './powerArt';
 import { drawMindBeams } from './mindBeamArt';
 import { drawPelvicAttacks } from './pelvicAttack';
+import { drawNameplateItem, type LocalNameplate } from './nameplate';
 import { drawTeamSpecialBack, drawTeamSpecialFront } from './teamSpecial';
 import { drawSprite } from './spriteRoster';
 import { drawStage } from './stage';
@@ -110,10 +111,21 @@ function drawKoBanner(c: CanvasRenderingContext2D, label: string, age: number) {
     c.restore();
 }
 
-function health(c: CanvasRenderingContext2D, f: Fighter, right: boolean, mode: string, bossTitle?:string, recovery?:HealthRecovery, meterUnits=0, bossForm=false) {
+function health(c: CanvasRenderingContext2D, f: Fighter, right: boolean, mode: string, bossTitle?:string, recovery?:HealthRecovery, meterUnits=0, bossForm=false, nameplate?:LocalNameplate|null) {
     const x = right ? 765 : 55, width = 460, color = ROSTER[f.id].color;
     text(c, bossTitle??ROSTER[f.id].name, right ? 1225 : 55, 55, 24, '#eaf0f7', right ? 'right' : 'left', 850);
-    text(c, (mode === 'versus' ? (right ? 'P2 / ' : 'P1 / ') : right ? (mode === 'cpu' ? 'CPU / ' : 'DUMMY / ') : 'YOU / ') + ROSTER[f.id].role, right ? 1225 : 55, 76, 12, color, right ? 'right' : 'left');
+    if(nameplate?.item){
+        const end=c.measureText(bossTitle??ROSTER[f.id].name).width+8;
+        drawNameplateItem(c,nameplate.item,right?1225-end:55+end,47,right);
+    }
+    const role = (mode === 'versus' ? (right ? 'P2 / ' : 'P1 / ') : right ? (mode === 'cpu' ? 'CPU / ' : 'DUMMY / ') : 'YOU / ') + ROSTER[f.id].role;
+    text(c, role, right ? 1225 : 55, 76, 12, color, right ? 'right' : 'left');
+    // The title sits on the role's line, after it. On the right side it reads towards the middle as well.
+    if(nameplate?.title){
+        // In the role's own type, squeezed when both do not fit over the health bar.
+        const end=c.measureText(role).width+12;
+        c.fillStyle='#f2c45c';c.fillText(nameplate.title,right?1225-end:55+end,76,width-end);
+    }
     c.fillStyle = '#2b3547';
     c.fillRect(x, 88, width, 19);
     c.fillStyle = color;
@@ -145,7 +157,7 @@ function health(c: CanvasRenderingContext2D, f: Fighter, right: boolean, mode: s
     }
     text(c, recovery?'RECOVERING HEALTH':f.pips === 3 ? 'TEAM SPECIAL READY' : 'RELAY CHARGE', right ? x + width : x, 153, 13, recovery?'#bdffdf':f.pips === 3 ? color : '#a9bed6', right ? 'right' : 'left');
 }
-export function render(c: CanvasRenderingContext2D, s: CombatState, presentation?:RoundPresentation, visualFrame=s.frame+(presentation?.frame??0), storyAnimation?:(ctx:CanvasRenderingContext2D,x:number,y:number,defeatFacing:number)=>boolean, bossAttacks?:(ctx:CanvasRenderingContext2D)=>void,bossTitle?:string, portal?:{x:number;y:number;progress:number}, recovery?:HealthRecovery) {
+export function render(c: CanvasRenderingContext2D, s: CombatState, presentation?:RoundPresentation, visualFrame=s.frame+(presentation?.frame??0), storyAnimation?:(ctx:CanvasRenderingContext2D,x:number,y:number,defeatFacing:number)=>boolean, bossAttacks?:(ctx:CanvasRenderingContext2D)=>void,bossTitle?:string, portal?:{x:number;y:number;progress:number}, recovery?:HealthRecovery, nameplate?:LocalNameplate|null) {
     setPoseAtlasThrowState(s.throwState,s.fighters);
     setPoseAtlasPresentation(presentation??null,s.fighters);
     const [shakeX, shakeY] = trackImpacts(s, visualFrame);
@@ -305,8 +317,8 @@ export function render(c: CanvasRenderingContext2D, s: CombatState, presentation
     if(portal)return;
     // `bossTitle` is set exactly while a transformed story boss form is being played.
     const bossForm=bossTitle!==undefined;
-    health(c, s.fighters[0], false, s.mode,undefined,recovery,s.matchDepth?.meter[0],bossForm);
-    health(c, s.fighters[1], true, s.mode,bossTitle,undefined,s.matchDepth?.meter[1],bossForm);
+    health(c, s.fighters[0], false, s.mode,undefined,recovery,s.matchDepth?.meter[0],bossForm,nameplate?.seat===0?nameplate:null);
+    health(c, s.fighters[1], true, s.mode,bossTitle,undefined,s.matchDepth?.meter[1],bossForm,nameplate?.seat===1?nameplate:null);
     text(c, s.matchDepth ? 'ROUND '+s.matchDepth.round : 'ROUND 01', 640, 117, 14, '#b9cbdc', 'center');
     if(s.matchDepth){
         text(c, String(Math.ceil(s.matchDepth.remaining/60)),640,96,28,'#fff3ad','center');

@@ -10,7 +10,7 @@ import {arrivalDialogue,CAMPAIGN_WIN_TITLE,clearDialogue,endingDialogue,gameDial
 import {storyLineList} from './storyDialogueView';
 import {uiSound} from './uiSounds';
 
-type Hooks={beforeStory?:()=>Promise<boolean>;pause:()=>void;resume:()=>void;launch:(stage:StageId,story:boolean,opponent?:PlayableFighterId,difficulty?:{skill:number;assisted:boolean},startWithCountdown?:boolean)=>boolean|Promise<boolean>;ready:()=>boolean;testing?:()=>boolean;godMode?:()=>boolean;selectedFighter?:()=>PlayableFighterId;canPlayFighter?:(id:PlayableFighterId)=>boolean;map?:(parent:HTMLElement,progress:StoryProgress,choose:(encounter:Encounter)=>void)=>void};
+type Hooks={beforeStory?:()=>Promise<boolean>;/** What to say once the hub takes no more saves on this visit, else null. */savesStopped?:()=>string|null;/** Whether the menus have a Sign in to point at. */canSignIn?:()=>boolean;pause:()=>void;resume:()=>void;launch:(stage:StageId,story:boolean,opponent?:PlayableFighterId,difficulty?:{skill:number;assisted:boolean},startWithCountdown?:boolean)=>boolean|Promise<boolean>;ready:()=>boolean;testing?:()=>boolean;godMode?:()=>boolean;selectedFighter?:()=>PlayableFighterId;canPlayFighter?:(id:PlayableFighterId)=>boolean;map?:(parent:HTMLElement,progress:StoryProgress,choose:(encounter:Encounter)=>void)=>void};
 export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
     const modal=$<HTMLDialogElement>('journey-dialog');
@@ -51,10 +51,13 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         if(save.owner==='pending')return 'Connecting to the hub. Your account\'s progress loads in a moment.';
         if(!save.persistent)return 'Browser saving is unavailable. Progress lasts only while this page stays open.';
         if(save.setAside)return 'The story save on this browser could not be read: it is damaged or from a newer version of the game. It is kept, and progress starts fresh.';
-        if(save.owner==='account')return save.cloud==='offline'||save.cloud==='error'?'Progress saves to your hub account. It will sync when the hub is reachable.':'Progress saves to your hub account and loads on any device.';
-        return 'Progress saves on this browser. Play from the hub to save it to your account.';
+        if(save.owner==='account')return hooks.savesStopped?.()??(save.cloud==='offline'||save.cloud==='error'?'Progress saves to your hub account. It will sync when the hub is reachable.':'Progress saves to your hub account and loads on any device.');
+        return `Progress saves on this browser. ${hooks.canSignIn?.()?'Sign in':'Play from the hub'} to save it to your account.`;
     };
-    const status=()=>{$('journey-status').textContent=active?`STORY / ${STAGES.find(s=>s.id===active!.stage)!.name.toUpperCase()} / ENCOUNTER ${active.index+1} OF ${total}${active.opponents.length>1?` / BOUT ${wave+1} OF ${active.opponents.length}`:''} / ${progress.snapshot().cleared.length} CLEARED`:'FREE PLAY / '+storageNote();};
+    /** The note as the open dialog shows it, so that it can be put right while the dialog stays open. */
+    let shownNote='';
+    const noteLine=()=>shownNote=storageNote();
+    const status=()=>{const copy=$('journey-copy'),before=shownNote;if(hooks.canSignIn?.()&&before&&copy.textContent?.includes(before))copy.textContent=copy.textContent.replace(before,noteLine);$('journey-status').textContent=active?`STORY / ${STAGES.find(s=>s.id===active!.stage)!.name.toUpperCase()} / ENCOUNTER ${active.index+1} OF ${total}${active.opponents.length>1?` / BOUT ${wave+1} OF ${active.opponents.length}`:''} / ${progress.snapshot().cleared.length} CLEARED`:'FREE PLAY / '+storageNote();};
     // The first action (Continue, Fight, Next opponent, Retry) is the default: Enter or controller A presses it.
     let primary:HTMLButtonElement|null=null;
     let stopCutscene:(()=>void)|null=null;
@@ -170,7 +173,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             const cards=[...(prior?.onScreen??[]),...remembered,...(cleared?.onScreen??[]),...arrival.onScreen];
             $('journey-kicker').textContent=`STORY / ${level.name.toUpperCase()}`;
             $('journey-title').textContent=between?`Next stop: ${level.name}`:encounter.gauntlet==='final'?`Final gauntlet: ${level.name}`:kind==='opening'?'One Way Up':`Return to ${level.name}`;
-            $('journey-copy').textContent=`${bonus?bonus+' ':''}${gauntletNote(encounter)}Next: encounter ${encounter.index+1} of ${total} against ${names(encounter)}. ${storageNote()}`;
+            $('journey-copy').textContent=`${bonus?bonus+' ':''}${gauntletNote(encounter)}Next: encounter ${encounter.index+1} of ${total} against ${names(encounter)}. ${noteLine()}`;
             const slate=document.createElement('div');slate.className='story-slate';slate.style.setProperty('--stage-accent',level.accent);
             const label=document.createElement('span');label.textContent=`STAGE ${encounter.chapter}`;
             const theme=document.createElement('strong');theme.textContent=level.theme;
@@ -185,7 +188,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         view='result';$('journey-kicker').textContent=`STORY / ENCOUNTER ${encounter.index+1} OF ${total}`;
         $('journey-title').textContent=`Challenge ${names(encounter)}.`;
         const spoken=previewLines(encounter.id,0,encounter.stage,playerId());
-        $('journey-copy').textContent=`${gauntletNote(encounter)}${recruitNote(encounter)} Advance toward Verse Gate. ${storageNote()}`;
+        $('journey-copy').textContent=`${gauntletNote(encounter)}${recruitNote(encounter)} Advance toward Verse Gate. ${noteLine()}`;
         $('journey-content').replaceChildren(storyLineList(spoken));sceneryPicker(encounter);
         buttons([{label:'Start encounter',run:()=>{void launch(encounter.stage,encounter,{startWithCountdown});}},{label:'Story route',run:()=>selector(true)}]);back=()=>selector(true);open();
     }
@@ -216,9 +219,9 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
         view=story?'worlds':'levels';modal.classList.toggle('story-map-open',story);const save=progress.snapshot();
         $('journey-kicker').textContent=story?`STORY / ${save.cleared.length} OF ${total} ENCOUNTERS CLEARED`:'FREE PLAY / LEVEL SELECT';
         $('journey-title').textContent=story?'The road to Verse Gate.':'Pick a place to fight.';
-        const routeCopy=`${STORY_OPPONENTS.length} distinct rivals across ${total} encounters. Victories recruit story fighters; the three Relic guardians keep their Hub-only player unlocks. Sproto Ranch is the middle chapter. The final three zones are HPOS10i Club (Bar), The Hatchery, then Verse Gate. The art duo closes the Hatchery; Nick then Juicy lead into the Morelight and VMU finale at Verse Gate. ${storageNote()}`;
+        const routeCopy=`${STORY_OPPONENTS.length} distinct rivals across ${total} encounters. Victories recruit story fighters; the three Relic guardians keep their Hub-only player unlocks. Sproto Ranch is the middle chapter. The final three zones are HPOS10i Club (Bar), The Hatchery, then Verse Gate. The art duo closes the Hatchery; Nick then Juicy lead into the Morelight and VMU finale at Verse Gate. ${noteLine()}`;
         const once=(id:'journey'|'free-play'|'god-mode')=>{const line=menuLine(id);if(!line||journal.seen(id))return '';journal.mark(id);return `${line.speaker}: ${line.text} `;};
-        $('journey-copy').textContent=story?`${once('journey')}${save.openRoute?once('god-mode'):''}${routeCopy}`:`${once('free-play')}Standalone matches with your sparring settings. ${storageNote()}`;
+        $('journey-copy').textContent=story?`${once('journey')}${save.openRoute?once('god-mode'):''}${routeCopy}`:`${once('free-play')}Standalone matches with your sparring settings. ${noteLine()}`;
         if(story&&save.openRoute)$('journey-copy').textContent=`GOD MODE: every encounter is open. Pick any rival on the map. Wins still save and recruit. ${$('journey-copy').textContent}`;
         const leaving=menuLine('return-hub');
         if(leaving)for(const id of ['return-hub','journey-hub'])document.getElementById(id)?.setAttribute('title',leaving.text);
@@ -363,7 +366,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             if(finaleWon){uiSound('mus_stinger_chapter_clear');uiSound('ui_reward_chime',{delay:1.2});}
             else if(progress.lastBonus())uiSound('ui_reward_chime',{delay:.35});
             $('journey-title').textContent=ended?CAMPAIGN_WIN_TITLE:`${names(encounter)} ${encounter.opponents.every(isStoryRecruitable)?'recruited':'defeated'}!`;
-            $('journey-copy').textContent=ended&&save.completed?`All ${STORY_OPPONENTS.length} installed rivals defeated. God Mode is unlocked and stays unlocked as the roster grows. ${storageNote()}`:`${save.cleared.length} of ${total} encounters cleared. ${bonusNote()}${recruitNote(encounter)} ${storageNote()}`;
+            $('journey-copy').textContent=ended&&save.completed?`All ${STORY_OPPONENTS.length} installed rivals defeated. God Mode is unlocked and stays unlocked as the roster grows. ${noteLine()}`:`${save.cleared.length} of ${total} encounters cleared. ${bonusNote()}${recruitNote(encounter)} ${noteLine()}`;
             buttons(next?[{label:`Next: ${ROSTER[next.opponent].name}`,run:()=>{if(openingFor(next))scene(next);else void launch(next.stage,next);}},{label:'Story route',run:()=>selector(true)}]:[{label:'Story route',run:()=>selector(true)},{label:'Free-play levels',run:()=>selector(false)}]);
         }else{
             const spoken=resultDialogue(encounter.id,finishedWave,encounter.stage,result===2?'draw':'lose',playerId(),encounter.opponents.length>1);
@@ -371,7 +374,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
             // Loss or draw: the tally only. There is no vo_continue line (the announcer's vo_you_lose already played at KO).
             uiSound('ui_result_tally');
             $('journey-title').textContent=result===2?'Draw — try this encounter again.':'Retry this encounter.';
-            $('journey-copy').textContent=`${gauntletNote(encounter)}${ROSTER[encounter.opponent].name} is waiting. Defeats and draws do not advance the route. Already earned recruits are kept. ${storageNote()}`;
+            $('journey-copy').textContent=`${gauntletNote(encounter)}${ROSTER[encounter.opponent].name} is waiting. Defeats and draws do not advance the route. Already earned recruits are kept. ${noteLine()}`;
             const actions=[{label:'Retry match',run:()=>{void launch(encounter.stage,encounter);}},{label:'Story route',run:()=>selector(true)}];
             if(difficultyRetry.offered(encounter.id) && storyDifficulty(encounter,STORY_ENCOUNTERS,true)<storyDifficulty(encounter,STORY_ENCOUNTERS)){
                 $('journey-copy').textContent+=' Optional help: retry with an easier CPU. Your fighter and rival stats stay the same.';
@@ -390,7 +393,7 @@ export function createStoryMode(hooks:Hooks,progress:StoryProgress){
     modal.addEventListener('close',()=>{if(!modal.open){stopCutscene?.();stopCutscene=null;}});
     modal.addEventListener('cancel',e=>{e.preventDefault();if(typeof document.dispatchEvent==='function'&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('sproto-menu-ui',{bubbles:true}));back();});progress.subscribe(status);status();
     return {
-        get isOpen(){return modal.open;},get isActive(){return !!active;},get isLaunching(){return launching;},
+        get isOpen(){return modal.open;},/** Open between two fights, on a result or the map, and not on a scene. */get isResting(){return modal.open&&view!=='scene'&&view!=='cutscenes';},/** The hub session has ended: the note is another one now, behind the dialog and in it. */refreshStatus:()=>status(),get isActive(){return !!active;},get isLaunching(){return launching;},
         /** The bout on screen has ended and nothing replaced it: 'retry' after a loss or a broken-off gauntlet, 'won' after a clear. */
         get roundOver():'retry'|'won'|null{return onScreen&&!active&&!launching?onScreenWon?'won':'retry':null;},
         openMap:()=>selector(true),finishMatch,onRoundEnd,beforeBossOutro,

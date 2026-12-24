@@ -36,3 +36,6 @@ export const BELT_OPPONENT = 'mox';
 export const BELT_WORLD = 1;
 export const BELT_RELIC = 'tidebreaker_belt';
 export const BELT_NAME = 'Tidebreaker Belt';
+
+/** The title the hub's server gives a signed-in player for the first online win over another signed-in player. The game never asks for it. */
+export const DUELIST_TITLE = 'fighter_duelist_title';

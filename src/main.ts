@@ -44,7 +44,13 @@ import { createStoryMode } from './storyMode';
 import { fightBark, gameDialogueJournal, hubUnlockLine, menuLine } from './storyDialogue';
 import { createFightBark } from './storyDialogueView';
 import {createPartnerPicker} from './partnerPicker';
-import { connectHub, hubExitUrl, type HubLink } from './hub/link';
+import { connectHub, hubExitUrl, NO_HUB_TEXT, type HubLink } from './hub/link';
+import { createAccountPrompts, showAccountPrompt, type PromptMoment } from './hub/accountPrompts';
+import { createSharedItems, type Nameplate } from './hub/sharedItems';
+import { announceOnlineWin, onlineTitleNote } from './hub/onlineTitle';
+import { ONE_LOGIN } from './hub/nextSdk';
+import { createItemsDialog } from './itemsDialog';
+import { nameplateAt } from './nameplate';
 import { BELT_OPPONENT, BELT_WORLD, STORY_BOSSES } from './hub/config';
 import { OnlineMatch } from './net/onlineMatch';
 import type { DuelOutcome } from './net/hubDuel';
@@ -407,6 +413,8 @@ const selection = createSelectionMenu({
     start:setup=>{void chooseFightPartner(setup);},
     prepare:prepareSelectionArt,canPlay:canPlayFighter,locked:lockedFighter,
 });
+/** Above 0 while a chosen fight loads behind the fighter select, which stays open until it starts. */
+let fightsLoading=0;
 async function chooseFightPartner(setup:SelectionSetup){
     noteMissingControls(setup.mode);
     if(setup.mode==='online'||setup.mode==='online-wager'){await launchSelection(setup);return;}
@@ -417,7 +425,8 @@ async function chooseFightPartner(setup:SelectionSetup){
     if(!partner)return;
     // A story fight still loading gives way to this one.
     story.leaveStory();
-    await launchSelection({...setup,partner});
+    fightsLoading++;
+    try{await launchSelection({...setup,partner});}finally{fightsLoading--;}
 }
 let toastTimer=0;
 let keyboardSeen=false;
@@ -469,15 +478,54 @@ function goToHub(){
  if(hub)hub.exitHub();else window.location.assign(hubExitUrl());
 }
 for(const id of ['return-hub','overlay-hub','settings-hub','journey-hub','partner-hub'])$(id).onclick=goToHub;
+/** Every menu's Sign in, there while no account is signed in: to the hub's sign-in and back to this address. */
+function signInToHub(){
+ if(!hub||!confirmLeaveOnline())return;
+ saveBeforeLeaving();
+ hub.signIn();
+}
+const SIGN_IN_BUTTONS=['sign-in','overlay-sign-in','settings-sign-in','journey-sign-in','partner-sign-in'];
+for(const id of SIGN_IN_BUTTONS)$(id).onclick=signInToHub;
+/** The header says whose account is playing; the menus offer Sign in when none is, or when its hub session is over (with SDK 0.17.0). */
+function showAccount(link:HubLink){
+ for(const id of SIGN_IN_BUTTONS){$(id).hidden=link.signedIn||!ONE_LOGIN;$(id).textContent=link.account?.guest?'Create account':'Sign in';}
+ $('hub-label').classList.toggle('linked',link.connected&&!link.endedText);
+ $('hub-label').textContent=link.endedText?'● HUB SESSION ENDED':link.connected?(link.account?.guest?'● HUB GUEST / BAR ARCADE':link.account?.name?`● SIGNED IN / ${link.account.name}`:'● HUB LINKED / BAR ARCADE'):link.error?'● HUB OFFLINE / 1V1':'● OFFLINE / 1V1';
+}
+const accountDialog=$<HTMLDialogElement>('account-dialog');
+const accountPrompts=createAccountPrompts({signIn:signInToHub,notify:(title,sub)=>hubToast(title,' '+sub)});
+/** The hub asks and says things between fights only: on the fighter select while no fight loads behind it, or on a finished round's result. */
+function accountPromptMoment():PromptMoment{
+ if(partnerPicker.isOpen||feedback.isOpen()||fightsLoading||story.isLaunching)return null;
+ // Story mode goes from fight to fight in its own dialog: its results and its map are the menus there, unless a paused round waits behind it.
+ if(document.querySelector('dialog[open]:not(#journey-dialog)')||story.isOpen&&!story.isResting)return null;
+ if(story.isOpen)return started&&!resultShowing()?null:'result';
+ if(selection.isOpen)return 'select';
+ return !running&&resultShowing()&&!onlineUnsettled()&&!$('overlay').hidden?'result':null;
+}
+/** What this account wears at its name, drawn for its own player only. Looks: the simulation never sees it. */
+let localNameplate:Nameplate|null=null;
+const sharedItems=createSharedItems(()=>{localNameplate=sharedItems.nameplate();$('items').hidden=!sharedItems.available;itemsDialog.draw();});
+const itemsDialog=createItemsDialog($<HTMLDialogElement>('items-dialog'),sharedItems,()=>menuSound('menuBack'));
+$('items').onclick=()=>itemsDialog.open();
+/** The hub's dialog on top of the menus: its question or notice, or the items. */
+function openHubDialog(){return document.querySelector<HTMLDialogElement>('#account-dialog[open],#items-dialog[open]');}
+function offerAccountPrompt(){
+ const prompt=accountPrompts.take(accountPromptMoment());
+ if(prompt)showAccountPrompt(accountDialog,prompt,()=>menuSound('menuBack'));
+}
 const hubLink=connectHub();
 void hubLink.then(link=>{
  hub=link;
  // Story progress belongs to the hub account playing this visit, and to this browser otherwise.
- if(link.connected&&link.playerId)void storyProgress.attach(link.sdk,link.playerId);else storyProgress.release();
+ // Once the account's own progress is in, ask whether this browser's belongs to it too.
+ if(link.connected&&link.playerId)void storyProgress.attach(link.sdk,link.playerId).then(()=>accountPrompts.importFrom(()=>storyProgress.importOffer()));else storyProgress.release();
  if(link.connected){
   hubRelics=link.relics;writeRelicCache(storage,hubRelics);selection.refreshLocks();
-  $('hub-label').textContent='● HUB LINKED / BAR ARCADE';$('hub-label').classList.add('linked');
- }else if(link.error){$('hub-label').textContent='● HUB OFFLINE / 1V1';console.warn('Hub connection unavailable:',link.error);}
+ }else if(link.error)console.warn('Hub connection unavailable:',link.error);
+ showAccount(link);
+ sharedItems.attach(link);
+ link.onSessionEnd(text=>{accountPrompts.sessionEnded(text);showAccount(link);story.refreshStatus();});
 });
 // ---- In-game feedback: N twice, or the pause menu's button (src/feedback.ts) ----
 /** True while the feedback window has frozen a local match. No pause overlay is shown for it. */
@@ -668,6 +716,8 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
     if(selectedPartner&&selectedPartner!==ROSTER[chosen].partner)state.fighters[0].partner=selectedPartner;
     // This fight's own art is in, whatever the overlay's button was waiting for.
     ($('start') as HTMLButtonElement).disabled=false;$('reset').hidden=false;
+    // The items can be opened while a story fight loads; the round must not begin behind them. `typeof`: some checks run this alone.
+    if(typeof itemsDialog!=='undefined')itemsDialog.close();
     start();
     // start() refuses while Settings or the story map is open over the loading fight: closing it starts the round.
     if(!started){started=true;resumeAfterSettings=dialog.open;resumeAfterJourney=story.isOpen;}
@@ -684,7 +734,7 @@ async function launchSelection(setup:SelectionSetup,isStory=false,difficulty?:{s
 }
 /** Back to the fighter select (the main menu). `confirmed` when the caller already asked about forfeiting. */
 function returnToSelection(confirmed = false) {
-    if(online){if(!confirmed&&onlineUnsettled()&&!window.confirm('Leave this online match? Leaving forfeits it.'))return;void online.leave();online=null;stopHiddenClock();}
+    if(online){if(!confirmed&&onlineUnsettled()&&!window.confirm('Leave this online match? Leaving forfeits it.'))return;leaveOnline(online);}
     storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;
     versus.hide();
     countdown.hide();
@@ -795,15 +845,15 @@ function showOverlay(title: string, copy: string, button: string, kicker = 'COMB
     running = false; versus.suspend(true);countdown.suspend(true);held.clear(); queued = 0;queued2=0; $('overlay').hidden = false; $('overlay-title').textContent = title; $('overlay-copy').textContent = copy; $('start').textContent = button; $('overlay-kicker').textContent = kicker; $('overlay-hint').textContent = state.matchDepth ? (state.matchDepth.rounds ? 'First to two round wins · 60-second combat clock' : 'Chapter rule · 60-second combat clock') : 'Play your way · No round timer'; if(!selection.isOpen)$('start').focus(); }
 /** The pause / result overlay's controls that can be used right now, top to bottom. */
 function overlayChoices(): HTMLElement[] {
-    const menu = ['start', 'overlay-pads', 'overlay-restart', 'overlay-select', 'overlay-story', 'overlay-settings', 'overlay-controls', 'overlay-fullscreen', 'overlay-feedback', 'overlay-hub'].map(id => $<HTMLButtonElement>(id)).filter(b => b && !b.hidden && !b.disabled);
+    const menu = ['start', 'overlay-pads', 'overlay-restart', 'overlay-select', 'overlay-story', 'overlay-settings', 'overlay-controls', 'overlay-fullscreen', 'overlay-feedback', 'overlay-sign-in', 'overlay-hub'].map(id => $<HTMLButtonElement>(id)).filter(b => b && !b.hidden && !b.disabled);
     const songGroup = document.getElementById('overlay-songs');
     const songButtons = songGroup && !songGroup.hidden ? Array.from(songGroup.querySelectorAll<HTMLButtonElement>('button')).filter(b => !b.hidden && !b.disabled) : [];
     const restartAt = menu.findIndex(button => button.id === 'overlay-restart');
     const choices: HTMLElement[] = restartAt >= 0 ? [...menu.slice(0, restartAt + 1), ...songButtons, ...menu.slice(restartAt + 1)] : [...menu.slice(0, 1), ...songButtons, ...menu.slice(1)];
     // The move list comes last: up and down scroll it (scrollMoveList).
     const moves = document.getElementById('overlay-moves'); if (moves && !moves.hidden) choices.push(moves);
-    // While an unsettled online match is up, Main menu and the hub would forfeit through a browser confirm; the controller skips them.
-    return onlineUnsettled() ? choices.filter(b => b.id !== 'overlay-select' && b.id !== 'overlay-hub') : choices;
+    // While an unsettled online match is up, Main menu, Sign in and the hub would forfeit through a browser confirm; the controller skips them.
+    return onlineUnsettled() ? choices.filter(b => !['overlay-select', 'overlay-sign-in', 'overlay-hub'].includes(b.id)) : choices;
 }
 /** Menu-style focus movement between the overlay's buttons (keyboard arrows / W S, controller D-pad / stick). */
 function moveOverlayFocus(direction: MenuDirection) {
@@ -925,6 +975,7 @@ const story = createStoryMode({
         return false;
     },
     map:mountCampaignMap,
+    savesStopped:()=>hub?.savesStopped??null,canSignIn:()=>ONE_LOGIN,
     selectedFighter:()=>selection.getSetup().fighter,
     canPlayFighter,
     testing:()=>matchTesting,
@@ -1079,6 +1130,15 @@ bindFullscreenButtons(['fullscreen-toggle', 'overlay-fullscreen', 'settings-full
 for (const p of [1, 2] as const) $(`controls-p${p}`).onclick = () => { controlsPlayer = p; remapping = null; updateControls(); };
 $('controls-tabs').onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); controlsPlayer = controlsPlayer === 1 ? 2 : 1; remapping = null; updateControls(); $(`controls-p${controlsPlayer}`).focus(); } };
 window.addEventListener('keydown', e => {
+    // `typeof` so the versus harness can run this listener without the hub's dialogs.
+    const hubDialog = typeof openHubDialog === 'function' ? openHubDialog() : null;
+    if (hubDialog) {
+        // Their buttons stand side by side or stacked: every arrow steps through them. navigateDialog offers left and right
+        // to the focused control first, as a key that arrives here again, so it is only given up and down.
+        const direction = menuKeyDirection(e.code);
+        if (direction && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); navigateDialog(hubDialog, direction === 'up' || direction === 'left' ? 'up' : 'down'); }
+        return;
+    }
     if (dialog.open) {
         if (remapping?.device === 'key') {
             e.preventDefault();
@@ -1194,7 +1254,9 @@ function pollPad(): number {
     // A controller unplugged mid-round pauses it (player 2's only matters in local versus).
     if (running && started && (frame.lost.includes(1) || (mode === 'versus' && frame.lost.includes(2)))) pause();
     const pad = frame.p1, second = frame.p2;
-    const wasSelection=selection.isOpen,wasModal=story.isOpen||dialog.open,wasOverlay=!running&&!selection.isOpen;
+    // `typeof` so the harnesses can run this function without the hub's dialog.
+    const hubDialog=()=>typeof openHubDialog==='function'?openHubDialog():null;
+    const wasSelection=selection.isOpen,wasModal=story.isOpen||dialog.open||!!hubDialog(),wasOverlay=!running&&!selection.isOpen;
     const wasPartnerOpen=!!document.querySelector?.('#partner-picker:not([hidden])')&&!dialog.open;
     selection.pollPad(pad);
     if (!pad) {
@@ -1235,11 +1297,12 @@ function pollPad(): number {
     // Either player's Start pauses local versus.
     const secondStart = mode === 'versus' && !!secondButtons[PAD.start] && !previousPad2[PAD.start];
     previousPad2 = secondButtons;
-    if(wasModal&&(story.isOpen||dialog.open)&&!remapping&&!boundPadThisFrame){
-        // Settings can open over Story worlds: the dialog on top takes the controller.
-        const activeDialog=dialog.open?dialog:document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    if(wasModal&&(story.isOpen||dialog.open||hubDialog())&&!remapping&&!boundPadThisFrame){
+        // Settings and the hub's dialog can open over Story worlds: the dialog on top takes the controller.
+        const activeDialog=dialog.open?dialog:hubDialog()??document.querySelector<HTMLDialogElement>('dialog[open]')!;
         const direction=menuDirection(buttons,pad.axes);
-        if(menuRepeat.next(direction,performance.now()))navigateDialog(activeDialog,direction);
+        // The hub's question opens unasked: a direction held for the menu below must not walk on to one of its answers.
+        if(menuRepeat.next(direction,performance.now(),activeDialog.id!=='account-dialog'))navigateDialog(activeDialog,direction);
         if(buttons[PAD.b]&&!previousPad[PAD.b])activeDialog.dispatchEvent(new Event('cancel',{cancelable:true}));
         else if(buttons[PAD.a]&&!previousPad[PAD.a]&&document.activeElement instanceof HTMLElement){
             if(document.activeElement.matches('button,input[type=checkbox]'))document.activeElement.click();
@@ -1307,7 +1370,7 @@ function navigateDialog(dialog: HTMLDialogElement, direction: MenuDirection) {
         const handled = !active.dispatchEvent(new KeyboardEvent('keydown', { key: step > 0 ? 'ArrowRight' : 'ArrowLeft', code: step > 0 ? 'ArrowRight' : 'ArrowLeft', bubbles: true, cancelable: true }));
         if (handled) return;
     }
-    const controls = Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)'))
+    const controls = Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled), li[tabindex="0"]'))
         .filter(el => el.offsetParent !== null && el.tabIndex >= 0);
     if (!controls.length) return;
     const index = active ? controls.indexOf(active) : -1;
@@ -1476,6 +1539,7 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
     if (online) { await online.leave(); online = null; }
     const wager = setup.mode === 'online-wager';
     const match = new OnlineMatch({
+        noHubText: NO_HUB_TEXT,
         onPhase: (phase, detail) => {
             if (match !== online) return;
             if (phase === 'queued' && rematchOf) {
@@ -1486,8 +1550,10 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
                     showOnlineOverlay('No rematch', 'Your opponent didn’t choose Rematch.', 'Find another opponent', 'ONLINE', () => void queueOnline(setup));
                 }, 30000);
             }
-            else if (phase === 'queued') showOnlineOverlay('Finding an opponent…', wager ? 'Both players stake 10 Tickets; the winner takes 20. The hub verifies the result before paying.' : 'Looking for another player. Pick “Main menu” to stop searching.', 'Searching…', 'ONLINE', null);
+            else if (phase === 'queued') showOnlineOverlay('Finding an opponent…', [wager ? 'Both players stake 10 Tickets; the winner takes 20. The hub verifies the result before paying.' : 'Looking for another player. Pick “Main menu” to stop searching.', onlineTitleNote(hub)].join(' ').trim(), 'Searching…', 'ONLINE', null);
             if (phase === 'failed') onlineCue(match, 'ui_connection_lost');
+            // The hub settles a match it started, so a win may count that this page never hears of.
+            if (phase === 'failed' && match.start && !match.outcome) announceTitle(match);
             if (phase === 'failed' && detail === 'fighter_locked' && !match.start) showDuelLock(setup.fighter, wager);
             else if (phase === 'failed' && presentation.phase !== 'result') showOnlineOverlay('Online match unavailable', onlineFailureText(detail) + (match.start?.wager && !match.outcome ? ' The hub settles a wagered match it started without you: one that is left counts as a forfeit.' : ''), 'Back to fighter select', 'ONLINE', returnToSelection);
             // After the KO, still waiting for the verdict: "Waiting for the hub" would never change.
@@ -1504,6 +1570,7 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
         },
         onOutcome: outcome => {
             if (match !== online) return;
+            announceTitle(match);
             // A forfeit, or a refund for a match nobody finished (timeout, both_left), comes without a KO: end the round
             // now. A verified KO or draw waits for this side's own outro, which the same inputs are about to reach.
             if (presentation.phase !== 'result' && outcome.status !== 'cancelled' && outcome.reason !== 'verified' && outcome.reason !== 'draw') { showOnlineResult(); return; }
@@ -1514,6 +1581,15 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
     selection.hide(); $('fight-view').hidden = false;
     showOnlineOverlay('Connecting to the hub…', '', 'Connecting…', 'ONLINE', null);
     await match.queue({ wager, fighter: setup.fighter, stage: setup.stage, rematchOf });
+}
+/** The match is over, or its connection is: name the title the hub's server may have given for it. */
+function announceTitle(match: OnlineMatch) {
+    if (hub && match.start) void announceOnlineWin(hub, match.outcome, match.start.seat, hubToast);
+}
+function leaveOnline(match: OnlineMatch) {
+    // Between the K.O. and the hub's verdict: this page will not hear it any more, and a win counts all the same.
+    if (match.confirmedKo && !match.outcome) announceTitle(match);
+    void match.leave(); online = null; stopHiddenClock();
 }
 /** The hub refused a fighter its player has not unlocked. Say whose and what to do; the button leads to the fighter select, where the advice stays readable. */
 function showDuelLock(fighter: FighterId, wager: boolean) {
@@ -1622,7 +1698,7 @@ function showOnlineResult() {
     onlineCue(match, outcome?.status === 'cancelled' || outcome?.reason === 'forfeit' ? 'ui_connection_lost' : 'ui_result_tally');
     const title = winnerSeat === 2 ? 'Double knockout.' : winnerSeat === seat ? 'You win.' : winnerSeat === null || winnerSeat === undefined ? 'Match over.' : 'You lose.';
     showOnlineOverlay(title, outcome ? onlineOutcomeText(outcome, seat) : 'Waiting for the hub to confirm the result…', 'Rematch', match.start.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', () => {
-        void match.leave(); online = null; stopHiddenClock();
+        leaveOnline(match);
         void queueOnline({ ...selection.getSetup(), mode: match.start?.wager ? 'online-wager' : 'online' }, match.matchId ?? undefined);
     });
 }
@@ -1836,6 +1912,7 @@ function frameTick(now: number): boolean {
     if(selection.isOpen){const picked=selection.getSetup();updateFooter(picked.rules==='bo3'&&(picked.mode==='cpu'||picked.mode==='versus'));}
     else updateFooter(!!state.matchDepth);
     trackFeedbackEvents();
+    offerAccountPrompt();
     sceneSkip.hidden=!storyAnimation.active;sceneSkip.disabled=!running||dialog.open||story.isOpen;
     const bossAge=storyBoss?state.frame-storyBoss.startFrame:0;
     const recovery=storyBoss&&storyBoss.entryHp<1000&&state.winner===null&&bossAge<54
@@ -1864,7 +1941,8 @@ function frameTick(now: number): boolean {
         // On a controller the fixed boss keys (X shield, C beam, V ball) would name the wrong buttons: X fires the beam there.
         // The touch buttons are labelled Shield, Beam and Ball themselves.
         storyBoss&&storyBossArt?(c)=>drawStoryBossAttacks(c,state,storyBoss!,storyBossArt!,lastDevice==='pad'?{shield:padButtonName(padKeys.heavy),beam:padButtonName(padKeys.light),ball:padButtonName(padKeys.medium)}:lastDevice==='touch'?{shield:'',beam:'',ball:''}:undefined):undefined,
-        storyBoss?storyBossTitle(storyBoss.form):undefined,storyAnimation.portalPull(),recovery);
+        storyBoss?storyBossTitle(storyBoss.form):undefined,storyAnimation.portalPull(),recovery,
+        nameplateAt(localNameplate,online?.start));
     if(!selection.isOpen&&storyAnimation.bossRevealOpacity>0){
         const opacity=storyAnimation.bossRevealOpacity;
         const x=VIEW_WIDTH/2,y=VIEW_HEIGHT*.62;

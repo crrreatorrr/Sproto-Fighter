@@ -64,6 +64,8 @@
   #app .top-navigation .quiet, #app .system-menu .quiet {
     flex: 1 1 0; min-width: 0; max-width: none; padding: 4px 2.4%; font-size: 13px; line-height: 1.1; letter-spacing: 0; white-space: normal; overflow-wrap: normal;
   }
+  /* With Items or Sign in in the row, each label's share starts at its longest word: "Sign in" needs less than "Controller settings". */
+  #app :is(.top-navigation, .system-menu):has(> :is(#items, [id$=sign-in]):not([hidden])) .quiet { flex-basis: min-content; }
   #app main { padding: 4px 8px; }
   #app main > footer { display: none; }
   /* A message goes under the header, off the main button of every menu. */
@@ -142,6 +144,7 @@
   }
   #app dialog .dialog-top { display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 6px; }
   #app dialog .dialog-top > div { flex: none; }
+  #app #items-dialog .dialog-top { flex-direction: row; justify-content: space-between; }
   #app dialog .system-menu { order: -1; flex-wrap: nowrap; gap: 4px; }
   #app dialog h2 { font-size: 20px; line-height: 1.15; margin: 2px 0; }
   #app dialog p { font-size: 14px; line-height: 1.4; }
@@ -298,12 +301,16 @@
 
 /* ---- Phone held upright ---- */
 @media (pointer: coarse) and (max-width: 650px) and (orientation: portrait) {
-  /* One word a line, and only the middle of the ornate frame: five labels need the room its gems take. */
+  /* One word a line, and only the middle of the ornate frame: the labels need the room its gems take. */
   #app .top-navigation .quiet, #app .system-menu .quiet { font-size: 12px; line-height: 1.05; padding: 2px 4px; word-spacing: 100vw; background-size: 150% 100%; border-inline: 1px solid #80704a; }
+  /* With Items or Sign in, a second row takes what does not fit in one. */
+  #app :is(.top-navigation, .system-menu):has(> :is(#items, [id$=sign-in]):not([hidden])) { flex-wrap: wrap; }
+  :is(#partner-picker, #journey-dialog):has([id$=sign-in]:not([hidden])) { --menu-row: minmax(44px, auto); }
+  #app :is(.top-navigation, .system-menu):has(> :is(#items, [id$=sign-in]):not([hidden])) .quiet { min-width: min-content; }
   #app > .arena-header .brand { display: none; }
   #selection-view:not([hidden]) { --phone-start: 52%; --phone-stage: 132px; grid-template: "setup" minmax(0, .8fr) "roster" minmax(0, 1fr) "bar" 48px / minmax(0, 1fr); }
-  #partner-picker:not([hidden]) { grid-template: "back menu" 44px "lineup lineup" auto "roster roster" minmax(0, 1fr) "confirm confirm" 48px / 64px minmax(0, 1fr); }
-  #journey-dialog[open]:has(.campaign) { grid-template: "top" 44px "copy" auto "tools" 44px "regions" 44px "map" minmax(120px, 1fr) "rival" auto "actions" auto / minmax(0, 1fr); }
+  #partner-picker:not([hidden]) { grid-template: "back menu" var(--menu-row, 44px) "lineup lineup" auto "roster roster" minmax(0, 1fr) "confirm confirm" 48px / 64px minmax(0, 1fr); }
+  #journey-dialog[open]:has(.campaign) { grid-template: "top" var(--menu-row, 44px) "copy" auto "tools" 44px "regions" 44px "map" minmax(120px, 1fr) "rival" auto "actions" auto / minmax(0, 1fr); }
   #journey-dialog .campaign-rival { max-height: 34dvh; padding: 8px; gap: 6px 10px; }
   #journey-dialog:has(.campaign) #journey-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #journey-dialog #journey-actions .quiet.quiet { font-size: 13px; padding-inline: 20px; }
