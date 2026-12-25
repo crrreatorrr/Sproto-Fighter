@@ -84,8 +84,17 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
     await page.evaluate(() => { document.getElementById('items').hidden = false; for (const button of document.querySelectorAll('[id$=sign-in]')) { button.hidden = false; button.textContent = 'Create account'; } });
     await check('fighter select');
     problems.push(...(await header(page)).map(problem => `${size} fighter select: ${problem}`));
-    const cut = await page.evaluate(() => [...document.querySelectorAll('#selection-view .portrait-choice[data-fighter] .portrait-name')].filter(name => name.scrollHeight > name.clientHeight + 3).map(name => name.textContent));
-    if (cut.length) problems.push(`${size} fighter select: cuts off the names ${cut.join(', ')}`);
+    // Each phone has its own letters, and some are wider than those of this browser.
+    for (const wider of [0, 1]) {
+      const cut = await page.evaluate(wider => {
+        const names = [...document.querySelectorAll('#selection-view .portrait-choice[data-fighter] .portrait-name')];
+        for (const name of names) name.style.letterSpacing = wider ? `${parseFloat(getComputedStyle(name).letterSpacing) + wider}px` : '';
+        const cut = names.filter(name => name.scrollHeight > name.clientHeight + 3).map(name => name.textContent);
+        for (const name of names) name.style.letterSpacing = '';
+        return cut;
+      }, wider);
+      if (cut.length) problems.push(`${size} fighter select${wider ? ', wider letters' : ''}: cuts off the names ${cut.join(', ')}`);
+    }
     await tap('#settings'); await check('settings'); await tap('#close-settings');
     await tap('#controller-settings'); await check('controller settings');
     assert.equal(await page.evaluate(() => { const r = document.getElementById('touch-mode').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), true, `${size}: Controller settings opens at the touch controls`);
