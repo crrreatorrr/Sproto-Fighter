@@ -89,7 +89,7 @@ for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
       const cut = await page.evaluate(wider => {
         const names = [...document.querySelectorAll('#selection-view .portrait-choice[data-fighter] .portrait-name')];
         for (const name of names) name.style.letterSpacing = wider ? `${parseFloat(getComputedStyle(name).letterSpacing) + wider}px` : '';
-        const cut = names.filter(name => name.scrollHeight > name.clientHeight + 3).map(name => name.textContent);
+        const cut = names.filter(name => name.scrollHeight > name.clientHeight + 3 || name.getBoundingClientRect().top < name.closest('.portrait-choice').getBoundingClientRect().top).map(name => name.textContent);
         for (const name of names) name.style.letterSpacing = '';
         return cut;
       }, wider);
