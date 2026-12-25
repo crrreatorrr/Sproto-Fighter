@@ -4,6 +4,7 @@
 //   node scripts/run-all.mjs            all checks
 //   node scripts/run-all.mjs --fast     skip the slow roster-wide audits
 //   node scripts/run-all.mjs -j 2       limit parallel processes (default: CPU count)
+//   node scripts/run-all.mjs --part 1/2 one half of the checks, about equally long (CI: one machine each)
 //   node scripts/run-all.mjs throw duo  only checks whose file name contains a filter
 //   QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   one fixed dev-server port per worker
 //
@@ -26,14 +27,27 @@ const SLOW = new Set(['game-qa.mjs', 'throw-smoke.mjs', 'sprite-scale-qa.mjs', '
 // perf-baseline.mjs measures loading; it reports numbers rather than passing or failing.
 const NOT_CHECKS = new Set(['run-all.mjs', 'prune-unreferenced-fighter-frames.mjs', 'boot-payload.mjs', 'build-sim-bundle.mjs', 'perf-baseline.mjs', 'balance-tournament.mjs', 'frame-data.mjs', 'hitbox-measurements.mjs', 'difficulty-curve.mjs']);
 
+// Seconds on a CI machine, for `--part`: the long ones are dealt out first. Every other check counts as 15.
+const LONG = {
+  'game-qa.mjs': 940, 'sprite-scale-qa.mjs': 520, 'online-room-browser.mjs': 500, 'throw-smoke.mjs': 465, 'party-browser.mjs': 400,
+  'ranked-browser.mjs': 400, 'sheet-render-qa.mjs': 325, 'account-browser.mjs': 195, 'campaign-expansion-browser.mjs': 185, 'story-animation-browser.mjs': 160,
+};
+
 const args = process.argv.slice(2);
 let jobs = availableParallelism();
 const filters = [];
 let fast = false;
+let part = [1, 1];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--fast') fast = true;
   else if (args[i] === '-j' || args[i] === '--jobs') jobs = Math.max(1, Number(args[++i]) || 1);
-  else filters.push(args[i]);
+  else if (args[i] === '--part') {
+    part = (args[++i] ?? '').split('/').map(Number);
+    if (part.length !== 2 || !part.every(Number.isInteger) || part[0] < 1 || part[0] > part[1]) {
+      console.error('--part needs a number like 1/2.');
+      process.exit(2);
+    }
+  } else filters.push(args[i]);
 }
 
 // A file imported or spawned by an aggregate check (story-smoke.mjs,
@@ -46,7 +60,16 @@ for (const f of all) {
   for (const m of source.matchAll(/import\(\s*['"]\.\/([\w.-]+\.mjs)['"]\s*\)/g)) imported.add(m[1]);
   for (const m of source.matchAll(/['"]scripts\/([\w.-]+\.mjs)['"]/g)) if (m[1] !== f) imported.add(m[1]);
 }
-const checks = all.filter(f => !imported.has(f) && !(fast && SLOW.has(f)) && (!filters.length || filters.some(x => f.includes(x))));
+const chosen = all.filter(f => !imported.has(f) && !(fast && SLOW.has(f)) && (!filters.length || filters.some(x => f.includes(x))));
+// Each check goes to the part that has the least to do so far. The same files give the same parts everywhere.
+const load = Array(part[1]).fill(0);
+const partOf = new Map();
+for (const f of [...chosen].sort((a, b) => (LONG[b] ?? 15) - (LONG[a] ?? 15))) {
+  const least = load.indexOf(Math.min(...load));
+  load[least] += LONG[f] ?? 15;
+  partOf.set(f, least + 1);
+}
+const checks = chosen.filter(f => partOf.get(f) === part[0]);
 if (!checks.length) {
   console.error('No checks match.');
   process.exit(2);
