@@ -53,6 +53,12 @@ import { nameplateAt } from './nameplate';
 import { BELT_OPPONENT, BELT_WORLD, STORY_BOSSES } from './hub/config';
 import { OnlineMatch } from './net/onlineMatch';
 import type { DuelOutcome } from './net/hubDuel';
+import type { RoomPlan } from './net/duelRoom';
+import { roomText } from './net/roomTexts';
+import { createOnlineMenu } from './onlineMenu';
+import { createLeaveWarning } from './leaveWarning';
+import { createPressGuard } from './pressGuard';
+import { stepInGrid } from './gridFocus';
 import { isFighterAvailable, fighterLockReason, readRelicCache, writeRelicCache } from './hub/roster';
 import { duelLockNotice } from './hub/duelLock';
 import { crashGuard, createFrameLoop } from './crash';
@@ -416,6 +422,7 @@ const selection = createSelectionMenu({
 let fightsLoading=0;
 async function chooseFightPartner(setup:SelectionSetup){
     noteMissingControls(setup.mode);
+    if(setup.mode==='online-friend'){onlineMenu.openFriends();return;}
     if(setup.mode==='online'||setup.mode==='online-wager'){await launchSelection(setup);return;}
     // Start Fight settled who fights and where: load it while the player chooses a partner.
     const pair=[setup.fighter,setup.opponent];audio.prepareFighters(pair);
@@ -469,7 +476,12 @@ function hubToast(title:string,sub:string){
  */
 function onlineUnsettled(){return online?.phase==='starting'||online?.phase==='playing';}
 /** Leaving a live online match forfeits it: the browser asks first, as the fighter select always has. */
-function confirmLeaveOnline(){return !onlineUnsettled()||window.confirm('Leave this online match? Leaving forfeits it.');}
+function confirmLeaveOnline(){
+ if(!onlineUnsettled())return true;
+ const sure=window.confirm('Leave this online match? Leaving forfeits it.');
+ if(sure)leaveWarning.stop();
+ return sure;
+}
 /** Every menu's hub option: the hub session's own exit, or the hub page when the game was opened on its own. */
 function goToHub(){
  if(!confirmLeaveOnline())return;
@@ -508,7 +520,7 @@ const sharedItems=createSharedItems(()=>{localNameplate=sharedItems.nameplate();
 const itemsDialog=createItemsDialog($<HTMLDialogElement>('items-dialog'),sharedItems,()=>menuSound('menuBack'));
 $('items').onclick=()=>itemsDialog.open();
 /** The hub's dialog on top of the menus: its question or notice, or the items. */
-function openHubDialog(){return document.querySelector<HTMLDialogElement>('#account-dialog[open],#items-dialog[open]');}
+function openHubDialog(){return document.querySelector<HTMLDialogElement>('#account-dialog[open],#items-dialog[open],#record-dialog[open],#friend-dialog[open]');}
 function offerAccountPrompt(){
  const prompt=accountPrompts.take(accountPromptMoment());
  if(prompt)showAccountPrompt(accountDialog,prompt,()=>menuSound('menuBack'));
@@ -570,7 +582,7 @@ function feedbackSnapshot(): FeedbackSnapshot {
     return {
         screen: selection.isOpen ? 'menu' : 'fight', mode,
         story: story.isActive && journey.encounter ? { stage: journey.encounter.stage, encounter: journey.encounter.index + 1, bout: journey.wave + 1 } : null,
-        online: online ? { seat, wager: !!online.start?.wager, phase: online.phase, ...(net ? { link: net.link, pingMs: net.pingMs === null ? null : Math.round(net.pingMs), rollback: net.rollback } : {}) } : null,
+        online: online ? { seat, wager: !!online.start?.wager, friends: online.friends, phase: online.phase, ...(net ? { link: net.link, pingMs: net.pingMs === null ? null : Math.round(net.pingMs), rollback: net.rollback } : {}) } : null,
         stage: selection.isOpen ? selection.getSetup().stage : currentStage,
         stageName: $('stage-title').textContent ?? '',
         frame: state.frame,
@@ -602,7 +614,7 @@ function trackFeedbackEvents() {
     const inMatch = started && !selection.isOpen;
     if (selection.isOpen !== crumbs.menu) { crumbs.menu = selection.isOpen; if (crumbs.menu) { crumbs.match = ''; feedback.breadcrumb('fighter_select', { fighter: selection.getSetup().fighter }); } }
     if (!inMatch) return;
-    const seat = online?.start?.seat ?? 0, kind = online ? (online.start?.wager ? 'online-wager' : 'online') : story.isActive ? 'story' : mode === 'cpu' ? 'arcade' : mode;
+    const seat = online?.start?.seat ?? 0, kind = online ? (online.start?.wager ? 'online-wager' : online.friends ? 'online-friend' : 'online') : story.isActive ? 'story' : mode === 'cpu' ? 'arcade' : mode;
     const match = [kind, currentStage, state.fighters[0].id, state.fighters[1].id, seat].join('|'), round = state.matchDepth?.round ?? 1;
     if (match !== crumbs.match) {
         Object.assign(crumbs, { match, frame: state.frame, round, winner: null, phase: '', boss: '', paused: false });
@@ -836,6 +848,8 @@ function showOverlay(title: string, copy: string, button: string, kicker = 'COMB
     // Restart sits in the pause menu of a local round in progress (the footer's Restart, reachable by controller).
     $('overlay-restart').hidden = !started || !!online || (presentation.phase === 'result' && !storyAnimation.active);
     const moves = document.getElementById('overlay-moves'); if (moves) moves.hidden = true;
+    // Only the result of a fight between friends shows it (showOnlineResult).
+    const swapFighter = document.getElementById('overlay-fighter'); if (swapFighter) swapFighter.hidden = true;
     if (moveList) showMoveList();
     const songs = document.getElementById('overlay-songs');
     if (songs) {
@@ -848,7 +862,7 @@ function showOverlay(title: string, copy: string, button: string, kicker = 'COMB
     running = false; versus.suspend(true);countdown.suspend(true);held.clear(); queued = 0;queued2=0; $('overlay').hidden = false; $('overlay-title').textContent = title; $('overlay-copy').textContent = copy; $('start').textContent = button; $('overlay-kicker').textContent = kicker; $('overlay-hint').textContent = state.matchDepth ? (state.matchDepth.rounds ? 'First to two round wins · 60-second combat clock' : 'Chapter rule · 60-second combat clock') : 'Play your way · No round timer'; if(!selection.isOpen)$('start').focus(); }
 /** The pause / result overlay's controls that can be used right now, top to bottom. */
 function overlayChoices(): HTMLElement[] {
-    const menu = ['start', 'overlay-pads', 'overlay-restart', 'overlay-select', 'overlay-story', 'overlay-settings', 'overlay-controls', 'overlay-fullscreen', 'overlay-feedback', 'overlay-sign-in', 'overlay-hub'].map(id => $<HTMLButtonElement>(id)).filter(b => b && !b.hidden && !b.disabled);
+    const menu = ['start', 'overlay-fighter', 'overlay-pads', 'overlay-restart', 'overlay-select', 'overlay-story', 'overlay-settings', 'overlay-controls', 'overlay-fullscreen', 'overlay-feedback', 'overlay-sign-in', 'overlay-hub'].map(id => $<HTMLButtonElement>(id)).filter(b => b && !b.hidden && !b.disabled);
     const songGroup = document.getElementById('overlay-songs');
     const songButtons = songGroup && !songGroup.hidden ? Array.from(songGroup.querySelectorAll<HTMLButtonElement>('button')).filter(b => !b.hidden && !b.disabled) : [];
     const restartAt = menu.findIndex(button => button.id === 'overlay-restart');
@@ -1139,7 +1153,7 @@ window.addEventListener('keydown', e => {
         // Their buttons stand side by side or stacked: every arrow steps through them. navigateDialog offers left and right
         // to the focused control first, as a key that arrives here again, so it is only given up and down.
         const direction = menuKeyDirection(e.code);
-        if (direction && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); navigateDialog(hubDialog, direction === 'up' || direction === 'left' ? 'up' : 'down'); }
+        if (direction && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (!stepInGrid(hubDialog, direction)) navigateDialog(hubDialog, direction === 'up' || direction === 'left' ? 'up' : 'down'); }
         return;
     }
     if (dialog.open) {
@@ -1356,6 +1370,8 @@ function pollPad(): number {
  * own (campaign rivals, player tabs), and otherwise step like up/down.
  */
 function navigateDialog(dialog: HTMLDialogElement, direction: MenuDirection) {
+    // `typeof` so the selection harness can run this function alone.
+    if (typeof stepInGrid === 'function' && stepInGrid(dialog, direction)) return;
     const active = document.activeElement instanceof HTMLElement && dialog.contains(document.activeElement) ? document.activeElement : null;
     const step = direction === 'up' || direction === 'left' ? -1 : 1;
     if (active && (direction === 'left' || direction === 'right')) {
@@ -1533,26 +1549,45 @@ function onlineCue(match: OnlineMatch, id: UiSoundId) {
     if (played.has(id)) return;
     played.add(id); uiCue(id);
 }
-async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
+/** For half a second after a screen has changed nothing is pressed: a double tap must not press what comes next. */
+const pressGuard = createPressGuard(window);
+/** The browser's own question before a live online fight is closed or reloaded. */
+const leaveWarning = createLeaveWarning(onlineUnsettled);
+/** Play a friend and the player's record, once the hub says that it knows them (src/onlineMenu.ts). */
+const onlineMenu = createOnlineMenu({
+    setup: () => selection.getSetup(), choose: next => selection.setSetup(next), canPlay: canPlayFighter,
+    enter: plan => void queueOnline({ ...selection.getSetup(), mode: 'online-friend' }, undefined, plan),
+    ready: pick => online?.ready(pick), leave: () => { if (online) leaveOnline(online); },
+    usesPad: () => lastDevice === 'pad', guard: pressGuard, hubToken: () => hub?.sdk.getSession?.()?.token,
+});
+void hubLink.then(() => onlineMenu.connect());
+/** How long Rematch waits for the other player: friends may talk about it first. */
+const REMATCH_WAIT_MS = 30000, FRIEND_REMATCH_WAIT_MS = 120000;
+/** Look for an opponent, or for the last one again (`rematchOf`), or go into a friend's `room`. */
+async function queueOnline(setup: SelectionSetup, rematchOf?: string, room?: RoomPlan) {
     // A local fight still loading must not land on top of the online match, and Restart is for local rounds.
     leaveGeneration++; story.leaveStory(); $('reset').hidden = true;
     storyAnimation.clear();storyBoss=null;storyBossArt=null;bossStarts.length=0;confirmedKoInfo=null;
     // The last fight's result is over: left in place, it would hide every notice below, and a cancelled search would seem to go on.
     presentation = createRoundPresentation();
     if (online) { await online.leave(); online = null; }
-    const wager = setup.mode === 'online-wager';
+    const wager = setup.mode === 'online-wager', friends = setup.mode === 'online-friend';
     const match = new OnlineMatch({
         noHubText: NO_HUB_TEXT,
         hubToken: hub?.sdk.getSession?.()?.token,
         onPhase: (phase, detail) => {
             if (match !== online) return;
+            leaveWarning.update();
+            // A room that ends before its fight: the dialog over the fighter select says why.
+            if (room && !match.start) { if (phase === 'failed') { leaveOnline(match); onlineMenu.roomEnded(detail, match.outcome?.seat); } return; }
             if (phase === 'queued' && rematchOf) {
-                showOnlineOverlay('Rematch requested', 'Waiting for your opponent to choose Rematch too…', 'Waiting…', 'ONLINE', null);
+                showOnlineOverlay('Rematch requested', `Waiting for your ${friends ? 'friend' : 'opponent'} to choose Rematch too…${friends ? ' That can take up to 2 minutes.' : ''}`, 'Waiting…', 'ONLINE', null);
                 setTimeout(() => {
                     if (match !== online || match.phase !== 'queued') return;
                     void match.leave(); online = null;
-                    showOnlineOverlay('No rematch', 'Your opponent didn’t choose Rematch.', 'Find another opponent', 'ONLINE', () => void queueOnline(setup));
-                }, 30000);
+                    if (friends) showOnlineOverlay('No rematch', 'Your friend didn’t choose Rematch.', 'Play a friend again', 'ONLINE', () => { returnToSelection(); onlineMenu.openFriends(); });
+                    else showOnlineOverlay('No rematch', 'Your opponent didn’t choose Rematch.', 'Find another opponent', 'ONLINE', () => void queueOnline(setup));
+                }, friends ? FRIEND_REMATCH_WAIT_MS : REMATCH_WAIT_MS);
             }
             else if (phase === 'queued') showOnlineOverlay('Finding an opponent…', [wager ? 'Both players stake 10 Tickets; the winner takes 20. The hub verifies the result before paying.' : 'Looking for another player. Pick “Main menu” to stop searching.', onlineTitleNote(hub)].join(' ').trim(), 'Searching…', 'ONLINE', null);
             if (phase === 'failed') onlineCue(match, 'ui_connection_lost');
@@ -1563,7 +1598,12 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
             // After the KO, still waiting for the verdict: "Waiting for the hub" would never change.
             else if (phase === 'failed' && match.start && !match.outcome) showOnlineOverlay('Connection lost', `The hub connection dropped before the result arrived. The hub settles this match from its own simulation${match.start.wager ? ' and pays or refunds the stakes there' : ''}.`, 'Back to fighter select', match.start.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', returnToSelection);
         },
-        onStart: start => { if (match === online) void beginOnline(match, start.fighters as [FighterId, FighterId], start.stage, !!start.wager); },
+        onStart: start => {
+            if (match !== online) return;
+            // The room's dialog was open until now, and Ready may be pressed twice.
+            if (room) { onlineMenu.roomStarted(); selection.hide(); $('fight-view').hidden = false; }
+            void beginOnline(match, start.fighters as [FighterId, FighterId], start.stage, !!start.wager);
+        },
         onEvent: event => {
             if (match !== online) return;
             // A K.O. both inputs confirm: the announcer and the music director hear it through the snapshot.
@@ -1581,7 +1621,8 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string) {
             if (presentation.phase === 'result') showOnlineResult();
         },
     }, onlineInputDelay());
-    online = match;
+    online = match; match.friends = friends;
+    if (room) { await match.enterRoom(room); return; }
     selection.hide(); $('fight-view').hidden = false;
     showOnlineOverlay('Connecting to the hub…', '', 'Connecting…', 'ONLINE', null);
     await match.queue({ wager, fighter: setup.fighter, stage: setup.stage, rematchOf });
@@ -1593,7 +1634,8 @@ function announceTitle(match: OnlineMatch) {
 function leaveOnline(match: OnlineMatch) {
     // Between the K.O. and the hub's verdict: this page will not hear it any more, and a win counts all the same.
     if (match.confirmedKo && !match.outcome) announceTitle(match);
-    void match.leave(); online = null; stopHiddenClock();
+    if (match.start && !match.outcome) onlineMenu.fightLeft();
+    void match.leave(); online = null; stopHiddenClock(); leaveWarning.update();
 }
 /** The hub refused a fighter its player has not unlocked. Say whose and what to do; the button leads to the fighter select, where the advice stays readable. */
 function showDuelLock(fighter: FighterId, wager: boolean) {
@@ -1620,7 +1662,7 @@ function onlineFailureText(reason?: string) {
         input_mismatch: 'The hub’s record of the inputs differs from what one screen showed, so the match was cancelled. Any stakes held for it are refunded.',
         flood: 'The hub stopped the match: one connection sent far too many messages.',
     };
-    return known[reason ?? ''] ?? reason ?? 'Could not reach the hub.';
+    return known[reason ?? ''] ?? roomText(reason) ?? reason ?? 'Could not reach the hub.';
 }
 function showOnlineOverlay(title: string, copy: string, button: string, kicker: string, action: (() => void) | null) {
     showOverlay(title, copy, button, kicker);
@@ -1692,6 +1734,7 @@ function onlineOutcomeText(outcome: DuelOutcome, seat: number) {
         : outcome.reason === 'time_up' ? 'Time up: the hub decided on remaining health.' : 'The hub verified the result.';
     return how + tickets;
 }
+const shownResults = new WeakSet<OnlineMatch>();
 function showOnlineResult() {
     const match = online;
     if (!match?.start) return;
@@ -1703,8 +1746,11 @@ function showOnlineResult() {
     const title = winnerSeat === 2 ? 'Double knockout.' : winnerSeat === seat ? 'You win.' : winnerSeat === null || winnerSeat === undefined ? 'Match over.' : 'You lose.';
     showOnlineOverlay(title, outcome ? onlineOutcomeText(outcome, seat) : 'Waiting for the hub to confirm the result…', 'Rematch', match.start.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', () => {
         leaveOnline(match);
-        void queueOnline({ ...selection.getSetup(), mode: match.start?.wager ? 'online-wager' : 'online' }, match.matchId ?? undefined);
+        void queueOnline({ ...selection.getSetup(), mode: match.start?.wager ? 'online-wager' : match.friends ? 'online-friend' : 'online' }, match.matchId ?? undefined);
     });
+    // Drawn twice, at the K.O. and with the hub's verdict: only the first is new to the player.
+    if (!shownResults.has(match)) { shownResults.add(match); pressGuard.hold(); }
+    onlineMenu.fightEnded(match.friends);
 }
 let onlineStatusAt = 0;
 function updateOnlineStatus() {
