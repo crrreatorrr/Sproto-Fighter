@@ -61,7 +61,8 @@ const later = seconds => { for (let at = 0; at < seconds * 1000; at += qa.TICK_M
 /** The hub has said whether this page came with a party. Up to then the page ignores presses, for half a second at most. */
 const answered = async (made, page, user) => {
   for (const until = Date.now() + 30000; !calls(made, 'party.arrival', user).length; await page.waitForTimeout(50)) assert.ok(Date.now() < until, 'the page asks the hub about a party');
-  await page.waitForFunction(() => !window.__arriving(), null, { timeout: 30000 });
+  // On a slow computer the page has shown its waiting window meanwhile. The browser lets go of the focus in there a moment after it is closed.
+  await page.waitForFunction(() => { const dialog = document.getElementById('friend-dialog'); return !window.__arriving() && !dialog?.open && !dialog?.contains(document.activeElement); }, null, { timeout: 30000 });
 };
 /** From the fighter select, by this button and past the partner. */
 const pressPast = async (page, button) => {
