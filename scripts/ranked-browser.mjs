@@ -63,7 +63,7 @@ const checks = {
   async 'a guest is told to make an account'() {
     hub = qa.state.newHub();
     hub.ranking.guests.add('gast');
-    const gast = await qa.open('gast', { guest: true }), { page } = gast;
+    const gast = await qa.open('gast'), { page } = gast;
     await openRanked(gast);
     await says(page, part('notice'), /needs a hub account/);
     assert.equal(await text(page, part('sign-in')), 'Create account');
