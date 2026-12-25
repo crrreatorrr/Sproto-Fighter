@@ -36,14 +36,15 @@ export function createVersusScreen(host:HTMLElement,onFinish:()=>void,onSwap:()=
  swap.onclick=change;
  return {
   get isOpen(){return !root.hidden;},
-  show(player:PlayableFighterId,rival:PlayableFighterId,line?:string){
+  /** `worth`: the line says what the fight is worth, so it stands above Continue. */
+  show(player:PlayableFighterId,rival:PlayableFighterId,line?:string,worth=false){
    [player,rival].forEach((id,index)=>{
     const side=sides[index];side.name.textContent=ROSTER[id].name;side.card.setAttribute('data-fighter',id);
     side.image.alt=`${ROSTER[id].name} — original profile picture`;
     side.image.hidden=false;side.card.classList.remove('portrait-unavailable');
     side.image.src=portraitLarge(id);side.card.classList.toggle('is-paired',isPairedFighter(id));
    });
-   quote.hidden=!line;quote.textContent=line??'';
+   quote.hidden=!line;quote.textContent=line??'';root.classList.toggle('with-worth',worth);
    // Before the focus call, so main's generic focus click is chained into the slam. The director pairs it with mus_stinger_versus.
    uiSound('ui_versus_slam');suspend(false);root.hidden=false;skip.focus({preventScroll:true});
   },

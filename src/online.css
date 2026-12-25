@@ -47,6 +47,21 @@
 :is(.friend-keys, .friend-fighters) button:focus-visible { outline: 3px solid #ffffff; outline-offset: 1px; }
 .friend-spare { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; }
 
+#app #friend-dialog .friend-stage { display: flex; }
+#friend-dialog .friend-stage select { flex: 1 1 200px; min-width: 0; min-height: 44px; }
+
+/* The party goes on to another game: a card in the menu in front, on a row of its own. */
+#party-card { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 14px; border: 2px solid #ffdb49; background: #13101ff5; color: #f6efd2; text-align: left; }
+#party-card[hidden] { display: none; }
+#party-card p { flex: 1 1 180px; margin: 0; font-size: 14px; line-height: 1.3; }
+#party-card div { flex: none; display: flex; gap: 8px; }
+#app#app #party-card button { margin: 0; min-height: 44px; padding: 4px 28px; font-size: 13px; line-height: 1.2; white-space: nowrap; }
+#party-card[data-place=select] { flex: none; align-self: center; width: 100%; max-width: 620px; margin-bottom: 6px; padding-block: 5px; }
+#party-card[data-place=overlay] { margin: 0 auto 10px; max-width: 520px; }
+#party-card[data-place=story] { position: sticky; z-index: 5; top: 0; margin: 0 0 10px; }
+/* The story map has no height to spare: the card takes the place of the fighter's words, and the next fight stays in sight. */
+#journey-dialog:has(.campaign):has(#party-card:not([hidden])) #journey-copy { display: none; }
+
 /* The keyboard of a phone or tablet is open: the field stays in the part of the screen that can be seen. */
 #app#app #friend-dialog.typing { top: calc(var(--seen-top, 0px) + 4px); bottom: auto; margin-block: 0; height: auto; max-height: calc(var(--seen-height, 100dvh) - 8px); display: flex; flex-direction: column; }
 #app#app #friend-dialog.typing > .dialog-top, #friend-dialog.typing .friend-or { display: none; }

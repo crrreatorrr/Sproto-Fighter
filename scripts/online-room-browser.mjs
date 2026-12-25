@@ -5,52 +5,14 @@ import assert from 'node:assert/strict';
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch { console.log('SKIP: playwright not installed.'); process.exit(0); }
 const { duelHub } = await import('./lib/duel-hub-pages.mjs');
+const { look, part, text, seen, says, settle, PAD, steer } = await import('./lib/duel-page-steps.mjs');
 const only = process.argv[2];
 const PHONES = [[320, 568], [568, 320], [667, 375], [390, 844]];
 const LONG = 'WWWWWWWWWWWWWWWWWWWWWWWW';
 
-/** Runs in the page: what is wrong with the screen as it stands, for a finger or a mouse. */
-function look() {
-  const found = [], wide = innerWidth, tall = innerHeight;
-  const scope = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('#overlay:not([hidden])') ?? document.getElementById('app');
-  const name = el => `${el.id || el.dataset.part || el.className || el.tagName} "${(el.textContent || '').trim().slice(0, 24)}"`;
-  const outer = scope.getBoundingClientRect(), before = scope.scrollTop;
-  if (scope.matches('dialog') && (outer.left < -.5 || outer.top < -.5 || outer.right > wide + .5 || outer.bottom > tall + .5)) found.push(`the dialog leaves the screen: ${[outer.left, outer.top, outer.right, outer.bottom].map(Math.round)}`);
-  if (scope.matches('dialog') && scope.scrollWidth > scope.clientWidth + 1) found.push('the dialog scrolls sideways');
-  const scrolls = el => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return true; return false; };
-  // The fighter select and the result screen have checks of their own: here only what this feature adds to them.
-  const mine = scope.matches('dialog') ? 'button, input' : '#duel-record, #mode, #start-fight, #overlay-fighter, #start, #overlay-select';
-  for (const el of scope.querySelectorAll(mine)) {
-    if (!el.getClientRects().length || el.closest('[hidden]')) continue;
-    if (scrolls(el)) el.scrollIntoView({ block: 'nearest' });
-    const r = el.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
-    if (r.height < 43.5 && (matchMedia('(pointer: coarse)').matches || !['mode', 'overlay-select'].includes(el.id))) found.push(`${name(el)} is ${Math.round(r.height)}px tall`);
-    if (el.matches('button') && el.scrollWidth > el.clientWidth + 2) found.push(`${name(el)} cuts its label off`);
-    if (r.left < -1 || r.top < -1 || r.right > wide + 1 || r.bottom > tall + 1) found.push(`${name(el)} is off the screen: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
-    const top = document.elementFromPoint(x, y);
-    if (!el.disabled && top && !el.contains(top) && !top.contains(el)) found.push(`${name(el)} lies under ${name(top)}`);
-  }
-  if (scope.matches('dialog')) for (const el of scope.querySelectorAll('p, h2, span, strong, em, label')) {
-    if (!el.textContent.trim() || !el.getClientRects().length) continue;
-    const r = el.getBoundingClientRect();
-    if (r.left < outer.left - 1 || r.right > outer.right + 1 || el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== 'inline') found.push(`${name(el)} runs out of the dialog`);
-    if (parseFloat(getComputedStyle(el).fontSize) < 12) found.push(`${name(el)} is too small to read`);
-  }
-  // As the player had it: what has the focus is in sight again.
-  scope.scrollTop = before;
-  return found;
-}
-
 const qa = await duelHub(chromium);
 const problems = [];
 let hub = qa.state.hub;
-const part = name => `#friend-dialog [data-part=${name}]`;
-const text = (page, selector) => page.evaluate(s => document.querySelector(s)?.textContent ?? null, selector);
-const seen = (page, selector) => page.waitForFunction(s => { const el = document.querySelector(s); return !!el && !el.closest('[hidden]') && el.getClientRects().length > 0; }, selector, { timeout: 30000 });
-const says = (page, selector, pattern, timeout = 30000) => page.waitForFunction(([s, source]) => new RegExp(source).test(document.querySelector(s)?.textContent ?? ''), [selector, pattern.source], { timeout })
-  .catch(async () => assert.match(String(await text(page, selector)), pattern));
-/** Longer than the half second in which a new screen ignores presses. */
-const settle = page => page.waitForTimeout(650);
 const warns = page => page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; });
 async function check(page, screen, sizes = null) {
   for (const [width, height] of sizes ?? [null].map(() => { const { width, height } = page.viewportSize(); return [width, height]; })) {
@@ -92,43 +54,13 @@ const roomOf = id => [...hub.matches.values()].filter(match => match.room && mat
 
 /** Ten duels and more of `one`, with the longest name an account can have, and one whose account is gone. */
 const manyDuels = one => { const reasons = ['verified', 'forfeit', 'time_up', 'draw']; return Array.from({ length: 21 }, (_, i) => ({ players: [one, 'bea'], names: [one, i === 1 ? '' : i % 3 ? 'bea' : LONG], fighters: ['rivet', 'vaudream'], winner: reasons[i % 4] === 'draw' ? null : i % 2, reason: reasons[i % 4], mode: ['quick', 'room', 'wager'][i % 3], seconds: 20 + i * 13, at: Date.now() - i * 7e6 })); };
-/** Runs in the page before the game: a controller whose pressed button is `window.__pad`. */
-const PAD = () => { navigator.getGamepads = () => [{ id: 'QA pad', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === window.__pad, touched: false, value: i === window.__pad ? 1 : 0 })) }]; };
-const BUTTON = { yes: 0, back: 1, start: 9, up: 12, down: 13, left: 14, right: 15 };
-const KEY = { yes: 'Enter', back: 'Escape', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
-/** A player who uses only `by`: touch, keys or pad. The last two go from control to control, and the one they press must be in sight. */
-function steer({ page }, by) {
-  const push = async (...names) => { for (const name of names) if (by === 'keys') await page.keyboard.press(KEY[name]); else for (const down of [BUTTON[name], null]) await page.evaluate(b => new Promise(done => { window.__pad = b; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 20))); }), down); };
-  const at = selector => page.evaluate(s => !!document.activeElement?.matches(s), selector);
-  const go = async (selector, ...ways) => {
-    for (const way of ways) for (let i = 0; i < 60 && !(await at(selector)); i++) await push(way);
-    const seen = await page.evaluate(() => { const el = document.activeElement, r = el.getBoundingClientRect(), top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return [el.id || el.dataset.part || el.className || el.tagName, r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1 && !!top && el.contains(top)]; });
-    assert.ok(await at(selector), `${by} reaches ${selector}, not ${seen[0]}`);
-    assert.ok(seen[1], `${by}: ${selector} is in sight`);
-  };
-  /** The letters of the code by rows and columns, for a player without a keyboard. */
-  const spell = async code => {
-    for (const [i, letter] of [...code].entries()) {
-      const where = () => page.evaluate(letter => { const keys = [...document.querySelectorAll('.friend-keys button')], top = keys[0].getBoundingClientRect().top; return [keys.indexOf(document.activeElement), keys.findIndex(key => key.textContent === letter), keys.filter(key => Math.abs(key.getBoundingClientRect().top - top) < 5).length]; }, letter);
-      let steps = 0;
-      for (let [from, to, columns] = await where(); from !== to; [from, to, columns] = await where()) {
-        assert.ok(from >= 0 && steps++ < 40, `${by} reaches ${letter}`);
-        await push(from - to >= columns ? 'up' : to - from >= columns ? 'down' : from > to ? 'left' : 'right');
-      }
-      await push('yes');
-      assert.equal(await page.inputValue('#friend-code'), code.slice(0, i + 1));
-    }
-  };
-  return { push, go, spell, press: async (selector, ...ways) => { if (by === 'touch') { await page.tap(selector); return; } await go(selector, ...ways); await push('yes'); } };
-}
-
 const checks = {
   async 'an older hub keeps the old menu'() {
     hub = qa.state.newHub({ rooms: false, records: false });
     const ada = await qa.open('ada'), { page } = ada;
-    // The page has asked for both, and been told that there is no such call.
-    for (let i = 0; i < 100 && hub.calls.length < 3; i++) await page.waitForTimeout(100);
-    assert.deepEqual(hub.calls.map(call => call.id).sort(), ['fighter.record', 'fighter.room_create', 'fighter.room_join']);
+    // The page has asked for all of it, and been told that there is no such call.
+    for (let i = 0; i < 100 && hub.calls.length < 4; i++) await page.waitForTimeout(100);
+    assert.deepEqual(hub.calls.map(call => call.id).sort(), ['fighter.ranked_check', 'fighter.record', 'fighter.room_create', 'fighter.room_join']);
     await page.waitForTimeout(500);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#mode option')].map(option => option.value)), ['cpu', 'tutorial', 'dummy', 'guard', 'training', 'versus', 'online', 'online-wager']);
     await page.selectOption('#mode', 'online');

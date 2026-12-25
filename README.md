@@ -389,6 +389,7 @@ bands that must fall as difficulty rises.
 npm run check      # TypeScript
 npm run test:all   # vitest, then every check under scripts/ in parallel
 npm run test:fast  # the same without the four slow roster-wide audits
+node scripts/run-all.mjs --part 1/2  # one half of them (CI runs each half on its own machine)
 node scripts/run-all.mjs throw duo   # only checks whose name matches; a check that skips itself says SKIP
 QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   # one fixed dev-server port per worker
 ```
@@ -398,7 +399,9 @@ game on emulated phones with several fingers (`scripts/lib/touch-phone.mjs`),
 `online-locked-browser` walks through a duel the hub cancels with `fighter_locked`,
 and `account-browser` signs in, answers the question about this device's progress,
 puts an item on, lets the hub session end and wins the online title, all against the
-SDK's mock hub.
+SDK's mock hub. `online-room-browser` plays a whole room duel with two pages, and
+`party-browser` brings two friends of a party into one, both against a stand-in for
+the hub's duels (`tests/fake-duel-hub.ts`).
 
 GitHub Actions runs the typecheck, vitest, the build and every check on each
 push to main and each pull request. Two checks guard art loading:
@@ -447,9 +450,28 @@ a result the server verified. Tickets have no real-money value.
   minutes, the code waits ten minutes for the friend, and afterwards both have two
   minutes to be ready. After the fight **Change fighter** and **Rematch →** keep
   the two together (`src/friendDialog.ts`, `src/net/duelRoom.ts`).
+- Two friends of a party who travel from the hub's plaza to this game meet in one
+  room by themselves, without a code. The page shows a waiting line with **Play
+  alone** until it is in. Whoever started the trip chooses the stage. Both have two
+  minutes to be there, then two to be ready; before both were there, and after a
+  reload, the page cannot know how much is left and shows no number. Joining does
+  not touch the saved campaign, and a fight that has begun is only left after a
+  question. A page opened without the hub, a guest, or a hub without parties sees
+  none of this and waits for nothing (`src/hub/party.ts`, `src/net/partyEntry.ts`).
+- When the party travels on to another game, a card on the next menu or pause says
+  so: **Go** leaves through **Return to hub**, which saves first, and **Stay here**
+  tells the party. It never opens over a running round (`src/hub/partyCard.ts`).
 - With an online mode chosen, the fighter select shows the player's online record;
   it opens the last ten duels (`src/recordDialog.ts`). The hub keeps the record.
   Both appear only when the hub knows them (`src/onlineMenu.ts`).
+- **Online · Ranked duel** shows the player's rating and the number of rated duels,
+  finds the next player who waits, and says on the card before the fight what a win,
+  a draw and a loss are worth. After it come the change and the new rating, or why
+  nothing changed. Two players on the same network play without a rating. There is no
+  rematch, only **Next opponent**, and no Tickets or title. A guest is asked to sign
+  in. The entry appears only when the hub says that ranked is on for this player
+  (`src/rankedMenu.ts`, `src/net/ranked.ts`, `src/net/rankedDuel.ts`;
+  `scripts/ranked-browser.mjs` plays it against a stand-in hub).
 - The status line shows the link (DIRECT or RELAYED), ping and rollback frames.
 - Only the five Relic fighters depend on the hub account. When the hub cancels a
   duel because a player has not unlocked their pick (`fighter_locked`), the game
