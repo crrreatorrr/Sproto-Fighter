@@ -17,8 +17,8 @@ export async function duelHub(chromium, setup = {}) {
     let due = Date.now();
     clock = setInterval(() => { for (; due <= Date.now(); due += TICK_MS) state.hub.step(); }, TICK_MS / 2);
 
-    /** One player's page, with these `recruits` of the story to choose from. `drop()` cuts its connection, `offline` keeps new ones from opening, `loseJoin` breaks it once between a join and its answer. */
-    async function open(id, { name = id, width = 1280, height = 720, touch = false, query = '', script, recruits = [] } = {}) {
+    /** One player's page, with these `recruits` of the story to choose from, or as a `guest` of the hub. `drop()` cuts its connection, `offline` keeps new ones from opening, `loseJoin` breaks it once between a join and its answer. */
+    async function open(id, { name = id, width = 1280, height = 720, touch = false, query = '', script, recruits = [], guest = false } = {}) {
       const context = await browser.newContext({ viewport: { width, height }, screen: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
       const errors = [], sockets = new Set();
       const token = `e30.${Buffer.from(JSON.stringify({ uid: id, usn: name, exp: 4102444800 })).toString('base64url')}.sig`;
@@ -49,7 +49,8 @@ export async function duelHub(chromium, setup = {}) {
         if (player.offline || state.hub.silent) return route.abort().catch(() => {});
         const call = decodeURIComponent(new URL(request.url()).pathname.split('/').pop());
         // The rest of the hub, which this check does not need, answers nothing in particular.
-        const { status, body } = call.startsWith('fighter.') ? state.hub.rpc(id, call, JSON.parse(request.postData() || '"{}"')) : { status: 200, body: { payload: '{}' } };
+        const known = call.startsWith('fighter.') || (call === 'leaderboard.top' && state.hub.setup.ranked);
+        const { status, body } = known ? state.hub.rpc(id, call, JSON.parse(request.postData() || '"{}"')) : { status: 200, body: guest && call === 'profile.get' ? { features: ['identity.v1'], account: { name, guest: true } } : { payload: '{}' } };
         return route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
       });
       await context.routeWebSocket(/:7350\//, ws => {

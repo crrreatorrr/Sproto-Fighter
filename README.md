@@ -448,6 +448,14 @@ a result the server verified. Tickets have no real-money value.
 - With an online mode chosen, the fighter select shows the player's online record;
   it opens the last ten duels (`src/recordDialog.ts`). The hub keeps the record.
   Both appear only when the hub knows them (`src/onlineMenu.ts`).
+- **Online · Ranked duel** shows the player's rating and the number of rated duels,
+  finds the next player who waits, and says on the card before the fight what a win,
+  a draw and a loss are worth. After it come the change and the new rating, or why
+  nothing changed. Two players on the same network play without a rating. There is no
+  rematch, only **Next opponent**, and no Tickets or title. A guest is asked to sign
+  in. The entry appears only when the hub says that ranked is on for this player
+  (`src/rankedMenu.ts`, `src/net/ranked.ts`, `src/net/rankedDuel.ts`;
+  `scripts/ranked-browser.mjs` plays it against a stand-in hub).
 - The status line shows the link (DIRECT or RELAYED), ping and rollback frames.
 - Only the five Relic fighters depend on the hub account. When the hub cancels a
   duel because a player has not unlocked their pick (`fighter_locked`), the game
