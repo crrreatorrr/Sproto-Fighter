@@ -58,8 +58,8 @@ export interface PartyDialog {
   readonly asking: boolean;
   /** The waiting line, with Play alone. */
   wait(title: string, text: string, alone: () => void): void;
-  /** The player is in the middle of something: go to the party, or stay with it? */
-  ask(title: string, text: string): Promise<boolean>;
+  /** The player is in the middle of something: go to the party, or stay with it? Null: closed before there was an answer. */
+  ask(title: string, text: string): Promise<boolean | null>;
   /**
    * Into the party's room. It resolves once this page is in it and no fight runs there yet, and rejects with the
    * reason. From then on the room is like one with a code.
@@ -67,9 +67,9 @@ export interface PartyDialog {
   enter(to: PartyRoom): Promise<void>;
   /** Out of a room that the player is not in yet. */
   drop(): void;
-  /** Why there is no duel with the party. */
-  over(text: string): void;
-  /** Nothing to wait for: the menu is in front again. */
+  /** Why there is no duel with the party. `then` runs when the player has read it. */
+  over(text: string, then?: () => void): void;
+  /** Nothing to wait for and nothing to answer: what was there before is in front again. */
   close(): void;
 }
 export interface RoomState { note: RoomNote; view: RoomView; entered: boolean; ready: boolean; party?: Pick<PartyRoom, 'again'> }
@@ -454,7 +454,13 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
   // A phone's own Back can close it all the same.
   dialog.addEventListener('close', () => {
     if (dialog.open || (!room && page === 'home' && !busy)) return;
-    if (page === 'party') { const no = trip?.no[1]; page = 'home'; no?.(); }
+    if (page === 'party') {
+      const no = trip?.no[1];
+      page = 'home';
+      no?.();
+      // It can lead back into a friend's room, which opens the dialog again.
+      if (dialog.open) return;
+    }
     if (room) leave();
     close();
   });
@@ -480,8 +486,10 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
     else if (!dialog.open) open('party', focus);
     else show('party', focus);
   }
+  let answer: ((go: boolean | null) => void) | null = null;
   /** Away from the page about the party, to the room with a code that was open under it, or to the menu. */
   function closeParty() {
+    answer?.(null);
     trip = line = null;
     if (page !== 'party') return;
     if (room) show('room'); else close();
@@ -491,12 +499,11 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
     room = partyRoom = null;
     if (page !== 'party' && line && dialog.open) tell(line);
   }
-  let answer: ((go: boolean) => void) | null = null;
   const party: PartyDialog = {
     get isOpen() { return dialog.open && page === 'party'; },
     get asking() { return answer !== null; },
     wait(title, text, alone) { line = { title, text, no: ['Play alone', alone] }; tell(line); },
-    ask: (title, text) => new Promise<boolean>(done => {
+    ask: (title, text) => new Promise<boolean | null>(done => {
       answer = go => { answer = null; done(go); };
       tell({ title, text, yes: ['Join the duel', () => answer?.(true)], no: ['Play alone', () => answer?.(false)] });
     }),
@@ -506,10 +513,10 @@ export function createFriendDialog(dialog: HTMLDialogElement, hooks: FriendHooks
       return mine.done;
     },
     drop() { if (!entry?.open) return; entry.refuse('match_ended'); turnedAway(); hooks.leave(); },
-    over(text) {
-      answer = null;
+    over(text, then) {
+      answer?.(null);
       uiSound('ui_connection_lost');
-      tell({ title: 'Your party', text, no: ['Continue', closeParty] }, button('no'));
+      tell({ title: 'Your party', text, no: ['Continue', () => { closeParty(); then?.(); }] }, button('no'));
     },
     close: closeParty,
   };

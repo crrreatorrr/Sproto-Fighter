@@ -58,7 +58,9 @@ async function open(tab: MockPage) {
   const seen = { lines: [] as string[], views: [] as RoomView[], starts: [] as DuelStart[], over: [] as string[], cleared: 0, paused: 0, held: 0, freed: 0, went: 0, noTrip: 0, picks: [] as unknown[], again: [] as boolean[] };
   const page = {
     link, seen, doing: 'title' as Doing, place: 'select' as CardPlace | null, room: null as RoomDuel | null,
-    screen: '' as '' | 'wait' | 'ask' | 'over' | 'room', alone: () => {}, answer: (_go: boolean) => {}, leave: () => {},
+    screen: '' as '' | 'wait' | 'ask' | 'over' | 'room', alone: () => {}, answer: (_go: boolean | null) => {}, read: () => {}, leave: () => {},
+    /** The player is asked by the browser whether to leave, and stays. */
+    stays: false,
   };
   let entry: PartyEntry | null = null, at: PartyRoom | null = null;
   const show = (screen: typeof page.screen, text: string) => { page.screen = screen; if (text && seen.lines.at(-1) !== text) seen.lines.push(text); };
@@ -78,7 +80,8 @@ async function open(tab: MockPage) {
       get isOpen() { return ['wait', 'ask', 'over'].includes(page.screen); },
       get asking() { return page.screen === 'ask'; },
       wait: (_title, text, alone) => { page.alone = alone; show('wait', text); },
-      ask: (_title, text) => new Promise(done => { show('ask', text); page.answer = go => { page.screen = ''; done(go); }; }),
+      // As the real one: the question stays on the screen until something takes its place.
+      ask: (_title, text) => new Promise(done => { show('ask', text); page.answer = done; }),
       enter(to) {
         const mine = entry = new PartyEntry(), { client, session } = hubDuelSession(null, 'http://127.0.0.1:7350', 'defaultkey', link.sdk.getSession!()!.token)!;
         at = to;
@@ -92,10 +95,10 @@ async function open(tab: MockPage) {
         return mine.done;
       },
       drop() { if (!entry?.open) return; entry.refuse('match_ended'); drop(); },
-      over: text => show('over', text),
-      close: () => { if (page.screen !== 'room') page.screen = ''; },
+      over: (text, then) => { page.answer(null); page.read = () => { page.screen = ''; then?.(); }; show('over', text); },
+      close: () => { page.answer(null); if (page.screen !== 'room') page.screen = ''; },
     },
-    doing: () => page.doing, pause: () => { seen.paused++; }, clear: () => { seen.cleared++; page.doing = 'title'; }, cardPlace: () => page.place,
+    doing: () => page.doing, pause: () => { seen.paused++; }, clear: () => { if (page.stays) return false; seen.cleared++; page.doing = 'title'; return true; }, cardPlace: () => page.place,
     goToHub: () => { seen.went++; }, visitId: () => pageHub(() => link.sdk.getSession!()?.token).visitId(), pick: () => ({ fighter: 'rivet', stage: 'dojo' }), choose: pick => { seen.picks.push({ fighter: pick.fighter, stage: pick.stage }); },
     hold: () => { seen.held++; return () => { seen.freed++; }; }, noTrip: () => { seen.noTrip++; }, store: tab.env.session as Storage,
   });
@@ -242,6 +245,31 @@ describe('a player who has no duel to go to', () => {
   });
 });
 
+describe('a hub that never answers', () => {
+  async function silent() {
+    mock = createMockHub();
+    const tab = mock.page(GAME, { hash: await mock.enter(GAME) });
+    mock.fail('party.arrival', 'offline', 99);
+    const ada = await open(tab);
+    await pass(35_000);
+    expect(ada.page.screen).toBe('over');
+    expect(ada.seen.lines.at(-1)).toMatch(/^The hub did not answer\./);
+    expect(ada.seen.noTrip).toBe(0);
+    return ada;
+  }
+  it('the game goes on as after coming alone, once the player has read that', async () => {
+    const ada = await silent();
+    ada.page.read();
+    expect(ada.seen.noTrip).toBe(1);
+  });
+  it('but not over something that the player has begun', async () => {
+    const ada = await silent();
+    ada.page.doing = 'menu';
+    ada.page.read();
+    expect(ada.seen.noTrip).toBe(0);
+  });
+});
+
 describe('a trip that does not lead into a duel', () => {
   it('is told once in this game’s own words, and not again after a reload', async () => {
     const { page } = await trip('ended');
@@ -249,6 +277,7 @@ describe('a trip that does not lead into a duel', () => {
     await pass(500);
     expect(ada.seen.lines).toEqual(['The room of your party is closed.']);
     expect(ada.page.screen).toBe('over');
+    ada.page.read();
     expect(ada.seen.noTrip).toBe(0);
     const again = await open(page.reload());
     await pass(500);
@@ -326,6 +355,49 @@ describe('on the way into the room', () => {
     expect(bodies('party.arrived')).toEqual([{ travelId, ok: false, code: 'rt_connect_failed' }]);
     expect(ada.page.screen).toBe('over');
     expect(ada.seen.lines.at(-1)).toMatch(/Check your connection/);
+  });
+
+  it('after a minute without any network a reload tries again: the hub has not heard that the place is free', async () => {
+    const { page, travelId } = await trip();
+    WireSocket.cut.add('player-1');
+    mock!.fail('party.arrived', 'offline', 99);
+    const ada = await open(page);
+    await pass(66_000);
+    expect(ada.page.screen).toBe('over');
+    expect(ada.seen.lines.at(-1)).toMatch(/Check your connection/);
+    WireSocket.cut.clear();
+    mock!.fail('party.arrived', 'offline', 0);
+    const again = await open(page.reload());
+    await pass(3000);
+    expect(again.view()?.inside).toBe(true);
+    expect(bodies('party.arrived').at(-1)).toEqual({ travelId, ok: true });
+  });
+
+  it('and once the hub has heard it, a reload does not say the same again', async () => {
+    const { page } = await trip();
+    WireSocket.cut.add('player-1');
+    await open(page);
+    await pass(64_000);
+    WireSocket.cut.clear();
+    const again = await open(page.reload());
+    await pass(3000);
+    expect(again.seen).toMatchObject({ lines: [], views: [], noTrip: 1 });
+  });
+
+  it('a room that closed while this page was away: no word about a fight, which nobody began', async () => {
+    const { page, others } = await trip();
+    const ada = await open(page);
+    await open(others[0]);
+    await pass(1500);
+    WireSocket.cut.add('player-1');
+    socketsOf('player-1').forEach(socket => socket.drop());
+    await pass(500);
+    [...duels.matches.values()][0].cancel('join_timeout');
+    await pass(1000);
+    WireSocket.cut.clear();
+    await pass(4000);
+    expect(ada.page.screen).toBe('over');
+    expect(ada.seen.lines.at(-1)).toBe('The room of your party is closed.');
   });
 
   it('a room that is over before the page is in it is asked for anew, and the place is not given back', async () => {
@@ -451,6 +523,46 @@ describe('Play alone', () => {
     expect(ada.page.screen).toBe('');
   });
 
+  it('between two tries: a fight that is begun then goes on, and nobody is asked about the duel again', async () => {
+    const { page, travelId } = await trip();
+    WireSocket.cut.add('player-1');
+    const ada = await open(page);
+    while (ada.page.room || !ada.seen.views.length) await pass(TICK_MS);
+    ada.page.alone();
+    ada.page.doing = 'loading';
+    await pass(3000);
+    ada.page.doing = 'fight';
+    ada.party.frame();
+    await pass(10_000);
+    expect(ada.seen).toMatchObject({ lines: ['Going into the duel with Player 2…'], paused: 0 });
+    expect(ada.page.screen).toBe('');
+    expect(ada.party.arriving).toBe(false);
+    expect(bodies('party.stay')).toEqual([{ travelId }]);
+    expect(bodies('party.arrived')).toEqual([]);
+  });
+
+  it('when no trip is known the game goes on as after coming alone, once', async () => {
+    mock = createMockHub();
+    const tab = mock.page(GAME, { hash: await mock.enter(GAME) });
+    mock.fail('party.arrival', 'offline', 1);
+    const ada = await open(tab);
+    await pass(700);
+    expect(ada.seen).toMatchObject({ lines: ['Asking the hub how you came here…'], noTrip: 0 });
+    ada.page.alone();
+    expect(ada.seen.noTrip).toBe(1);
+    await pass(8000);
+    expect(ada.seen.noTrip).toBe(1);
+  });
+
+  it('and with a trip it does not: the player came for something else', async () => {
+    const { page } = await trip('wait');
+    const ada = await open(page);
+    await pass(1000);
+    ada.page.alone();
+    await pass(8000);
+    expect(ada.seen.noTrip).toBe(0);
+  });
+
   it('leaving the room by its own button is the same, and a reload does not lead back', async () => {
     const { page, others } = await trip();
     const bea = await open(others[0]), ada = await open(page);
@@ -492,6 +604,51 @@ describe('a player who has begun something already', () => {
     await pass(1500);
     expect(ada.seen.cleared).toBeGreaterThan(0);
     expect(ada.view()?.inside).toBe(true);
+  });
+
+  it('a search that finds somebody takes the question away, and that fight is not given up', async () => {
+    const { page, travelId } = await trip('wait');
+    const ada = await open(page);
+    ada.page.doing = 'fight';
+    await pass(13_000);
+    expect(ada.page.screen).toBe('ask');
+    ada.party.frame();
+    expect(ada.page.screen).toBe('ask');
+    ada.page.doing = 'online';
+    ada.party.frame();
+    expect(ada.page.screen).toBe('');
+    await pass(25_000);
+    expect(ada.seen).toMatchObject({ cleared: 0, views: [], paused: 1 });
+    expect(bodies('party.arrived')).toEqual([{ travelId, ok: false, code: 'already_in_match' }]);
+    expect(ada.page.screen).toBe('');
+  });
+
+  it('a question that was taken away is not a yes', async () => {
+    const { page } = await trip('wait');
+    const ada = await open(page);
+    ada.page.doing = 'fight';
+    await pass(13_000);
+    ada.page.doing = 'online';
+    ada.party.frame();
+    // That fight is over at once, and the player has begun another one.
+    ada.page.doing = 'fight';
+    await pass(1000);
+    expect(ada.seen).toMatchObject({ cleared: 0, views: [], paused: 1 });
+    await pass(2000);
+    expect(ada.page.screen).toBe('ask');
+    expect(ada.seen.paused).toBe(2);
+  });
+
+  it.each([['somebody is found in the same moment', { doing: 'online' }], ['the player does not want to leave after all', { stays: true }]] as const)('yes does not lead away when %s', async (_name, then) => {
+    const { page } = await trip('wait');
+    const ada = await open(page);
+    ada.page.doing = 'fight';
+    await pass(13_000);
+    Object.assign(ada.page, then);
+    ada.page.answer(true);
+    await pass(1500);
+    expect(ada.seen).toMatchObject({ cleared: 0, views: [] });
+    expect(ada.page.screen).toBe('');
   });
 
   it('who does not answer for a minute stays where they are', async () => {

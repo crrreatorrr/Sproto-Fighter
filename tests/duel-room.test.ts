@@ -369,6 +369,17 @@ describe('the way into the room of a party', () => {
     expect(page.ends).toEqual([]);
     expect(page.views.at(-1)).toEqual({ inside: true, other: null });
   });
+  it.each([['is over by then', (match: { cancel(reason: string): void }) => match.cancel('join_timeout'), 'match_ended'], ['is not there any more', () => { hub.matches.clear(); }, 'match_not_found'], ['is for others by then', (match: { players: string[] }) => { match.players[0] = 'cy'; }, 'not_a_player']] as const)('and when the room %s, the end is not called a fight', async (_name, close, reason) => {
+    const match = hub.partyRoom(['ada', 'bea']), page = come('ada', match.id);
+    await pass(hub, 200);
+    WireSocket.cut.add('ada');
+    socketsOf('ada')[0].drop();
+    await pass(hub, 200);
+    close(match);
+    WireSocket.cut.clear();
+    await pass(hub, 2000);
+    expect(page.ends).toEqual([reason]);
+  });
   it('and somebody taken out of the party stays until they leave', async () => {
     const match = hub.partyRoom(['ada', 'bea']), ada = come('ada', match.id), bea = come('bea', match.id);
     await pass(hub, 200);

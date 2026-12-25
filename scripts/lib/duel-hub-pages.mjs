@@ -13,8 +13,9 @@ export async function duelHub(chromium, setup = {}) {
     const [{ FakeDuelHub, TICK_MS, OP }, game, { SIM_VERSION }] = await Promise.all(['/tests/fake-duel-hub.ts', '/src/net/serverEntry.ts', '/src/net/simVersion.ts'].map(file => server.ssrLoadModule(file)));
     browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
     const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
-    // `slow`: a promise that every answer of the mock waits for.
-    const state = { hub: null, mock: null, slow: null, newHub: options => { state.hub = new FakeDuelHub({ sim: SIM_VERSION, fighters: game.PLAYABLE_FIGHTERS, game, ...setup, ...options }); return state.hub; } };
+    // `slow`: a promise that every answer of the mock waits for. `slowCalls`: the same for single calls, by their name.
+    // `unlisted`: the hub's list of what it can do has no parties in it, as in a moment in which it cannot read a switch.
+    const state = { hub: null, mock: null, slow: null, slowCalls: {}, unlisted: false, newHub: options => { state.hub = new FakeDuelHub({ sim: SIM_VERSION, fighters: game.PLAYABLE_FIGHTERS, game, ...setup, ...options }); return state.hub; } };
     state.newHub();
     /** Two friends whose party has just gone to this game: `{ page, others, travelId, hub }`, as in the SDK's mock. */
     const trip = async options => {
@@ -32,6 +33,7 @@ export async function duelHub(chromium, setup = {}) {
         if (path.endsWith('/authenticate/custom')) return { status: 200, body: await client.authenticateCustom(body.id, false, body.vars) };
         if (path.endsWith('/session/refresh')) return { status: 200, body: await client.sessionRefresh(body.token) };
         const call = decodeURIComponent(path.split('/').pop()), answer = await client.rpc(call, body, { token });
+        if (state.unlisted && Array.isArray(answer?.features)) answer.features = answer.features.filter(feature => feature !== 'party.v1');
         // The hub may name another pause between two signs of life: a check need not wait 45 s for the next one.
         return { status: 200, body: call === 'social.beat' ? { ...answer, nextMs: 1500 } : answer };
       } catch (error) {
@@ -44,7 +46,8 @@ export async function duelHub(chromium, setup = {}) {
 
     /**
      * One player's page, opened with the hub's `hash` when the mock is the hub, and with these `recruits` of the story to
-     * choose from. `drop()` cuts its connection, `offline` keeps new ones from opening, `loseJoin` breaks it once between
+     * choose from. `drop()` cuts its connection, `offline` keeps new ones from opening, `noSocket`
+     * only its realtime ones (`refused` counts them), `loseJoin` breaks it once between
      * a join and its answer.
      */
     async function open(id, { name = id, width = 1280, height = 720, touch = false, query = '', script, recruits = [], hash = null } = {}) {
@@ -53,7 +56,7 @@ export async function duelHub(chromium, setup = {}) {
       const token = `e30.${Buffer.from(JSON.stringify({ uid: id, usn: name, exp: 4102444800 })).toString('base64url')}.sig`;
       const session = { game: 'sproto-fighter', playerId: id, ranked: false, sid: id, token, effects: {}, relics: [], ticketsCapLeft: 0 };
       const player = {
-        id, context, errors, offline: false, loseJoin: false,
+        id, context, errors, offline: false, noSocket: false, refused: 0, loseJoin: false,
         drop: async () => { for (const socket of [...sockets]) { sockets.delete(socket); socket.gone(); await socket.ws.close().catch(() => {}); } },
         page: null,
         /** Another page of the same player, or the same tab loaded anew (`page.reload()` keeps the tab's own storage). */
@@ -79,6 +82,7 @@ export async function duelHub(chromium, setup = {}) {
         const call = decodeURIComponent(new URL(request.url()).pathname.split('/').pop());
         if (hash !== null && !call.startsWith('fighter.')) {
           await state.slow;
+          await state.slowCalls[call];
           const answer = await fromMock(new URL(request.url()).pathname, (request.headers().authorization ?? '').replace(/^Bearer /, ''), JSON.parse(request.postData() || '{}'));
           return answer ? route.fulfill({ status: answer.status, headers, contentType: 'application/json', body: JSON.stringify(answer.body) }).catch(() => {}) : route.abort().catch(() => {});
         }
@@ -88,7 +92,7 @@ export async function duelHub(chromium, setup = {}) {
       });
       await context.route(`${base}hub/`, route => route.fulfill({ contentType: 'text/html', body: '<title>hub</title>' }));
       await context.routeWebSocket(/:7350\//, ws => {
-        if (player.offline) { void ws.close(); return; }
+        if (player.offline || player.noSocket) { player.refused++; void ws.close(); return; }
         const wire = state.hub.connect(id, name, text => { if (sockets.has(socket)) ws.send(text); }, () => void ws.close());
         const socket = { ws, gone: () => wire.closed() };
         sockets.add(socket);

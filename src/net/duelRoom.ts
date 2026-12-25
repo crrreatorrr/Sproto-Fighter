@@ -120,14 +120,16 @@ export class RoomDuel extends HubDuel {
         return;
       }
       if (this.plan.party && !this.arrived) { this.end(partyRefusal(problem)); return; }
-      if (ROOM_GONE.test(problem)) { this.end('match_over'); return; }
+      // Why a room is over that this page has been in, nobody tells it. Only an ACK says that the fight has begun.
+      const gone = this.plan.party ? partyRefusal(problem) : 'match_over';
+      if (ROOM_GONE.test(problem)) { this.end(gone); return; }
       const noPlace = /not_a_player/.test(problem);
       if (!this.arrived && this.plan.renew) {
         const answer = await this.plan.renew();
         if (this.left) { this.reconnecting = false; return; }
         // The last try may have come through, with only its answer lost. Then the next join gets in without the code.
         if (!answer.ok && !PASSING.includes(answer.error) && (noPlace || !PLACE_MAY_STAND.includes(answer.error))) { this.end(answer.error); return; }
-      } else if (noPlace) { this.end('match_over'); return; }
+      } else if (noPlace) { this.end(gone); return; }
       // Looked at after a try, not before: a phone that slept through the two minutes still asks the hub once.
       if (Date.now() - since > ROOM_LOST_MS) { this.end('offline'); return; }
       await new Promise(resolve => setTimeout(resolve, RETRY_MS));

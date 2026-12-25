@@ -1577,6 +1577,7 @@ const party = createParty({
     clear: () => {
         document.querySelectorAll<HTMLDialogElement>('#record-dialog[open],#items-dialog[open]').forEach(open => open.close());
         goToMainMenu();
+        return selection.isOpen;
     },
     cardPlace: () => {
         if (partnerPicker.isOpen || feedback.isOpen() || fightsLoading || story.isLaunching || onlineUnsettled() || document.querySelector('dialog[open]:not(#journey-dialog)')) return null;

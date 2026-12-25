@@ -24,8 +24,8 @@ export interface PartyHooks {
   doing(): Doing;
   /** Stops a running round, as for any question over it. */
   pause(): void;
-  /** Back to the fighter select, with nothing over it. */
-  clear(): void;
+  /** Back to the fighter select, with nothing over it. False: the player keeps what they are doing. */
+  clear(): boolean;
   /** Where the card can stand now, or null for nowhere. */
   cardPlace(): CardPlace | null;
   /** The game's one way to the hub, which saves first. */
@@ -42,6 +42,9 @@ export interface PartyHooks {
   /** This tab's own storage. Only tests pass one. */
   store?: NoteStore;
 }
+
+/** After these the hub keeps the player's place, so a reload tries again. */
+const PLACE_STAYS = ['room_failed', 'version_mismatch', 'game_unavailable'];
 
 export function createParty(hooks: PartyHooks) {
   const { dialog } = hooks;
@@ -74,6 +77,8 @@ export function createParty(hooks: PartyHooks) {
     if (trip) stay(trip.travelId);
     dialog.drop();
     dialog.close();
+    // As far as anybody knows, this player came alone.
+    if (!known) noTrip();
   }
   /** The waiting line. Before the hub has spoken of a trip it says nothing about one. */
   function wait() {
@@ -91,16 +96,21 @@ export function createParty(hooks: PartyHooks) {
 
   async function join(arrival: PartyArrival & { matchId: string }): Promise<void> {
     await whenFree();
-    // The SDK asks again for a while, as after a fight that the hub has not ended yet.
-    if (hooks.doing() === 'online') throw new HubSdkError('already_in_match', 'already_in_match');
-    if (hooks.doing() === 'fight') {
+    let go: boolean | null = true;
+    // Nobody is asked after Play alone, which can be pressed between two tries.
+    if (!alone && hooks.doing() === 'fight') {
       hooks.pause();
-      const go = await dialog.ask('Your party', `You came here for a duel with ${friend() || 'your party'}. Join it now? What you are doing here ends. What you have won so far stays.`);
-      if (!go) goAlone();
+      go = await dialog.ask('Your party', `You came here for a duel with ${friend() || 'your party'}. Join it now? What you are doing here ends. What you have won so far stays.`);
+      if (go === false) goAlone();
     }
     // Nothing is reported for this one, and the next question to the hub is not asked any more.
     if (alone) throw new HubSdkError('match_ended', 'match_ended');
-    hooks.clear();
+    // Also when a search has found somebody while the question was open: that fight is not given up for the party. The SDK
+    // asks again for a while, as after a fight that the hub has not ended yet.
+    if (go === null || hooks.doing() === 'online' || !hooks.clear()) {
+      dialog.close();
+      throw new HubSdkError('already_in_match', 'already_in_match');
+    }
     wait();
     if (before && !note!.matchId && before.fighter) hooks.choose(before);
     const room: PartyRoom = {
@@ -124,10 +134,9 @@ export function createParty(hooks: PartyHooks) {
     if (result.result !== 'failed') { dialog.close(); noTrip(); return; }
     // Of a hub that did not answer, a player who came alone reads nothing about a party that is not there.
     const code = dialog.asking ? 'too_late' : result.code, text = known ? partyText(code, friend()) : code === 'room_failed' ? partyText('no_answer', '') : null;
-    // The hub keeps the place only for these: a reload tries again. After any other end it would say the same words again.
-    if (!['room_failed', 'version_mismatch', 'game_unavailable'].includes(result.code)) keep({ done: true });
     if (!text) { dialog.close(); noTrip(); return; }
-    const tell = () => dialog.over(text);
+    // Without a trip the game goes on as ever once this is read, unless the player has begun something else.
+    const tell = () => dialog.over(text, () => { if (!known && hooks.doing() === 'title') noTrip(); });
     if (dialog.isOpen || ['title', 'menu'].includes(hooks.doing())) tell(); else free.push(tell);
   }
 
@@ -152,6 +161,8 @@ export function createParty(hooks: PartyHooks) {
 
   /** Every frame: the card, and what had to wait for the end of a fight. */
   function frame() {
+    // The search has found somebody while the question was open. Nothing stands over that fight.
+    if (dialog.asking && hooks.doing() === 'online') dialog.close();
     const travel = arriving ? null : invited();
     card.show(travel && partyGoes(travel.game), travel ? hooks.cardPlace() : null);
     if (!free.length) return;
@@ -173,7 +184,7 @@ export function createParty(hooks: PartyHooks) {
     link.onSessionEnd(() => { social?.stop(); social = null; });
     if (!social) { noTrip(); return; }
     arriving = true;
-    const mine = social, ask = mine.arrival;
+    const mine = social, ask = mine.arrival, report = mine.arrived;
     // On the SDK's own object: it keeps what it knows about the hub by it.
     mine.arrival = async versions => {
       // Nobody is waiting for an answer any more, unless a trip that is not known yet has to hear of it.
@@ -181,7 +192,7 @@ export function createParty(hooks: PartyHooks) {
       let arrival: PartyArrival | null;
       try { arrival = await ask(versions); } catch (error) {
         // The hub says these only after it has found the player's place.
-        if (['room_failed', 'version_mismatch', 'game_unavailable'].includes((error as HubSdkError).code) && !alone) meet();
+        if (PLACE_STAYS.includes((error as HubSdkError).code) && !alone) meet();
         throw error;
       }
       if (!arrival || arrival.state === 'solo') return arrival;
@@ -192,8 +203,15 @@ export function createParty(hooks: PartyHooks) {
         note = { travelId: arrival.travelId, visit: hooks.visitId(), matchId: '', done: false, fighter: before?.fighter ?? '', stage: before?.stage ?? '' };
       }
       trip = arrival;
-      if (arrival.state !== 'ended') meet(); else known = true;
+      if (arrival.state !== 'ended') meet();
+      // Told once. After a reload the hub would say the same again.
+      else { known = true; keep({ done: true }); }
       return arrival;
+    };
+    // The place is gone only once the hub has heard so. A page without a connection cannot tell it, and a reload tries again.
+    mine.arrived = async (travelId, result) => {
+      await report(travelId, result);
+      if (!result.ok && !PLACE_STAYS.includes(result.code)) keep({ done: true });
     };
     // A hub with parties nearly always answers within this time. Only then does anything wait for it at all.
     const listed = sdk.supports?.('party.v1') === true;

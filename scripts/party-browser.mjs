@@ -226,6 +226,95 @@ const checks = {
     } catch (error) { problems.push(`${by}: ${error.stack}`); }
   },
 
+  async 'a search that finds somebody is not given up for the party'() {
+    const made = await qa.trip();
+    let answer;
+    // The page's list has no parties in it, and the answer about the trip is slow: the player has begun to search by then.
+    qa.state.unlisted = true;
+    qa.state.slowCalls = { 'party.arrival': new Promise(done => { answer = done; }) };
+    try {
+      const search = async page => { await page.selectOption('#mode', 'online-wager'); await settle(page); await page.click('#start-fight'); };
+      const ada = await come(made, made.page, { query: '?autoplay' }), { page } = ada, asked = [];
+      page.on('dialog', dialog => { asked.push(dialog.message()); void dialog.dismiss(); });
+      await search(page);
+      await says(page, '#overlay-title', /^Finding an opponent/);
+      answer();
+      await says(page, part('status'), /^You came here for a duel with Player 2/);
+      const cat = await qa.open('player-9', { name: 'Cat', query: '?autoplay' });
+      await search(cat.page);
+      await closed(page);
+      for (const one of [ada, cat]) await one.page.waitForFunction(() => window.neonRelay.snapshot().frame > 60, null, { timeout: 120000 });
+      const duel = [...qa.state.hub.matches.values()].find(match => match.present.has('player-9'));
+      await page.waitForTimeout(3000);
+      assert.deepEqual([duel.phase, duel.present.has('player-1'), await page.evaluate(() => document.getElementById('friend-dialog').open)], ['playing', true, false]);
+      assert.deepEqual(asked, []);
+      assert.deepEqual([...ada.errors, ...cat.errors], []);
+      await ada.close(); await cat.close();
+    } finally { answer(); qa.state.unlisted = false; qa.state.slowCalls = {}; }
+  },
+
+  async 'Play alone between two tries, and then a fight'() {
+    const made = await qa.trip();
+    let answer;
+    qa.state.slowCalls = { 'party.arrival': new Promise(done => { answer = done; }) };
+    try {
+      const ada = await come(made, made.page), { page } = ada;
+      ada.noSocket = true;
+      answer();
+      await says(page, part('status'), /^Going into the duel with Player 2/);
+      await settle(page);
+      // The page tries again two seconds after a refusal. Until then the player has pressed three buttons.
+      const { refused } = ada;
+      while (ada.refused === refused) await new Promise(done => setTimeout(done, 5));
+      const at = Date.now();
+      await page.click(part('no'));
+      await page.waitForTimeout(510);
+      await page.click('#start-fight');
+      await page.click('#partner-confirm');
+      console.log(`  a fight chosen ${Date.now() - at} ms after a refused try`);
+      await skipVersus(page);
+      await page.waitForFunction(() => window.neonRelay.snapshot().frame > 200, null, { timeout: 120000 });
+      assert.equal(await page.evaluate(() => document.getElementById('friend-dialog').open), false, 'nobody asks again');
+      assert.deepEqual(calls(made, 'party.stay', 'player-1'), [{ travelId: made.travelId }]);
+      assert.deepEqual(ada.errors, []);
+      await ada.close();
+    } finally { answer(); qa.state.slowCalls = {}; }
+  },
+
+  async 'a player who came alone gets back into a friend’s room after a reload'() {
+    const mock = await qa.mockHub(), tab = mock.page('sproto-fighter', { hash: await mock.enter('sproto-fighter') });
+    const ada = await qa.open('player-1', { name: 'Player 1', hash: hashOf(tab) }), { page } = ada;
+    await page.waitForSelector('#mode option[value=online-friend]', { state: 'attached', timeout: 30000 });
+    await page.selectOption('#mode', 'online-friend');
+    await settle(page);
+    await page.click('#start-fight');
+    await settle(page);
+    await page.click(part('create'));
+    await says(page, part('status'), /^Send this code/);
+    const code = await text(page, part('code'));
+    let answer;
+    try {
+      for (const way of ['Play alone', 'the Back of a phone', 'Continue']) {
+        qa.state.slowCalls = { 'party.arrival': new Promise(done => { answer = done; }) };
+        await page.reload(); await ada.ready();
+        await says(page, part('status'), /^Asking the hub how you came here…$/);
+        if (way === 'Continue') await says(page, part('status'), /^The hub did not answer\./, 45000);
+        await settle(page);
+        if (way === 'the Back of a phone') await page.evaluate(() => document.getElementById('friend-dialog').close());
+        else await page.click(part('no'));
+        await says(page, part('status'), /^Send this code/);
+        await page.waitForTimeout(700);
+        assert.deepEqual([await text(page, part('code')), await page.isVisible(part('code')), roomOf().present.has('player-1')], [code, true, true], way);
+        answer();
+        await page.waitForTimeout(700);
+        assert.equal(await page.isVisible(part('code')), true, `${way}: a late answer changes nothing`);
+      }
+      assert.equal(qa.state.hub.matches.size, 1);
+      assert.deepEqual(ada.errors, []);
+      await ada.close();
+    } finally { answer?.(); qa.state.slowCalls = {}; }
+  },
+
   async 'the card when the party goes on'() {
     for (const [by, width, height] of HANDS) for (const place of ['select', 'overlay', 'story']) try {
       const made = await qa.trip({ state: 'solo' });
