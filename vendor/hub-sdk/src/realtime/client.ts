@@ -92,6 +92,8 @@ interface MatchEntry {
    * (its onRejoin handlers may send) before the whole socket reports 'open'.
    */
   rejoined: boolean;
+  /** True while restore() waits for the reply to its re-join. */
+  rejoining: boolean;
 }
 
 /** Most sends one match keeps for the re-join; older ones are dropped first. */
@@ -114,6 +116,7 @@ interface MatchmakerEntry {
   request: MatchmakerRequest;
 }
 
+const CONNECTING = 0;
 const OPEN = 1;
 /** After an unanswered ping: a page that was frozen gets this long to deliver what already arrived. */
 const HEARTBEAT_GRACE_MS = 1000;
@@ -214,24 +217,36 @@ export function createRealtime(options: RealtimeOptions): HubRealtime {
   }
 
   const pending = new Map<string, Pending>();
-  /** Match messages that arrived before their join reply, by match id. */
-  const orphans = new Map<string, MatchData[]>();
+  /** What came for a match before `use` had its join reply, by match id, in order. */
+  const orphans = new Map<string, Envelope[]>();
   let joinsInFlight = 0;
 
-  async function joinRequest(body: Record<string, unknown>): Promise<Envelope> {
+  /**
+   * Joins, and hands the reply to `use`. The join counts as in flight until `use` is done: a socket can hand
+   * over the reply and what follows it before any promise goes on.
+   */
+  async function joinRequest<T>(body: Record<string, unknown>, use: (env: Envelope) => T): Promise<T> {
     joinsInFlight += 1;
     try {
-      return await request({ match_join: body }, 'match_join');
+      return use(await request({ match_join: body }, 'match_join'));
     } finally {
       joinsInFlight -= 1;
+      if (joinsInFlight === 0) orphans.clear();
     }
   }
 
-  function takeOrphans(matchId: string): MatchData[] {
+  function holdOrphan(matchId: string | undefined, env: Envelope): void {
+    if (joinsInFlight === 0 || !matchId) return;
+    const held = orphans.get(matchId) ?? [];
+    if (held.length < 256) held.push(env);
+    orphans.set(matchId, held);
+  }
+
+  /** The match is there now: what was held for it goes the usual way. */
+  function replayOrphans(matchId: string): void {
     const held = orphans.get(matchId) ?? [];
     orphans.delete(matchId);
-    if (joinsInFlight === 0) orphans.clear();
-    return held;
+    for (const env of held) onEnvelope(env);
   }
   const matches = new Map<string, MatchEntry>();
   const channels = new Map<string, ChannelEntry>();
@@ -245,6 +260,10 @@ export function createRealtime(options: RealtimeOptions): HubRealtime {
   function setState(next: RealtimeState, info: { code?: number; reason?: string } = {}): void {
     if (state === next) return;
     state = next;
+    // Only a browser has this event. Adding or removing the same listener twice does nothing.
+    const page = globalThis as Partial<Pick<Window, 'addEventListener' | 'removeEventListener'>>;
+    if (next === 'reconnecting') page.addEventListener?.('online', onOnline);
+    else page.removeEventListener?.('online', onOnline);
     stateEvents.emit(next, { attempt, ...info });
   }
 
@@ -372,11 +391,7 @@ export function createRealtime(options: RealtimeOptions): HubRealtime {
       if (!entry) {
         // Nakama can deliver a match's first messages (sent from matchJoin) before the
         // join reply. Hold them briefly; joinMatch hands them to the new handle.
-        if (joinsInFlight > 0 && d.match_id) {
-          const held = orphans.get(d.match_id) ?? [];
-          if (held.length < 64) held.push(matchData(d.match_id, opCodeFromWire(d.op_code), bytes, sender, d.reliable !== false));
-          orphans.set(d.match_id, held);
-        }
+        holdOrphan(d.match_id, env);
         return;
       }
       const msg = matchData(entry.matchId, opCodeFromWire(d.op_code), bytes, sender, d.reliable !== false);
@@ -390,7 +405,11 @@ export function createRealtime(options: RealtimeOptions): HubRealtime {
     if (env.match_presence_event) {
       const e = env.match_presence_event;
       const entry = matches.get(e.match_id ?? '');
-      if (!entry) return;
+      // The reply's list replaces the one of before a re-join, so what comes ahead of it goes on top of it.
+      if (!entry || entry.rejoining) {
+        holdOrphan(e.match_id, env);
+        return;
+      }
       const joins = (e.joins ?? []).map(presenceFromWire).filter((p) => !samePresence(p, entry.self));
       const leavesAll = (e.leaves ?? []).map(presenceFromWire);
       if (leavesAll.some((p) => samePresence(p, entry.self))) {
@@ -405,6 +424,7 @@ export function createRealtime(options: RealtimeOptions): HubRealtime {
     if (env.match_ended) {
       const entry = matches.get(env.match_ended.match_id ?? '');
       if (entry) closeMatch(entry, 'ended');
+      else holdOrphan(env.match_ended.match_id, env);
       return;
     }
     if (env.matchmaker_matched) {
@@ -481,9 +501,10 @@ export function createRealtime(options: RealtimeOptions): HubRealtime {
         }),
       ]);
     } catch (error) {
-      if (expired) {
+      if (expired) attemptPromise.catch(() => undefined);
+      // An attempt that was overtaken leaves the newer one's socket alone.
+      if (expired && isCurrent(gen)) {
         // Close whatever the late attempt opens; it must never become the live socket.
-        attemptPromise.catch(() => undefined);
         const ws = socket;
         if (ws && ws.readyState !== OPEN) {
           socket = null;
@@ -552,16 +573,18 @@ export function createRealtime(options: RealtimeOptions): HubRealtime {
     for (const entry of [...matches.values()]) {
       if (entry.closed) continue;
       try {
-        const env = await joinRequest({ match_id: entry.matchId, metadata: entry.metadata ?? {} });
-        if (!isCurrent(gen)) throw superseded();
-        const m = env.match ?? {};
-        const held = takeOrphans(entry.matchId);
-        if (entry.message.size === 0) entry.early.push(...held);
-        else for (const msg of held) entry.message.emit(msg);
-        entry.self = presenceFromWire(m.self);
-        if (entry.self.sessionId) self = entry.self;
-        entry.label = labelFromWire(m.label);
-        entry.presences = (m.presences ?? []).map(presenceFromWire).filter((p) => !samePresence(p, entry.self));
+        entry.rejoining = true;
+        await joinRequest({ match_id: entry.matchId, metadata: entry.metadata ?? {} }, (env) => {
+          if (!isCurrent(gen)) throw superseded();
+          const m = env.match ?? {};
+          entry.self = presenceFromWire(m.self);
+          if (entry.self.sessionId) self = entry.self;
+          entry.label = labelFromWire(m.label);
+          entry.presences = (m.presences ?? []).map(presenceFromWire).filter((p) => !samePresence(p, entry.self));
+          entry.rejoining = false;
+          replayOrphans(entry.matchId);
+        }).finally(() => { entry.rejoining = false; });
+        if (entry.closed) continue;
         // Sends queued while the socket was down go out in order, before onRejoin (0.12.0).
         // A send that throws (the socket dropped again) stays queued for the next re-join.
         while (entry.queued.length) {
@@ -623,10 +646,40 @@ export function createRealtime(options: RealtimeOptions): HubRealtime {
     setState('open');
   }
 
+  /** One try to come back. It runs after its pause, or at once when the browser is online again. */
+  function reconnect(): void {
+    reconnectTimer = null;
+    if (!wanted) return;
+    const gen = generation;
+    establish(true, gen).catch((error: unknown) => {
+      // disconnect() or a newer attempt owns the state now.
+      if (!isCurrent(gen)) return;
+      // restore() lost the socket mid-way: the close handler already scheduled the next try.
+      if (reconnectTimer || (socket && socket.readyState === OPEN)) return;
+      socket = null;
+      scheduleReconnect(undefined, error instanceof Error ? error.message : String(error));
+    });
+  }
+
+  function onOnline(): void {
+    // Connected already, and re-joining. When that fails, its close plans the next try.
+    if (socket && socket.readyState !== CONNECTING) return;
+    if (reconnectTimer) {
+      timers.clearTimeout(reconnectTimer);
+    } else {
+      // A try that began without a network can hang until openTimeoutMs. A new one takes its place.
+      generation += 1;
+      const ws = socket;
+      socket = null;
+      ws?.close(1000, 'online again');
+    }
+    reconnect();
+  }
+
   function scheduleReconnect(code?: number, reason?: string): void {
     if (!downSince) downSince = now();
-    const tooLong = reconnectCfg ? now() - downSince >= reconnectCfg.giveUpAfterMs : false;
-    if (!reconnectCfg || !wanted || attempt >= reconnectCfg.maxAttempts || tooLong) {
+    const left = reconnectCfg ? reconnectCfg.giveUpAfterMs - (now() - downSince) : 0;
+    if (!reconnectCfg || !wanted || attempt >= reconnectCfg.maxAttempts || left <= 0) {
       wanted = false;
       downSince = 0;
       restoring = false;
@@ -636,21 +689,20 @@ export function createRealtime(options: RealtimeOptions): HubRealtime {
     }
     for (const entry of matches.values()) entry.rejoined = false;
     setState('reconnecting', { code, reason });
-    const delay = Math.min(reconnectCfg.maxDelayMs, reconnectCfg.baseDelayMs * 2 ** attempt) * Math.random();
+    const hundredth = reconnectCfg.giveUpAfterMs / 100;
+    if (left < hundredth) {
+      // Too short for a try. The end comes a little late and never early: a game takes an early one for something else.
+      reconnectTimer = timers.setTimeout(() => {
+        reconnectTimer = null;
+        if (wanted) scheduleReconnect(code, reason);
+      }, left + hundredth);
+      return;
+    }
+    // At most half of the time that is left, so a try follows in time whenever the network is back. Every pause is
+    // random, the last ones too: a restart of the server cuts all players in the same moment.
+    const limit = Math.min(reconnectCfg.maxDelayMs, reconnectCfg.baseDelayMs * 2 ** attempt, left / 2);
     attempt += 1;
-    reconnectTimer = timers.setTimeout(() => {
-      reconnectTimer = null;
-      if (!wanted) return;
-      const gen = generation;
-      establish(true, gen).catch((error: unknown) => {
-        // disconnect() or a newer connect() owns the state now.
-        if (!isCurrent(gen)) return;
-        // restore() lost the socket mid-way: the close handler already scheduled the next try.
-        if (reconnectTimer || (socket && socket.readyState === OPEN)) return;
-        socket = null;
-        scheduleReconnect(undefined, error instanceof Error ? error.message : String(error));
-      });
-    }, delay);
+    reconnectTimer = timers.setTimeout(reconnect, limit * Math.random());
   }
 
   function handleClose(ws: WebSocket, code: number, reason: string): void {
@@ -897,30 +949,35 @@ export function createRealtime(options: RealtimeOptions): HubRealtime {
       await ensureOpen();
       const body: Record<string, unknown> = 'matchId' in target ? { match_id: target.matchId } : { token: target.token };
       if (metadata) body.metadata = metadata;
-      const env = await joinRequest(body);
-      const m = env.match ?? {};
-      const matchId = m.match_id ?? ('matchId' in target ? target.matchId : '');
-      const existing = matches.get(matchId);
-      if (existing) closeMatch(existing, 'left');
-      const me = presenceFromWire(m.self);
-      if (me.sessionId) self = me;
-      const entry: MatchEntry = {
-        matchId,
-        label: labelFromWire(m.label),
-        self: me,
-        presences: (m.presences ?? []).map(presenceFromWire).filter((p) => !samePresence(p, me)),
-        metadata,
-        message: new Emitter(),
-        early: takeOrphans(matchId),
-        presence: new Emitter(),
-        rejoin: new Emitter(),
-        close: new Emitter(),
-        closed: false,
-        queued: [],
-        rejoined: false,
-      };
-      matches.set(matchId, entry);
-      return matchHandle(entry);
+      return joinRequest(body, (env) => {
+        const m = env.match ?? {};
+        const matchId = m.match_id ?? ('matchId' in target ? target.matchId : '');
+        const existing = matches.get(matchId);
+        if (existing) closeMatch(existing, 'left');
+        const me = presenceFromWire(m.self);
+        if (me.sessionId) self = me;
+        const entry: MatchEntry = {
+          matchId,
+          label: labelFromWire(m.label),
+          self: me,
+          presences: (m.presences ?? []).map(presenceFromWire).filter((p) => !samePresence(p, me)),
+          metadata,
+          message: new Emitter(),
+          early: [],
+          presence: new Emitter(),
+          rejoin: new Emitter(),
+          close: new Emitter(),
+          closed: false,
+          queued: [],
+          rejoined: false,
+          rejoining: false,
+        };
+        matches.set(matchId, entry);
+        replayOrphans(matchId);
+        // Nobody could hear its onClose: the page gets no handle of a match that is over already.
+        if (entry.closed) throw new HubSdkError('match_ended', 'The match ended before the join was done');
+        return matchHandle(entry);
+      });
     },
 
     async listMatches(query) {
