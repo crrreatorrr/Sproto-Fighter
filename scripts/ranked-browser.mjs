@@ -42,7 +42,18 @@ async function search(player) {
   await settle(player.page);
 }
 const matchOf = id => [...hub.matches.values()].filter(match => match.players.includes(id)).at(-1);
+/** The hub has started the duel of `id`. */
+const running = async (id, page) => { for (let i = 0; i < 300 && matchOf(id)?.phase !== 'playing'; i++) await page.waitForTimeout(100); assert.equal(matchOf(id)?.phase, 'playing'); };
 const fighting = page => page.waitForFunction(() => document.getElementById('overlay').hidden && window.neonRelay.snapshot().frame > 30, null, { timeout: 120000 });
+/** Keeps the pictures of a fight from loading, from now on until the answer is called. */
+async function holdArt({ context }) {
+  let release;
+  const free = new Promise(done => { release = done; });
+  await context.route(url => /^\/(fighters|stages)\//.test(url.pathname), async route => { await free; await route.continue().catch(() => {}); });
+  return release;
+}
+/** Runs in the page before the game: how long the card before the fight stays. */
+const CARD = () => { const wait = window.setTimeout; window.__card = []; window.setTimeout = (run, ms, ...more) => { if (/versus\.skip/.test(String(run))) window.__card.push(ms); return wait(run, ms, ...more); }; };
 const manyPlayers = () => { for (let i = 0; i < 60; i++) hub.ranking.rows.set(i === 4 ? LONG : `player${i}`, { rating: 1500 - 10 * i, duels: 30, opponents: 9 }); };
 
 const checks = {
@@ -152,8 +163,20 @@ const checks = {
     await check(bea.page, 'card');
     for (const { page } of [ada, bea]) await fighting(page);
     assert.match(String(await text(ada.page, '#mode-label')), /RANKED DUEL/);
+    // The K.O. is on the screen and the hub has not said its word yet: going on now would give the duel up.
+    const duel = matchOf('ada');
+    duel.close = () => {};
+    for (const { page } of [ada, bea]) {
+      await says(page, '#overlay-copy', /^Waiting for the hub/, 240000);
+      assert.deepEqual([await text(page, '#start'), await page.isDisabled('#start')], ['Next opponent', true]);
+    }
+    await check(ada.page, 'no-verdict-yet', SIZES);
     hub.ranking.busy = true;
-    for (const { page } of [ada, bea]) await says(page, '#overlay-copy', /follows in a moment/, 240000);
+    delete duel.close;
+    for (const { page } of [ada, bea]) {
+      await says(page, '#overlay-copy', /follows in a moment/, 240000);
+      assert.deepEqual(await page.evaluate(() => [document.getElementById('start').disabled, document.activeElement.id]), [false, 'start']);
+    }
     await check(ada.page, 'result-later', SIZES);
     hub.ranking.busy = false;
     for (const id of ['ada', 'bea']) {
@@ -180,15 +203,90 @@ const checks = {
     await ada.close(); await bea.close();
   },
 
+  async 'a duel that ends while the page still loads'() {
+    // Each time another fighter, whose pictures the page does not have yet.
+    for (const [mode, fighter, end, title, copy] of [
+      ['online-ranked', 'vela', match => match.close(match.seat('ada'), 'forfeit'), /^You win\.$/, /opponent left.*Rating \+16: you have 1016 now/],
+      ['online-ranked', 'bront', match => match.cancel('stalled', null), /^No result$/, /stood still/],
+      ['online', 'zephyr', match => match.close(match.seat('ada'), 'forfeit'), /^You win\.$/, /forfeited/],
+    ]) {
+      hub = qa.state.newHub();
+      const ada = await qa.open('ada'), bea = await qa.open('bea', { recruits: [fighter] }), { page } = ada;
+      await bea.page.click(`.portrait-choice[data-fighter="${fighter}"]`);
+      const release = await holdArt(ada);
+      for (const player of [ada, bea]) {
+        if (mode === 'online-ranked') { await openRanked(player); await player.page.click(part('search')); }
+        else { await player.page.selectOption('#mode', mode); await player.page.click('#start-fight'); }
+      }
+      await running('ada', page);
+      await overlay(page, /^Opponent found!$/);
+      end(matchOf('ada'));
+      await overlay(page, title); await says(page, '#overlay-copy', copy);
+      release();
+      await page.waitForTimeout(8000);
+      assert.equal(await page.isVisible('#overlay'), true, `${mode} ${fighter}: the result stays`);
+      assert.match(String(await text(page, '#overlay-title')), title);
+      assert.equal(await page.isVisible('.versus-screen'), false);
+      assert.equal(await page.isEnabled('#start'), true);
+      assert.deepEqual(ada.errors, []);
+      await ada.close(); await bea.close();
+    }
+  },
+
+  async 'a start that never arrives, and a locked fighter'() {
+    hub = qa.state.newHub();
+    const ada = await qa.open('ada', { touch: true }), { page } = ada;
+    let bea = await qa.open('bea');
+    const made = hub.ranking.made.bind(hub.ranking);
+    // START goes to ada's page on a connection that is already dead.
+    hub.ranking.made = (players, id) => {
+      made(players, id);
+      const match = hub.matches.get(id), send = match.send.bind(match);
+      match.send = (op, body, to) => { if (op === qa.OP.START && to?.[0] === match.present.get('ada')) return; send(op, body, to); };
+    };
+    await search(ada);
+    await openRanked(bea); await bea.page.click(part('search'));
+    await running('ada', page);
+    await ada.drop();
+    await overlay(page, /^Opponent found!$/);
+    await says(page, '#overlay-copy', /began while your connection was broken.*Stay here/);
+    await check(page, 'start-lost', SIZES);
+    // Leaving asks first, as in every duel that runs.
+    const asked = [];
+    page.once('dialog', dialog => { asked.push(dialog.message()); void dialog.dismiss(); });
+    await page.click('#overlay-select');
+    assert.deepEqual(asked, ['Leave this online match? Leaving forfeits it.']);
+    await bea.close();
+    await overlay(page, /^The duel is over\.$/);
+    await says(page, '#overlay-copy', /Rating \+16: you have 1016 now\.$/);
+    await check(page, 'start-lost-result', SIZES);
+    // The opponent's fighter is locked on their account.
+    hub.ranking.made = made;
+    hub.setup.locked = user => user === 'bea';
+    bea = await qa.open('bea');
+    await settle(page); await page.click('#start'); await overlay(page, /^Finding/);
+    await openRanked(bea); await bea.page.click(part('search'));
+    await overlay(page, /^Your opponent’s fighter is locked$/);
+    assert.equal(await text(page, '#overlay-kicker'), 'RANKED DUEL');
+    assert.doesNotMatch(String(await text(page, '#overlay-copy')), /room/);
+    await check(page, 'fighter-locked', SIZES);
+    hub.setup.locked = undefined;
+    assert.deepEqual(ada.errors, []);
+    await ada.close(); await bea.close();
+  },
+
   async 'the same network, and every end without a result'() {
     hub = qa.state.newHub();
     hub.ranking.network = () => 'home';
-    const ada = await qa.open('ada', { width: 1280, height: 720, touch: true }), { page } = ada;
+    const ada = await qa.open('ada', { width: 1280, height: 720, touch: true, script: CARD }), { page } = ada;
     let bea = await qa.open('bea');
     await search(ada); await search(bea);
     await says(page, '.versus-screen:not([hidden]) .versus-quote', /not rated.*same network/, 60000);
     await check(page, 'card-same-network', SIZES);
     await fighting(page);
+    // The hub gives a page less time to load here than in a rated duel, so the card is as short as in a quick one.
+    const [card] = await page.evaluate(() => window.__card);
+    assert.ok(card <= 2500, `the card stays ${card} ms`);
     matchOf('ada').close(0, 'forfeit');
     await overlay(page, /^You win\.$/);
     await says(page, '#overlay-copy', /opponent left.*same network.*stays the same/);

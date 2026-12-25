@@ -323,18 +323,17 @@ try {
   outcome(0);
   await page.waitForTimeout(7000);
   assert.doesNotMatch(await toast() ?? '', /Duelist/, 'named once');
-  // The verdict never reaches this page: the player goes on first, or the connection is lost. The hub settles it all the same.
-  for (const [name, leave] of [['remi', () => page.click('#overlay-select')], ['noor', () => page.click('#start')]]) {
-    await player(name); await search(/Duelist/); await play(0);
-    await page.evaluate(() => window.__qa.ko());
-    await page.waitForFunction(() => /Waiting for the hub/.test(document.getElementById('overlay-copy').textContent));
-    // For half a second after the result has come, nothing is pressed.
-    await page.waitForTimeout(650);
-    // Main menu asks first: the match is not settled yet.
-    page.once('dialog', question => question.accept());
-    await leave(); hub.player().give('fighter_duelist_title');
-    await named();
-  }
+  // The verdict never reaches this page: the player leaves first, or the connection is lost. The hub settles it all the same.
+  await player('remi'); await search(/Duelist/); await play(0);
+  await page.evaluate(() => window.__qa.ko());
+  await page.waitForFunction(() => /Waiting for the hub/.test(document.getElementById('overlay-copy').textContent));
+  assert.equal(await page.isDisabled('#start'), true, 'no rematch before the verdict: it would leave the match');
+  // For half a second after the result has come, nothing is pressed.
+  await page.waitForTimeout(650);
+  // Main menu asks first: the match is not settled yet.
+  page.once('dialog', question => question.accept());
+  await page.click('#overlay-select'); hub.player().give('fighter_duelist_title');
+  await named();
   await player('sam'); await search(/Duelist/); await play(0);
   rejoin = false; await socket.close();
   await page.waitForFunction(() => !document.getElementById('overlay').hidden, null, { timeout: 15000 });

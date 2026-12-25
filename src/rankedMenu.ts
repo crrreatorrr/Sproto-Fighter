@@ -4,7 +4,7 @@
 import type { FriendHooks } from './friendDialog';
 import { pageHub } from './net/hubCalls';
 import type { DuelOutcome } from './net/hubDuel';
-import { duelsText, endText, listText, needsSignIn, rankedIsOn, rankedText, readCheck, readRankedList, readRankedRecord, recordWords, type RankedCheck, type RankedList, type RankedRow } from './net/ranked';
+import { duelsText, endText, listText, MISSED_RESULT, needsSignIn, rankedIsOn, rankedText, readCheck, readRankedList, readRankedRecord, recordWords, type RankedCheck, type RankedList, type RankedRow } from './net/ranked';
 import type { SelectionSetup } from './selectionMenu';
 import { uiSound } from './uiSounds';
 import './ranked.css';
@@ -13,7 +13,7 @@ import './ranked.css';
 const ASK_AGAIN_MS = [5_000, 15_000, 60_000];
 const LIST_LENGTH = 50;
 /** Another try would end the same way: the player has to change something first, or to wait. */
-const NO_USE = ['ranked_off', 'version_mismatch', 'sim_mismatch', 'bad_fighter', 'fighter_locked', 'maintenance'];
+const NO_USE = ['ranked_off', 'version_mismatch', 'sim_mismatch', 'bad_fighter', 'maintenance'];
 
 export interface RankedHooks extends Pick<FriendHooks, 'guard' | 'usesPad'> {
   setup(): SelectionSetup;
@@ -173,8 +173,9 @@ export function createRankedMenu(hooks: RankedHooks) {
         button: way === 'sign-in' ? hooks.signInText() : way === 'menu' ? 'Back to fighter select' : outcome ? 'Next opponent' : 'Search again', way,
       };
     },
-    /** The result's title and words. A drawn ranked duel has nobody's seat, whatever the hub calls its state. */
-    result(outcome: DuelOutcome, seat: number): { title: string; copy: string } {
+    /** The result's title and words. `seat` is null when this page missed the start, and so does not know who won. A drawn ranked duel has nobody's seat, whatever the hub calls its state. */
+    result(outcome: DuelOutcome, seat: number | null): { title: string; copy: string } {
+      if (seat === null) return { title: 'The duel is over.', copy: `${MISSED_RESULT} ${recordWords(readRankedRecord(outcome.record))}` };
       const won = typeof outcome.winnerSeat === 'number' ? outcome.winnerSeat === seat : null;
       const title = won ? 'You win.' : won === false ? 'You lose.' : outcome.reason === 'draw' ? 'Double knockout.' : outcome.reason === 'time_up' ? 'A draw.' : 'No result.';
       return { title, copy: `${endText(outcome.reason, won)} ${recordWords(readRankedRecord(outcome.record))}`.trim() };

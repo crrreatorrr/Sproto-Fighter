@@ -7,9 +7,10 @@ import { pageHub } from '../src/net/hubCalls';
 import type { DuelOutcome, DuelStart } from '../src/net/hubDuel';
 import { OnlineMatch } from '../src/net/onlineMatch';
 import { duelsText, endText, listText, needsSignIn, rankedIsOn, rankedText, readCheck, readRankedList, readRankedRecord, readTerms, recordWords, signed, termsText, type RankedInfo } from '../src/net/ranked';
+import { NO_DUEL_LIMIT, NO_DUEL_WAIT_MS } from '../src/net/rankedDuel';
 import { SIM_VERSION } from '../src/net/simVersion';
-import { FakeDuelHub, OP } from './fake-duel-hub';
-import { pass, sessionFor, socketsOf, wire } from './hub-page';
+import { FakeDuelHub, FakeMatch, OP } from './fake-duel-hub';
+import { pass, sessionFor, socketsOf, wire, WireSocket } from './hub-page';
 
 let hub: FakeDuelHub;
 beforeEach(() => {
@@ -96,11 +97,38 @@ describe('looking for an opponent', () => {
     await ada.search();
     expect(ada.seen.phases).toEqual(['failed: version_mismatch']);
   });
-  it('searches again when a pair gets no duel', async () => {
+  it('searches again after a moment when a pair gets no duel', async () => {
     hub.ranking.unmatched = 1;
     const [ada, bea] = await paired();
+    expect([ada.seen.gates, bea.seen.gates, ada.match.phase]).toEqual([1, 1, 'queued']);
+    await pass(hub, NO_DUEL_WAIT_MS);
     expect([ada.seen.gates, bea.seen.gates]).toEqual([2, 2]);
     expect([ada.match.phase, bea.match.phase]).toEqual(['starting', 'starting']);
+  });
+  it('stops with words of its own when no pair gets a duel', async () => {
+    hub.ranking.unmatched = Infinity;
+    const [ada, bea] = await paired();
+    await pass(hub, 60_000);
+    expect([ada.seen.gates, bea.seen.gates]).toEqual([NO_DUEL_LIMIT, NO_DUEL_LIMIT]);
+    expect([ada.seen.phases, bea.seen.phases]).toEqual([['queued', 'failed: no_duel'], ['queued', 'failed: no_duel']]);
+  });
+  it('does not search again for a player who left in that moment', async () => {
+    hub.ranking.unmatched = 1;
+    const [ada] = await paired();
+    void ada.match.leave();
+    await pass(hub, 2 * NO_DUEL_WAIT_MS);
+    expect([ada.seen.gates, hub.tickets.filter(ticket => ticket.user === 'ada').length]).toEqual([1, 1]);
+  });
+  it('says that a duel was over before the page came in, not that the connection was lost', async () => {
+    const ada = page('ada'), join = FakeMatch.prototype.join;
+    vi.spyOn(FakeMatch.prototype, 'join').mockImplementation(function (this: FakeMatch, tab) { if (tab.who.user_id === 'ada') this.cancel('other_duel', 0); return join.call(this, tab); });
+    await paired(ada);
+    vi.restoreAllMocks();
+    expect(ada.seen.phases).toEqual(['queued', 'failed: match_over']);
+    // The connection is still there, and its end is not the reason.
+    socketsOf('ada')[0].drop();
+    await pass(hub, 200);
+    expect(ada.seen.phases.at(-1)).toBe('failed: match_over');
   });
   it('leaves no ticket behind when the player goes while the hub is asked', async () => {
     const ada = page('ada');
@@ -189,6 +217,55 @@ describe('a rated duel', () => {
   }, 30_000);
 });
 
+describe('a connection that breaks around the start or the end', () => {
+  /** The hub sends START to a connection of the first player that is already dead. */
+  async function startLost() {
+    const ada = page('ada'), bea = page('bea');
+    await ada.search(); await bea.search();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([ada.sent(OP.HELLO).length, bea.sent(OP.HELLO).length]).toEqual([1, 1]);
+    const [socket] = socketsOf('ada');
+    socket.deaf = true;
+    hub.step();
+    await vi.advanceTimersByTimeAsync(0);
+    socket.deaf = false;
+    socket.drop();
+    await pass(hub, 1000);
+    return [ada, bea] as const;
+  }
+  it('knows from the hub’s count of frames that a duel runs whose START was lost', async () => {
+    const [ada] = await startLost();
+    expect(ada.seen.starts).toEqual([]);
+    expect([ada.match.missedStart, ada.seen.phases]).toEqual([true, ['queued', 'starting']]);
+    await pass(hub, 31_000);
+    expect(ada.seen.phases.slice(2)).toEqual(['failed: stalled']);
+  });
+  it('gets the result and the rating of a duel whose START was lost', async () => {
+    const [ada, bea] = await startLost();
+    void bea.match.leave();
+    await pass(hub, 11_000);
+    expect(ada.seen.phases).toEqual(['queued', 'starting', 'finished: forfeit']);
+    expect(ada.match.outcome).toMatchObject({ status: 'settled', reason: 'forfeit', record: { state: 'changed', change: 16, rating: 1016 } });
+  });
+  it('tells a search that stopped from a duel that may have begun', async () => {
+    const ada = page('ada');
+    await ada.search(); await page('bea').search();
+    await vi.advanceTimersByTimeAsync(0);
+    WireSocket.cut.add('ada');
+    socketsOf('ada')[0].drop();
+    await pass(hub, 12_000);
+    expect(ada.seen.phases.at(-1)).toBe('failed: lost_duel');
+  });
+  it('keeps the hub’s reason when the connection breaks after it', async () => {
+    const [ada, bea] = await paired();
+    for (const match of hub.matches.values()) match.cancel('server_shutdown');
+    await pass(hub, 100);
+    for (const user of ['ada', 'bea']) socketsOf(user)[0].drop();
+    await pass(hub, 12_000);
+    for (const { seen, match } of [ada, bea]) expect([seen.phases.at(-1), match.outcome?.reason]).toEqual(['failed: server_shutdown', 'server_shutdown']);
+  });
+});
+
 describe('a ranked duel without a rating', () => {
   it('says why, before and after', async () => {
     hub.ranking.network = () => 'home';
@@ -264,8 +341,12 @@ describe('what the hub says', () => {
     expect(recordWords({ state: 'unchanged', reason: 'not_saved' })).toMatch(/could not save/);
     expect(recordWords({ state: 'unchanged', reason: 'no_result' })).toBe('Your rating has not changed.');
   });
+  it('never speaks of a room, which ranked does not have', () => {
+    for (const reason of ['fighter_locked', 'unknown_call', 'player_left', 'match_over', 'no_duel', 'lost_duel', 'room_closed', 'room_not_found', 'sim_mismatch', 'bad_fighter', 'flood', 'server_error', 'server_shutdown', 'maintenance', 'version_mismatch', 'rate_limited', 'offline', 'rpc_failed', 'bad_answer', 'bad_json'])
+      expect(rankedText(reason), reason).not.toMatch(/\broom\b|\bcode\b|\bfriend/i);
+  });
   it('has words for every reason, and never shows a code word', () => {
-    for (const reason of ['ranked_off', 'sign_in_required', 'maintenance', 'version_mismatch', 'check_first', 'lost', 'offline', 'no_session', 'rate_limited', 'join_timeout', 'other_duel', 'stalled', 'desync', 'flood', 'something_new']) {
+    for (const reason of ['ranked_off', 'sign_in_required', 'maintenance', 'version_mismatch', 'check_first', 'lost', 'offline', 'no_session', 'rate_limited', 'join_timeout', 'other_duel', 'match_over', 'no_duel', 'lost_duel', 'unknown_call', 'stalled', 'desync', 'flood', 'something_new']) {
       expect(rankedText(reason)).not.toMatch(/_|undefined/);
       expect(rankedText(reason).length).toBeGreaterThan(20);
     }

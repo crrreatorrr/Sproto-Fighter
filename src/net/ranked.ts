@@ -99,12 +99,16 @@ export function recordWords(record: RankedRecord | null): string {
 const TEXTS: Record<string, string> = {
   // Why the player cannot look for an opponent.
   ranked_off: 'Ranked is switched off at the moment. The other online choices are still there.',
+  unknown_call: 'Ranked is not available on the hub right now. The other online choices are still there.',
   sign_in_required: 'Ranked needs a hub account: a guest has no rating.',
   no_session: 'Your hub session has ended. Sign in to play ranked.',
   unauthorized: 'Your hub session has ended. Sign in to play ranked.',
   wrong_scope: 'This page is not signed in for Sproto Fighter. Sign in to play ranked.',
   check_first: 'The hub did not let this page in. Try again.',
   lost: 'The connection to the hub was lost, so the search has stopped. Search again when you are ready.',
+  lost_duel: 'The connection to the hub was lost while a duel was about to begin. If it has begun, being away for more than 10 seconds usually counts as a loss. Ranked in the online menu shows your rating.',
+  match_over: 'This duel was already over when your page came in. If you have a newer ranked duel in another tab or on another device, go on there. If not, look for the next opponent.',
+  no_duel: 'The hub tried several times, but could not start a duel. If you are searching in another tab or on another device too, stop the search there. Then search again.',
   // Why a duel ends without a result. What it does to the rating comes after these words.
   join_timeout: 'Your opponent did not come in time. Look for the next one.',
   other_duel: 'One of you has a newer ranked duel. If it is yours, go on there, in your other tab or on your other device. If not, look for the next opponent.',
@@ -117,13 +121,18 @@ const TEXTS: Record<string, string> = {
   server_error: 'The hub had a problem and ended the duel. Look for the next opponent.',
   server_shutdown: 'The hub restarted and ended the duel. Try again in a minute.',
 };
+/** The answers that read the same for a room. Its other words are about codes and friends. */
+const SHARED = ['maintenance', 'version_mismatch', 'rate_limited', 'offline', 'rpc_failed', 'bad_answer', 'bad_json'];
 /** The words for a refusal, or for a duel that was cancelled. Always an answer. */
 export function rankedText(reason: string, retryAt: number | null = null): string {
-  return Object.hasOwn(TEXTS, reason) ? TEXTS[reason] : roomText(reason, { retryAt }) ?? 'The hub ended this. Try again in a moment.';
+  return Object.hasOwn(TEXTS, reason) ? TEXTS[reason] : (SHARED.includes(reason) ? roomText(reason, { retryAt }) : null) ?? 'The hub ended this. Try again in a moment.';
 }
 /** These answers go away with a sign-in. */
 export const needsSignIn = (reason: string): boolean => ['sign_in_required', 'no_session', 'unauthorized', 'wrong_scope'].includes(reason);
 
+/** While a duel runs that this page has missed the start of, and once it is over. */
+export const MISSED_DUEL = 'The duel began while your connection was broken, so this page cannot show it. Stay here, because leaving forfeits it. The hub ends it in about half a minute.';
+export const MISSED_RESULT = 'It began while your connection was broken, so this page could not show it.';
 /** How a ranked duel with a result ended, or '' for a plain knockout, which its title names. `won` is null without a winner. */
 export function endText(reason: string, won: boolean | null): string {
   if (reason === 'forfeit') return won ? 'Your opponent left the duel.' : 'You were away for too long, so the duel counts as lost.';
