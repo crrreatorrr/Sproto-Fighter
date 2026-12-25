@@ -58,6 +58,11 @@ const roomOf = () => [...qa.state.hub.matches.values()].at(-1);
 /** The seconds of the hub go by without waiting for them. */
 const later = seconds => { for (let at = 0; at < seconds * 1000; at += qa.TICK_MS) qa.state.hub.step(); };
 
+/** The hub has said whether this page came with a party. Up to then the page ignores presses, for half a second at most. */
+const answered = async (made, page, user) => {
+  for (const until = Date.now() + 30000; !calls(made, 'party.arrival', user).length; await page.waitForTimeout(50)) assert.ok(Date.now() < until, 'the page asks the hub about a party');
+  await page.waitForFunction(() => !window.__arriving(), null, { timeout: 30000 });
+};
 /** From the fighter select, by this button and past the partner. */
 const pressPast = async (page, button) => {
   await settle(page);
@@ -320,7 +325,7 @@ const checks = {
       const made = await qa.trip({ state: 'solo' });
       // The other one leads the party. This page came with it, played alone, and is still here.
       const ada = await come(made, made.others[0], { width, height, touch: by === 'touch', script: by === 'pad' ? PAD : undefined }), { page } = ada, hand = steer(ada, by);
-      await page.waitForTimeout(700);
+      await answered(made, page, 'player-2');
       const shown = () => page.evaluate(() => { const card = document.getElementById('party-card'); return !!card && !card.hidden && !!card.getClientRects().length; });
       if (place === 'story') { await pressPast(page, 'story-worlds'); await page.waitForSelector('.campaign-window', { state: 'visible', timeout: 90000 }); await page.waitForTimeout(300); }
       if (place === 'overlay') await fight(page);
