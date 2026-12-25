@@ -39,11 +39,12 @@ function game(slow: number) {
   const along = (type: string, capture: boolean) => listeners.filter(l => l.type === type && l.capture === capture).map(l => l.run);
   class Control {
     onclick: (() => void) | null = null;
+    disabled = false;
     matches() { return true; }
     closest() { return this; }
     /** As in a browser: the page hears of the new focus before focus() returns. */
     focus() {
-      if (page.activeElement === this) return;
+      if (page.activeElement === this || this.disabled) return;
       page.activeElement = this;
       for (const run of [...along('focusin', true), ...along('focusin', false)]) run({ target: this });
     }
@@ -113,6 +114,17 @@ describe.each([['fast', 1], ['slow', 40]])('one menu sound for one press on a %s
     const { main, sounds, scope } = game(slow);
     scope.online = { start: { seat: 0, wager: false }, outcome: null };
     expect(await sounds(() => main.showOnlineResult())).toEqual(['ui_result_tally']);
+  });
+  it.each([['a ranked', true], ['every other', false]])('%s duel goes on only after the hub’s verdict, which is drawn without another sound', async (_, ranked) => {
+    const { main, sounds, scope, resume } = game(slow), online = { start: { seat: 0, wager: false }, outcome: null as object | null, ranked };
+    scope.online = online;
+    main.showOnlineResult();
+    expect([resume.disabled, scope.overlayAction]).toEqual([true, null]);
+    online.outcome = { status: 'settled', winnerSeat: 0, reason: 'verified' };
+    expect(await sounds(() => main.showOnlineResult())).toEqual([]);
+    expect(resume.disabled).toBe(false);
+    expect(scope.overlayAction).not.toBe(null);
+    expect((scope.document as { activeElement: unknown }).activeElement).toBe(resume);
   });
   it('Escape in Settings plays only Back, to the page before it or out of the dialog', async () => {
     const { main, sounds, scope } = game(slow);

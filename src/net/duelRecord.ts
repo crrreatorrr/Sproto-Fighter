@@ -44,7 +44,7 @@ export function recordText(record: DuelRecord): string {
 }
 
 const fighterName = (id: string) => ROSTER[id as FighterId]?.name ?? 'an unknown fighter';
-const MODES: Record<string, string> = { quick: 'Quick duel', room: 'Friend duel', wager: '10-Ticket wager' };
+const MODES: Record<string, string> = { quick: 'Quick duel', room: 'Friend duel', wager: '10-Ticket wager', ranked: 'Ranked duel' };
 const REASONS: Record<string, string> = { verified: 'Knockout', draw: 'Double knockout', time_up: 'Time ran out' };
 
 /** Who won against whom: "Won against bea". */

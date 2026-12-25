@@ -9,7 +9,7 @@
 import { Client, Session, type Socket, type MatchData, type MatchmakerMatched } from '@heroiclabs/nakama-js';
 import { SIM_VERSION } from './simVersion';
 
-export const OP = { HELLO: 1, START: 2, SIGNAL: 3, RELAY: 4, OUTCOME: 6, CANCEL: 7, INPUTS: 8, ACK: 9, DESYNC: 10 } as const;
+export const OP = { HELLO: 1, START: 2, SIGNAL: 3, RELAY: 4, OUTCOME: 6, CANCEL: 7, INPUTS: 8, ACK: 9, DESYNC: 10, RATING: 11 } as const;
 /** How long a dropped socket keeps trying to rejoin; the hub forfeits a seat gone for 10 s. */
 export const REJOIN_WINDOW_MS = 8000;
 const REJOIN_RETRY_MS = 1000;
@@ -23,6 +23,8 @@ export interface DuelStart {
   stage: string;
   names: [string, string];
   wager: { stake: number; pot: number } | null;
+  /** Only in a ranked duel: what it is worth (net/ranked.ts reads it). */
+  ranked?: unknown;
 }
 export interface DuelOutcome {
   status: 'settled' | 'refunded' | 'cancelled';
@@ -33,6 +35,8 @@ export interface DuelOutcome {
   /** Ticket change per user id (+stake for the winner, -stake for the loser, 0 on refund). */
   deltas?: Record<string, number>;
   seat?: number | null;
+  /** Only in a ranked duel: what it did to this player's rating (net/ranked.ts reads it). */
+  record?: unknown;
 }
 
 export interface DuelHandlers {
@@ -41,6 +45,8 @@ export interface DuelHandlers {
   onRelay(packet: ArrayBuffer): void;
   onOutcome(outcome: DuelOutcome): void;
   onError?(error: unknown): void;
+  /** The rating of a ranked duel, when it comes after the outcome. */
+  onRating?(record: unknown): void;
   /** The hub holds `have` frames of this player's stream. */
   onAck?(have: number): void;
   /** The socket dropped mid-match and a rejoin is being tried; then it succeeded. */
@@ -64,7 +70,7 @@ export class HubDuel {
   readonly userId: string;
   protected socket: Socket | null = null;
   protected matchId: string | null = null;
-  private ticket: string | null = null;
+  protected ticket: string | null = null;
   /** Set by leave(): a socket still connecting when the player left must not stay open. */
   protected left = false;
   /** The hub sent the outcome: a later drop is the match ending, not something to recover. */
@@ -156,7 +162,7 @@ export class HubDuel {
     this.ticket = null;
   }
 
-  private async join(matched: MatchmakerMatched): Promise<void> {
+  protected async join(matched: MatchmakerMatched): Promise<void> {
     try {
       const match = await this.socket!.joinMatch(matched.match_id || undefined, matched.token || undefined);
       this.matchId = match.match_id;
@@ -177,6 +183,7 @@ export class HubDuel {
     else if (data.op_code === OP.SIGNAL) this.handlers.onSignal(body);
     else if (data.op_code === OP.ACK) { const have = Number((body as { have?: unknown } | null)?.have); if (Number.isInteger(have)) this.handlers.onAck?.(have); }
     else if (data.op_code === OP.OUTCOME || data.op_code === OP.CANCEL) { this.over = true; this.handlers.onOutcome(body as DuelOutcome); }
+    else if (data.op_code === OP.RATING) this.handlers.onRating?.((body as { record?: unknown } | null)?.record);
   }
 
   private send(op: number, body: unknown): void {

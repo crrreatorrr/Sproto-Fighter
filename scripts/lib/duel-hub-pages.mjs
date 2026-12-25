@@ -49,7 +49,9 @@ export async function duelHub(chromium, setup = {}) {
         if (player.offline || state.hub.silent) return route.abort().catch(() => {});
         const call = decodeURIComponent(new URL(request.url()).pathname.split('/').pop());
         // The rest of the hub, which this check does not need, answers nothing in particular.
-        const { status, body } = call.startsWith('fighter.') ? state.hub.rpc(id, call, JSON.parse(request.postData() || '"{}"')) : { status: 200, body: { payload: '{}' } };
+        const { status, body } = call.startsWith('fighter.') || (call === 'leaderboard.top' && state.hub.setup.ranked) ? state.hub.rpc(id, call, JSON.parse(request.postData() || '"{}"'))
+          // Only whether the player is a guest there (tests/fake-ranking.ts).
+          : { status: 200, body: call === 'profile.get' && state.hub.ranking.guests.has(id) ? { features: ['identity.v1'], account: { name, guest: true } } : { payload: '{}' } };
         return route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
       });
       await context.routeWebSocket(/:7350\//, ws => {

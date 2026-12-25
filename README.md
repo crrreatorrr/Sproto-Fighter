@@ -387,6 +387,7 @@ bands that must fall as difficulty rises.
 npm run check      # TypeScript
 npm run test:all   # vitest, then every check under scripts/ in parallel
 npm run test:fast  # the same without the four slow roster-wide audits
+node scripts/run-all.mjs --part 1/2  # one half of them (CI runs each half on its own machine)
 node scripts/run-all.mjs throw duo   # only checks whose name matches; a check that skips itself says SKIP
 QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   # one fixed dev-server port per worker
 ```
@@ -448,6 +449,14 @@ a result the server verified. Tickets have no real-money value.
 - With an online mode chosen, the fighter select shows the player's online record;
   it opens the last ten duels (`src/recordDialog.ts`). The hub keeps the record.
   Both appear only when the hub knows them (`src/onlineMenu.ts`).
+- **Online · Ranked duel** shows the player's rating and the number of rated duels,
+  finds the next player who waits, and says on the card before the fight what a win,
+  a draw and a loss are worth. After it come the change and the new rating, or why
+  nothing changed. Two players on the same network play without a rating. There is no
+  rematch, only **Next opponent**, and no Tickets or title. A guest is asked to sign
+  in. The entry appears only when the hub says that ranked is on for this player
+  (`src/rankedMenu.ts`, `src/net/ranked.ts`, `src/net/rankedDuel.ts`;
+  `scripts/ranked-browser.mjs` plays it against a stand-in hub).
 - The status line shows the link (DIRECT or RELAYED), ping and rollback frames.
 - Only the five Relic fighters depend on the hub account. When the hub cancels a
   duel because a player has not unlocked their pick (`fighter_locked`), the game
