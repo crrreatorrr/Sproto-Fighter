@@ -31,7 +31,7 @@ export async function callHub(client: Client, session: Session, id: string, inpu
 }
 
 /** This page's hub visit, looked up anew each time. `liveToken` is the SDK's own: a browser may keep no storage. */
-export function pageHub(liveToken: () => string | undefined): { call: CallHub; userId(): string } {
+export function pageHub(liveToken: () => string | undefined): { call: CallHub; userId(): string; visitId(): string } {
   const visit = () => {
     let storage: Storage | null = null;
     try { storage = window.sessionStorage; } catch { /* storage disabled */ }
@@ -44,6 +44,8 @@ export function pageHub(liveToken: () => string | undefined): { call: CallHub; u
     },
     /** The account that plays this hub visit, or '' without one. */
     userId: () => visit()?.session.user_id ?? '',
+    /** The hub's own number of this visit, or ''. A reload keeps it. */
+    visitId: () => String((visit()?.session.vars as { sid?: unknown } | undefined)?.sid ?? ''),
   };
 }
 

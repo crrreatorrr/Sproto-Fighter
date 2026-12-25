@@ -16,11 +16,15 @@ export function createPressGuard(target: EventTarget, now: () => number = () => 
   };
   return {
     held,
-    hold(ms = HOLD_MS) {
-      until = Math.max(until, now() + ms);
-      if (listening) return;
-      listening = true;
-      for (const type of ['click', 'submit', 'keydown']) target.addEventListener(type, swallow, { capture: true });
+    /** What it returns ends this hold early. A later one stays. */
+    hold(ms = HOLD_MS): () => void {
+      const end = now() + ms;
+      until = Math.max(until, end);
+      if (!listening) {
+        listening = true;
+        for (const type of ['click', 'submit', 'keydown']) target.addEventListener(type, swallow, { capture: true });
+      }
+      return () => { if (until === end) until = -Infinity; };
     },
   };
 }

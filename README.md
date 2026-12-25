@@ -397,7 +397,9 @@ game on emulated phones with several fingers (`scripts/lib/touch-phone.mjs`),
 `online-locked-browser` walks through a duel the hub cancels with `fighter_locked`,
 and `account-browser` signs in, answers the question about this device's progress,
 puts an item on, lets the hub session end and wins the online title, all against the
-SDK's mock hub.
+SDK's mock hub. `online-room-browser` plays a whole room duel with two pages, and
+`party-browser` brings two friends of a party into one, both against a stand-in for
+the hub's duels (`tests/fake-duel-hub.ts`).
 
 GitHub Actions runs the typecheck, vitest, the build and every check on each
 push to main and each pull request. Two checks guard art loading:
@@ -446,6 +448,17 @@ a result the server verified. Tickets have no real-money value.
   minutes, the code waits ten minutes for the friend, and afterwards both have two
   minutes to be ready. After the fight **Change fighter** and **Rematch →** keep
   the two together (`src/friendDialog.ts`, `src/net/duelRoom.ts`).
+- Two friends of a party who travel from the hub's plaza to this game meet in one
+  room by themselves, without a code. The page shows a waiting line with **Play
+  alone** until it is in. Whoever started the trip chooses the stage. Both have two
+  minutes to be there, then two to be ready; before both were there, and after a
+  reload, the page cannot know how much is left and shows no number. Joining does
+  not touch the saved campaign, and a fight that has begun is only left after a
+  question. A page opened without the hub, a guest, or a hub without parties sees
+  none of this and waits for nothing (`src/hub/party.ts`, `src/net/partyEntry.ts`).
+- When the party travels on to another game, a card on the next menu or pause says
+  so: **Go** leaves through **Return to hub**, which saves first, and **Stay here**
+  tells the party. It never opens over a running round (`src/hub/partyCard.ts`).
 - With an online mode chosen, the fighter select shows the player's online record;
   it opens the last ten duels (`src/recordDialog.ts`). The hub keeps the record.
   Both appear only when the hub knows them (`src/onlineMenu.ts`).

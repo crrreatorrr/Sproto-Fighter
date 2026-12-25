@@ -8,7 +8,7 @@ type Json = Record<string, any>;
 export const OP = { HELLO: 1, START: 2, SIGNAL: 3, RELAY: 4, OUTCOME: 6, CANCEL: 7, INPUTS: 8, ACK: 9, DESYNC: 10, RATING: 11 } as const;
 export const TICK_MS = 50;
 const TICK_RATE = 20, ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-const WAIT_S = 600, JOIN_S = 120, HOLD_S = 30, EMPTY_S = 120, QUICK_JOIN_S = 30, RECONNECT_S = 10, STAKE = 10;
+const WAIT_S = 600, JOIN_S = 120, HOLD_S = 30, EMPTY_S = 120, QUICK_JOIN_S = 30, RECONNECT_S = 10, FOUND_S = 2, STAKE = 10;
 
 export interface HubSetup {
   /** The simulation id the hub accepts. */
@@ -28,7 +28,8 @@ export interface HubSetup {
 }
 interface Presence { user_id: string; session_id: string; username: string }
 interface Page { who: Presence; send(message: Json): void; close(): void }
-interface Room { waitS: number; code: string; since: number; admitted: number; emptySince: number }
+/** `waitS` 0: made for both, for a party's trip. `came` and `dropped` are about that kind only. */
+interface Room { waitS: number; code: string; since: number; admitted: number; emptySince: number; came: Set<string>; dropped: Set<string> }
 
 export class FakeMatch {
   phase: 'joining' | 'playing' | 'done' = 'joining';
@@ -41,6 +42,8 @@ export class FakeMatch {
   frame = 0;
   private game: any = null;
   private startedTick = 0;
+  /** When it ended. It can still be found for 2 s, and refuses everybody. */
+  doneTick = -1;
   private createdTick: number;
   private leftTick = new Map<string, number>();
   private streamTick: [number, number] = [0, 0];
@@ -56,6 +59,7 @@ export class FakeMatch {
   }
   cancel(reason: string, seat: number | null = null, more: Json = {}) {
     this.phase = 'done';
+    this.doneTick = this.hub.tick;
     if (this.room) this.release();
     this.outcome = { status: 'cancelled', reason, seat, ...more };
     if (this.ranked) this.outcome.record = this.hub.ranking.cancelled(this.ranked)[0];
@@ -63,6 +67,7 @@ export class FakeMatch {
   }
   close(winnerSeat: number | null, reason: string) {
     this.phase = 'done';
+    this.doneTick = this.hub.tick;
     this.outcome = { status: winnerSeat === null ? 'refunded' : 'settled', winnerSeat, reason, wager: this.wager, stake: STAKE, deltas: {} };
     if (this.ranked) this.each(OP.OUTCOME, this.hub.ranking.settle(this.ranked, this.players, winnerSeat, reason).map(record => ({ ...this.outcome, record })));
     else this.send(OP.OUTCOME, this.outcome);
@@ -90,6 +95,7 @@ export class FakeMatch {
     if (this.room) {
       this.names.set(user, page.who.username);
       if (this.phase === 'joining') this.hello.delete(user);
+      if (!this.room.waitS && !this.room.came.has(user)) { this.room.came.add(user); if (this.room.came.size > 1) this.room.since = this.hub.tick; }
       if (this.room.admitted >= 0 && user === this.players[1]) { this.room.admitted = -1; this.room.since = this.hub.tick; this.release(); }
     }
     if (this.phase === 'playing') this.send(OP.ACK, { have: this.held(this.seat(user)) }, [page]);
@@ -183,13 +189,19 @@ export class FakeMatch {
   private waited(room: Room): string {
     const now = this.hub.tick;
     if (room.admitted >= 0 && now - room.admitted > HOLD_S * TICK_RATE) { this.players = [this.players[0]]; room.admitted = -1; }
+    if (this.players.some(user => room.dropped.has(user) && !this.present.has(user))) return 'player_left';
     const here = this.present.size;
     if (here) room.emptySince = -1; else if (room.emptySince < 0) room.emptySince = now;
     if (room.admitted >= 0) return '';
     const alone = this.players.length < 2;
     if (now - room.since > (alone ? room.waitS : JOIN_S) * TICK_RATE) return 'join_timeout';
-    if (!here && now - room.emptySince > EMPTY_S * TICK_RATE) return 'room_closed';
+    if (!here && room.waitS && now - room.emptySince > EMPTY_S * TICK_RATE) return 'room_closed';
     return alone && this.hub.maintenance ? 'maintenance' : '';
+  }
+  /** `drop:<user>`: the hub has taken somebody out of the party. */
+  drop(userId: string) {
+    if (this.phase !== 'joining' || this.seat(userId) < 0) return;
+    if (this.present.has(userId)) this.room!.dropped.add(userId); else this.cancel('player_left');
   }
   /** `admit:<user>`: the second place for somebody who has the code. */
   admit(userId: string): string | null {
@@ -264,7 +276,7 @@ export class FakeDuelHub {
   }
   private makeRoom(user: string): Json {
     const code = Array.from({ length: 6 }, (_, i) => ALPHABET[(this.serial * 7 + i * 5 + 3) % ALPHABET.length]).join('');
-    const match = this.make([user], false, { waitS: WAIT_S, code, since: this.tick, admitted: -1, emptySince: -1 });
+    const match = this.make([user], false, { waitS: WAIT_S, code, since: this.tick, admitted: -1, emptySince: -1, came: new Set(), dropped: new Set() });
     this.codes.set(code, { matchId: match.id, until: this.now + WAIT_S * 1000 });
     // An account has one waiting room: the new one ends the one before.
     const last = this.matches.get(this.lastRoom.get(user) ?? '');
@@ -272,8 +284,12 @@ export class FakeDuelHub {
     this.lastRoom.set(user, match.id);
     return { code, matchId: match.id };
   }
-  private make(players: string[], wager: boolean, room: Room | null): FakeMatch {
-    const match = new FakeMatch(this, `match${++this.serial}.node`, players, wager, room);
+  /** The room of a party's trip: for these two, the one who started it first, and without a code. */
+  partyRoom(players: [string, string], id?: string): FakeMatch {
+    return this.make([...players], false, { waitS: 0, code: '', since: this.tick, admitted: -1, emptySince: -1, came: new Set(), dropped: new Set() }, id);
+  }
+  private make(players: string[], wager: boolean, room: Room | null, id = `match${++this.serial}.node`): FakeMatch {
+    const match = new FakeMatch(this, id, players, wager, room);
     this.matches.set(match.id, match);
     return match;
   }
@@ -302,7 +318,7 @@ export class FakeDuelHub {
         } else if (message.match_join) {
           const match = this.matches.get(message.match_join.match_id);
           const there = match ? [...match.present.values()].filter(other => other !== page).map(other => other.who) : [];
-          const refused = !match || match.phase === 'done' && match.present.size === 0 ? { code: 4, message: 'Match not found' } : null;
+          const refused = !match || match.phase === 'done' && match.present.size === 0 && this.tick - match.doneTick > FOUND_S * TICK_RATE ? { code: 4, message: 'Match not found' } : null;
           const rejected = refused ? null : match!.join(page);
           page.send(refused ? { cid, error: refused } : rejected ? { cid, error: { code: 5, message: rejected } } : { cid, match: { match_id: match!.id, authoritative: true, size: match!.present.size, presences: there, self: page.who } });
         } else if (message.match_leave) {

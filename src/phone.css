@@ -191,6 +191,10 @@
   #journey-dialog .campaign-rival p { font-size: 13px; }
   #journey-dialog .campaign-rival button { position: sticky; bottom: 0; flex: none; min-height: 44px; margin: 0; padding: 4px 14px; font-size: 15px; }
   #journey-dialog:has(.campaign) #journey-actions { grid-area: actions; position: static; margin: 0; padding: 0; background: none; }
+  /* The card about the party: a flat row of its own at the end. */
+  #journey-dialog:has(.campaign) > #party-card { position: static; grid-column: 1 / -1; flex-wrap: nowrap; gap: 8px; margin: 0; padding: 3px 8px; }
+  #journey-dialog:has(.campaign) > #party-card p { flex: 1 1 0; font-size: 13px; line-height: 1.2; }
+  #app#app #journey-dialog:has(.campaign) > #party-card button { padding-inline: 20px; }
 
   /* The story's pictures: Main menu, settings and the hub are one step away on the map, so only Back stays here. */
   #journey-dialog[open]:has(.story-cutscene) { --cutscene-width: 100%; padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) calc(8px + var(--safe-b)) calc(12px + var(--safe-l)); display: grid; gap: 6px; overflow: hidden; }

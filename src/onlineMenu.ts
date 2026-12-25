@@ -7,6 +7,7 @@ import { hubHasRooms, knowsCall, pageHub } from './net/hubCalls';
 import { savedRoom } from './net/roomStore';
 import { createRecordDialog } from './recordDialog';
 import type { SelectionSetup } from './selectionMenu';
+import { STAGES } from './stage';
 import { uiSound } from './uiSounds';
 import './online.css';
 
@@ -19,7 +20,7 @@ const AFTER_LEAVING_MS = 14_000;
 /** A record this young is not read again when the menu comes back. */
 const FRESH_MS = 15_000;
 
-export interface OnlineMenuHooks extends Omit<FriendHooks, 'call' | 'userId' | 'pick' | 'choose'> {
+export interface OnlineMenuHooks extends Omit<FriendHooks, 'call' | 'userId' | 'pick' | 'choose' | 'chooseStage'> {
   setup(): SelectionSetup;
   choose(next: Partial<SelectionSetup>): void;
   /** The token of the SDK's live hub session, if there is one. */
@@ -27,11 +28,18 @@ export interface OnlineMenuHooks extends Omit<FriendHooks, 'call' | 'userId' | '
 }
 
 export function createOnlineMenu(hooks: OnlineMenuHooks) {
-  const { call, userId } = pageHub(hooks.hubToken);
+  const { call, userId, visitId } = pageHub(hooks.hubToken);
   const app = document.getElementById('app')!, view = document.getElementById('selection-view')!, mode = document.getElementById('mode') as HTMLSelectElement;
   const make = (id: string) => { const dialog = document.createElement('dialog'); dialog.id = id; app.append(dialog); return dialog; };
   let connected = false, rooms: boolean | null = null, records: boolean | null = null;
   let record: DuelRecord | null = null, failed = false, loading = false, readAt = -Infinity, tries = 0;
+
+  const pick = () => { const { fighter, stage } = hooks.setup(); return { fighter, stage }; };
+  /** What the player had chosen before a reload, as far as it can still be chosen. */
+  function choose(last: { fighter: string; stage: string }, more: Partial<SelectionSetup> = {}) {
+    const fighter = last.fighter as PlayableFighterId, stage = last.stage as SelectionSetup['stage'];
+    hooks.choose({ ...more, ...(STAGES.some(known => known.id === stage) ? { stage } : {}), ...(Object.hasOwn(ROSTER, fighter) && hooks.canPlay(fighter) ? { fighter } : {}) });
+  }
 
   const line = document.createElement('button');
   line.type = 'button'; line.id = 'duel-record'; line.className = 'quiet'; line.hidden = true;
@@ -39,8 +47,9 @@ export function createOnlineMenu(hooks: OnlineMenuHooks) {
   const recordDialog = createRecordDialog(make('record-dialog'), { state: () => ({ record, failed, loading }), load: () => void read(), onClose: () => uiSound('ui_back', { legacy: 'menuBack' }), guard: hooks.guard });
   const friends = createFriendDialog(make('friend-dialog'), {
     ...hooks, call, userId,
-    pick: () => { const { fighter, stage } = hooks.setup(); return { fighter, stage }; },
+    pick,
     choose: fighter => { hooks.choose({ fighter, partner: undefined }); drawFighter(); },
+    chooseStage: stage => hooks.choose({ stage: stage as SelectionSetup['stage'] }),
   });
   line.onclick = () => { recordDialog.open(); if (failed) void read(); };
 
@@ -97,22 +106,24 @@ export function createOnlineMenu(hooks: OnlineMenuHooks) {
   new MutationObserver(changed).observe(view, { attributes: true, attributeFilter: ['hidden'] });
 
   return {
-    /** The page knows by now whether it is a hub visit. One that was reloaded in a friend's room goes back into it. */
+    /** The page knows by now whether it is a hub visit. */
     connect() {
-      const user = userId();
-      if (!user) return;
+      if (!userId()) return;
       connected = true;
-      const note = savedRoom(user);
-      if (note) {
-        offerRooms();
-        rooms = true;
-        const fighter = note.fighter as PlayableFighterId, stage = note.stage as SelectionSetup['stage'];
-        hooks.choose({ mode: 'online-friend', stage, ...(Object.hasOwn(ROSTER, fighter) && hooks.canPlay(fighter) ? { fighter } : {}) });
-        draw();
-        friends.resume(note);
-      }
       void ask();
     },
+    /** A page that was reloaded in a friend's room goes back into it, unless the player came here with a party. */
+    resumeRoom() {
+      const note = connected ? savedRoom(userId()) : null;
+      if (!note) return;
+      offerRooms();
+      rooms = true;
+      choose(note, { mode: 'online-friend' });
+      draw();
+      friends.resume(note);
+    },
+    /** For a trip with the party (hub/party.ts). */
+    party: friends.party, visitId, pick, choose,
     openFriends: friends.open,
     roomStarted: friends.started,
     roomEnded: friends.ended,

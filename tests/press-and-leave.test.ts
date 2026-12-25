@@ -12,6 +12,21 @@ describe('press guard', () => {
     const send = (type: string, code?: string) => { const event = Object.assign(new Event(type, { cancelable: true }), code ? { code } : {}); target.dispatchEvent(event); return event.defaultPrevented; };
     return { guard, heard, send, pass: (ms: number) => { now += ms; } };
   }
+  it('can be ended early, but not when another screen has come since', () => {
+    let now = 0;
+    const guard = createPressGuard(new EventTarget(), () => now);
+    const free = guard.hold();
+    expect(guard.held()).toBe(true);
+    free();
+    expect(guard.held()).toBe(false);
+    const first = guard.hold();
+    now = 100;
+    guard.hold();
+    first();
+    expect(guard.held()).toBe(true);
+    now = 100 + HOLD_MS;
+    expect(guard.held()).toBe(false);
+  });
   it('swallows a press right after a change and lets the next one through', () => {
     const { guard, heard, send, pass } = setup();
     // Hooked in at the first hold, so that it hears before the page's own listeners in the capture phase.

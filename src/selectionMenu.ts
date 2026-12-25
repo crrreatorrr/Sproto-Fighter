@@ -121,11 +121,15 @@ export function createSelectionMenu(hooks:{start:(setup:SelectionSetup)=>void;pr
  function columns(){const first=portraits[0].getBoundingClientRect().top;return Math.max(1,portraits.filter(b=>Math.abs(b.getBoundingClientRect().top-first)<5).length);}
  /** Focus that sits on the page itself (first load, a click on empty space) belongs to no control: any direction starts from the selected fighter. */
  const unfocused=()=>!!document.body&&document.activeElement===document.body;
+ /** The card about the party stands above everything else while it is shown (hub/partyCard.ts), and outside this menu's own element. */
+ const partyCard=()=>['party-go','party-stay'].map(id=>root.parentElement?.querySelector?.<HTMLElement>(`#party-card:not([hidden]) #${id}`));
  function navigate(direction:string){uiSound('ui_cursor',{legacy:'menuMove'});if(unfocused()){focusSelected();return;}const active=document.activeElement as HTMLElement,index=portraits.indexOf(active as HTMLButtonElement),stageButtons=Array.from(rail.querySelectorAll<HTMLButtonElement>('button')).filter(b=>!b.hidden),zoneButtons=Array.from(zoneRail.querySelectorAll<HTMLButtonElement>('button')),selectedStage=()=>stageButtons.find(b=>b.dataset.stage===setup.stage)?.focus();
  if(index>=0){const cols=columns();if(direction==='up'&&index<cols){el(target==='fighter'?'choose-player':'choose-rival').focus();return;}if(direction==='down'&&index+cols>=portraits.length){selectedStage();return;}const offset=direction==='left'?-1:direction==='right'?1:direction==='up'?-cols:cols;portraits[(index+offset+portraits.length)%portraits.length].focus();return;}
  const zi=zoneButtons.indexOf(active as HTMLButtonElement);if(zi>=0){if(direction==='down'){selectedStage();return;}if(direction==='up'){el('random-stage').focus();return;}zoneButtons[(zi+(direction==='left'?-1:1)+zoneButtons.length)%zoneButtons.length].focus();return;}
  const si=stageButtons.indexOf(active as HTMLButtonElement);if(si>=0){if(direction==='up'){zoneButtons.find(b=>b.dataset.zone===stageZone(setup.stage))?.focus();return;}if(direction==='down'){el('mode').focus();return;}if((direction==='left'&&si===0)||(direction==='right'&&si===stageButtons.length-1)){el('random-stage').focus();return;}stageButtons[si+(direction==='left'?-1:1)].focus();return;}
- if(active===el('random-stage')){if(direction==='up'){el('story-worlds')?.focus();return;}if(direction==='down'){zoneButtons.find(b=>b.dataset.zone===stageZone(setup.stage))?.focus();return;}zoneButtons[direction==='left'?zoneButtons.length-1:0].focus();return;}
+ const card=partyCard(),ci=card.indexOf(active);
+ if(ci>=0){if(direction==='up')el('story-worlds')?.focus();else if(direction==='down')el('random-stage').focus();else card[1-ci]?.focus();return;}
+ if(active===el('random-stage')){if(direction==='up'){(card[0]??el('story-worlds'))?.focus();return;}if(direction==='down'){zoneButtons.find(b=>b.dataset.zone===stageZone(setup.stage))?.focus();return;}zoneButtons[direction==='left'?zoneButtons.length-1:0].focus();return;}
  // Launch controls, top to bottom. Disabled ones (difficulty outside CPU, rules outside CPU / versus, a locked God Mode) are skipped.
  // The player's online record stands after the mode while it is shown (onlineMenu.ts).
  const launch=(['mode','duel-record','cpu-difficulty','rules','god-mode','start-fight'] as const).map(id=>el<HTMLInputElement>(id)).filter(control=>control&&(control.id!=='duel-record'||!control.hidden)&&(!control.disabled||control.id==='start-fight'||control.id==='mode'));
@@ -139,9 +143,10 @@ export function createSelectionMenu(hooks:{start:(setup:SelectionSetup)=>void;pr
  if(active===el('choose-player')||active===el('choose-rival')){if(direction==='down'){focusSelected();return;}if(direction==='up'){el('start-fight').focus();return;}}
  const controls=Array.from(document.querySelectorAll<HTMLElement>('#selection-view button, #selection-view select, #selection-view input, .top-navigation button')).filter(b=>!b.hidden&&!(b as HTMLButtonElement).disabled&&b.offsetParent!==null);const i=controls.indexOf(active);controls[(i+(direction==='left'||direction==='up'?-1:1)+controls.length)%controls.length]?.focus();}
 
- root.addEventListener('keydown',e=>{if(!open)return;const direction=e.ctrlKey||e.metaKey||e.altKey?'':menuKeyDirection(e.code);if(direction){e.preventDefault();navigate(direction);}else if(e.key==='Escape'){e.preventDefault();back();}});
- // The listener above only hears keys from inside the menu. With nothing focused, a direction key or Enter picks the menu up.
- if(typeof document.addEventListener==='function')document.addEventListener('keydown',e=>{if(!open||root.hidden||e.defaultPrevented||!unfocused()||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return;if(menuKeyDirection(e.code)||e.key==='Enter'){e.preventDefault();focusSelected();}});
+ function onKey(e:KeyboardEvent){if(!open)return;const direction=e.ctrlKey||e.metaKey||e.altKey?'':menuKeyDirection(e.code);if(direction){e.preventDefault();navigate(direction);}else if(e.key==='Escape'){e.preventDefault();back();}}
+ root.addEventListener('keydown',onKey);
+ // The listener above only hears keys from inside the menu. Those on the party's card count as well, and with nothing focused, a direction key or Enter picks the menu up.
+ if(typeof document.addEventListener==='function')document.addEventListener('keydown',e=>{if(open&&!root.hidden&&!e.defaultPrevented&&partyCard().includes(document.activeElement as HTMLElement)&&!document.querySelector('dialog[open]')){onKey(e);return;}if(!open||root.hidden||e.defaultPrevented||!unfocused()||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return;if(menuKeyDirection(e.code)||e.key==='Enter'){e.preventDefault();focusSelected();}});
  // A phone's browser fires a run of resizes while its toolbar slides: draw once per frame, and only when the picture's own size changed.
  window.addEventListener('resize',()=>{
   if(!open||resizeFrame)return;

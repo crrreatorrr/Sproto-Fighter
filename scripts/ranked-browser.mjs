@@ -280,7 +280,8 @@ const checks = {
     hub.ranking.network = () => 'home';
     const ada = await qa.open('ada', { width: 1280, height: 720, touch: true, script: CARD }), { page } = ada;
     let bea = await qa.open('bea');
-    await search(ada); await search(bea);
+    await search(ada);
+    await openRanked(bea); await bea.page.click(part('search')); // the pair is found at once
     await says(page, '.versus-screen:not([hidden]) .versus-quote', /not rated.*same network/, 60000);
     await check(page, 'card-same-network', SIZES);
     await fighting(page);
