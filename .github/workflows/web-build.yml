@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # scripts/sprite-scale-qa.mjs decodes PNGs with Python's Pillow.
+      # scripts/build-sheets.py, and scripts/sprite-scale-qa.mjs in the job `checks`, read PNGs with Pillow.
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -54,12 +54,8 @@ jobs:
       # One trimmed sprite sheet per body instead of 100-140 frame requests (about a
       # quarter of the decoded memory); every frame verified unchanged.
       - run: python3 scripts/build-sheets.py dist --verify
-      # scripts/sheet-render-qa.mjs renders the packed sheets against the frame PNGs in Chromium.
-      - run: npx playwright install --with-deps chromium
-      - name: Gameplay, art and story checks
-        run: node scripts/run-all.mjs
       # The shipped game reads only the sheets, standing previews and split atlas
-      # files; drop the loose frame PNGs (the comparisons above needed them) and the
+      # files; drop the loose frame PNGs (the job `checks` compares with them) and the
       # full manifest, then prove every fighter and stage still resolves and the
       # build is under budget.
       - run: python3 scripts/build-sheets.py dist --strip-frames
@@ -69,6 +65,38 @@ jobs:
           name: web-build
           path: dist
           if-no-files-found: error
+
+  # The checks under scripts/ take over an hour one after the other. Two machines share them, each with its
+  # own build: the loose frame PNGs that some compare with are not in the artifact.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: .github
+      - name: Narrow checkout to build and test paths
+        run: grep -v '^#' .github/ci-checkout-paths.txt | grep . | git sparse-checkout set --no-cone --stdin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet pillow
+      - run: npm ci
+      - run: npm run build
+      - run: python3 scripts/build-sheets.py dist
+      # scripts/sheet-render-qa.mjs renders the packed sheets against the frame PNGs in Chromium.
+      - run: npx playwright install --with-deps chromium
+      - name: Gameplay, art and story checks
+        run: node scripts/run-all.mjs --part ${{ matrix.part }}/2
 
   determinism:
     # Online play needs every browser engine to compute the same game. Replay

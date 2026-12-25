@@ -387,6 +387,7 @@ bands that must fall as difficulty rises.
 npm run check      # TypeScript
 npm run test:all   # vitest, then every check under scripts/ in parallel
 npm run test:fast  # the same without the four slow roster-wide audits
+node scripts/run-all.mjs --part 1/2  # one half of them (CI runs each half on its own machine)
 node scripts/run-all.mjs throw duo   # only checks whose name matches; a check that skips itself says SKIP
 QA_PORTS=5405,5415 node scripts/run-all.mjs -j 2   # one fixed dev-server port per worker
 ```
