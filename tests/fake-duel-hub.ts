@@ -1,10 +1,11 @@
 // A stand-in for the hub's side of Sproto Fighter's online duels, at the level of what goes over the wire: Nakama's
 // HTTP answers to `rpc`, and its realtime envelopes. It follows metaverse-hub's server/modules/src/sproto_duel.ts,
 // games/fighter_rooms.ts and games/fighter_records.ts (docs/sproto-online-duels.md): the same order of refusals, the
-// same waiting times, the same messages. The tests move its clock with run(); scripts/online-room-browser.mjs lets it
+// same waiting times, the same messages. Ranked duels are in tests/fake-ranking.ts. The tests move its clock with run(); scripts/online-room-browser.mjs lets it
 // tick in real time behind two pages.
+import { FakeRanking, QUEUE, type RankedMatch } from './fake-ranking';
 type Json = Record<string, any>;
-export const OP = { HELLO: 1, START: 2, SIGNAL: 3, RELAY: 4, OUTCOME: 6, CANCEL: 7, INPUTS: 8, ACK: 9, DESYNC: 10 } as const;
+export const OP = { HELLO: 1, START: 2, SIGNAL: 3, RELAY: 4, OUTCOME: 6, CANCEL: 7, INPUTS: 8, ACK: 9, DESYNC: 10, RATING: 11 } as const;
 export const TICK_MS = 50;
 const TICK_RATE = 20, ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const WAIT_S = 600, JOIN_S = 120, HOLD_S = 30, EMPTY_S = 120, QUICK_JOIN_S = 30, RECONNECT_S = 10, FOUND_S = 2, STAKE = 10;
@@ -20,6 +21,8 @@ export interface HubSetup {
   /** False for a hub from before rooms, or from before records. */
   rooms?: boolean;
   records?: boolean;
+  /** True for a hub with ranked duels. */
+  ranked?: boolean;
   /** Whether a page hears that another page of its player has taken its place. The real hub mostly removes it before that. */
   tellsReplaced?: boolean;
 }
@@ -44,6 +47,8 @@ export class FakeMatch {
   private createdTick: number;
   private leftTick = new Map<string, number>();
   private streamTick: [number, number] = [0, 0];
+  /** What a ranked duel adds. Null for every other one. */
+  ranked: RankedMatch | null = null;
 
   constructor(private readonly hub: FakeDuelHub, readonly id: string, public players: string[], readonly wager: boolean, readonly room: Room | null) { this.createdTick = hub.tick; }
 
@@ -57,15 +62,19 @@ export class FakeMatch {
     this.doneTick = this.hub.tick;
     if (this.room) this.release();
     this.outcome = { status: 'cancelled', reason, seat, ...more };
+    if (this.ranked) this.outcome.record = this.hub.ranking.cancelled(this.ranked)[0];
     this.send(OP.CANCEL, this.outcome);
   }
   close(winnerSeat: number | null, reason: string) {
     this.phase = 'done';
     this.doneTick = this.hub.tick;
     this.outcome = { status: winnerSeat === null ? 'refunded' : 'settled', winnerSeat, reason, wager: this.wager, stake: STAKE, deltas: {} };
-    this.send(OP.OUTCOME, this.outcome);
+    if (this.ranked) this.each(OP.OUTCOME, this.hub.ranking.settle(this.ranked, this.players, winnerSeat, reason).map(record => ({ ...this.outcome, record })));
+    else this.send(OP.OUTCOME, this.outcome);
     if (['verified', 'draw', 'time_up', 'forfeit'].includes(reason)) this.hub.record(this, winnerSeat, reason);
   }
+  /** Each player gets their own. */
+  private each(op: number, bodies: unknown[]) { for (const [seat, user] of this.players.entries()) { const page = this.present.get(user); if (page) this.send(op, bodies[seat], [page]); } }
   private release() { if (this.room?.code) this.hub.codes.delete(this.room.code); if (this.room) this.room.code = ''; }
   private expect(userId: string) { if (this.room!.admitted >= 0 && userId === this.players[1]) this.room!.admitted = this.hub.tick; }
 
@@ -119,13 +128,21 @@ export class FakeMatch {
       const added = (body.masks as number[]).slice(have - body.start);
       this.inputs[seat].push(...added);
       if (added.length) this.streamTick[seat] = this.hub.tick;
+      // A rated fight begins with the first frame of both.
+      if (added.length && !have && this.rated) this.streamTick[1 - seat] = this.hub.tick;
     } else if (op === OP.DESYNC && this.phase === 'playing') this.cancel('desync', seat);
   }
 
   loop() {
     const now = this.hub.tick, [a, b] = this.players;
-    if (this.phase === 'done') return;
+    if (this.phase === 'done') {
+      const records = this.ranked && this.hub.ranking.again(this.ranked, this.players);
+      if (records) this.each(OP.RATING, records.map(record => ({ record })));
+      return;
+    }
     if (this.phase === 'joining') {
+      const elsewhere = this.ranked ? this.hub.ranking.elsewhere(this.players, this.id, user => this.present.has(user)) : -1;
+      if (elsewhere >= 0) { this.cancel('other_duel', elsewhere); return; }
       if (this.hello.has(a) && this.hello.has(b) && this.present.has(a) && this.present.has(b)) { this.start(); return; }
       const over = this.room ? this.waited(this.room) : now - this.createdTick > QUICK_JOIN_S * TICK_RATE ? 'join_timeout' : '';
       if (over) this.cancel(over);
@@ -145,10 +162,16 @@ export class FakeMatch {
     if ((now - this.startedTick) % (TICK_RATE / 2) === 0) for (const [seat, user] of this.players.entries()) { const page = this.present.get(user); if (page) this.send(OP.ACK, { have: this.held(seat) }, [page]); }
     const gone = [0, 1].filter(seat => {
       const left = this.leftTick.get(this.players[seat]), quiet = (s: number) => now - this.streamTick[s] > RECONNECT_S * TICK_RATE;
-      return (left !== undefined && now - left > RECONNECT_S * TICK_RATE) || (quiet(seat) && !quiet(1 - seat));
+      return (left !== undefined && now - left > RECONNECT_S * TICK_RATE) || (!this.rated && quiet(seat) && !quiet(1 - seat));
     });
-    if (gone.length) this.close(gone.length === 2 ? null : 1 - gone[0], gone.length === 2 ? 'both_left' : 'forfeit');
+    if (gone.length) { this.close(gone.length === 2 ? null : 1 - gone[0], gone.length === 2 ? 'both_left' : 'forfeit'); return; }
+    if (!this.rated || this.present.size < 2) return;
+    // Both are here and the fight stands still. Until its first frame a page has as long as for joining.
+    const loading = [0, 1].filter(seat => !this.held(seat));
+    const still = loading.length ? (now - this.startedTick > QUICK_JOIN_S * TICK_RATE ? loading : []) : [0, 1].filter(seat => now - this.streamTick[seat] > RECONNECT_S * TICK_RATE);
+    if (still.length) this.cancel('stalled', still.length === 1 ? still[0] : null);
   }
+  private get rated() { return !!this.ranked && !this.ranked.unrated; }
   private start() {
     const picks = this.players.map(user => this.hello.get(user)!), lockedSeat = this.players.findIndex((user, seat) => this.hub.setup.locked?.(user, picks[seat].fighter));
     if (lockedSeat >= 0) { this.cancel('fighter_locked', lockedSeat); return; }
@@ -157,8 +180,9 @@ export class FakeMatch {
     this.streamTick = [this.hub.tick, this.hub.tick];
     const fighters = picks.map(pick => pick.fighter);
     this.game = this.hub.setup.game?.createState(fighters[0], 'versus', fighters[1]) ?? null;
+    const terms = this.ranked && this.hub.ranking.terms(this.ranked, this.players);
     for (const [seat, user] of this.players.entries()) {
-      this.send(OP.START, { seat, fighters, stage: picks[0].stage, names: this.players.map((player, i) => this.names.get(player) || `Player ${i + 1}`), wager: this.wager ? { stake: STAKE, pot: STAKE * 2 } : null }, [this.present.get(user)!]);
+      this.send(OP.START, { seat, fighters, stage: picks[0].stage, names: this.players.map((player, i) => this.names.get(player) || `Player ${i + 1}`), wager: this.wager ? { stake: STAKE, pot: STAKE * 2 } : null, ...(terms ? { ranked: terms[seat] } : {}) }, [this.present.get(user)!]);
     }
   }
   /** FighterRooms.over: why a room that has not started ends now, or ''. */
@@ -212,6 +236,8 @@ export class FakeDuelHub {
   private windows = new Map<string, { from: number; n: number }>();
   private serial = 0;
 
+  readonly ranking = new FakeRanking(this);
+
   constructor(readonly setup: HubSetup) {}
 
   get now() { return this.tick * TICK_MS; }
@@ -228,7 +254,7 @@ export class FakeDuelHub {
 
   /** What Nakama's HTTP API answers to `POST /v2/rpc/<id>`: the status, and the JSON body. */
   rpc(user: string, id: string, payload: string): { status: number; body: Json } {
-    const known = { 'fighter.room_create': this.setup.rooms !== false, 'fighter.room_join': this.setup.rooms !== false, 'fighter.record': this.setup.records !== false }[id];
+    const known = { 'fighter.room_create': this.setup.rooms !== false, 'fighter.room_join': this.setup.rooms !== false, 'fighter.record': this.setup.records !== false, 'fighter.ranked_check': !!this.setup.ranked, 'leaderboard.top': true }[id];
     const body = JSON.parse(payload || '{}') as Json;
     if (!known) { this.calls.push({ user, id, body, answer: {} }); return { status: 404, body: { code: 5, message: 'RPC function not found' } }; }
     const answer = this.answer(user, id, body);
@@ -238,6 +264,8 @@ export class FakeDuelHub {
   private answer(user: string, id: string, body: Json): Json {
     const refuse = (error: string, more: Json = {}) => ({ error, message: error, ...more });
     if (id === 'fighter.record') return this.allow(`record:${user}`, 30, 60000) ? this.recordOf(user) : refuse('rate_limited');
+    if (id === 'fighter.ranked_check') return this.allow(`ranked:${user}`, 30, 60000) ? this.ranking.check(user) : refuse('rate_limited');
+    if (id === 'leaderboard.top') return this.setup.ranked && body.boardId === 'fighter_rating' ? this.ranking.top(user, body.limit) : refuse('bad_board');
     if (body.sim !== this.setup.sim) return refuse('version_mismatch');
     if (this.maintenance) return refuse('maintenance', { retryAt: this.maintenance });
     if (id === 'fighter.room_create') return this.allow(`create:${user}`, 5, 60000) ? this.makeRoom(user) : refuse('rate_limited');
@@ -266,7 +294,7 @@ export class FakeDuelHub {
     return match;
   }
   record(match: FakeMatch, winner: number | null, reason: string) {
-    this.records.unshift({ players: [...match.players], names: match.players.map(p => match.names.get(p) ?? p), fighters: match.players.map(p => match.hello.get(p)!.fighter), winner, reason, mode: match.wager ? 'wager' : match.room ? 'room' : 'quick', seconds: Math.round(match.frame / 60), at: Date.now() });
+    this.records.unshift({ players: [...match.players], names: match.players.map(p => match.names.get(p) ?? p), fighters: match.players.map(p => match.hello.get(p)!.fighter), winner, reason, mode: match.ranked ? 'ranked' : match.wager ? 'wager' : match.room ? 'room' : 'quick', seconds: Math.round(match.frame / 60), at: Date.now() });
   }
   private recordOf(user: string): Json {
     const mine = this.records.filter(row => row.players.includes(user)).map(row => ({ row, seat: row.players.indexOf(user) }));
@@ -297,13 +325,20 @@ export class FakeDuelHub {
           this.matches.get(message.match_leave.match_id)?.leave(page);
           page.send({ cid });
         } else if (message.matchmaker_add) {
-          const { query, string_properties: properties } = message.matchmaker_add, ticket = `t${++this.serial}`;
-          this.tickets.push({ user, query, properties });
+          const { query, string_properties: sent } = message.matchmaker_add, ticket = `t${++this.serial}`, ranked = !!this.setup.ranked && sent.wager === 'ranked';
+          this.tickets.push({ user, query, properties: sent });
+          const why = ranked ? this.ranking.refuse(user, sent) : '';
+          if (why) { page.send({ cid, error: { code: 7, message: `Error: ${why} at noteAdd (index.js:1:1)` } }); return; }
+          // The hub writes a ranked ticket itself, so that it meets only its own kind.
+          const properties = ranked ? { game: QUEUE, wager: 'ranked', sim: this.setup.sim, rematch: 'none' } : sent;
           page.send({ cid, matchmaker_ticket: { ticket } });
           const rival = this.queue.find(entry => entry.page.who.user_id !== user && ['game', 'wager', 'sim', 'rematch'].every(key => entry.properties[key] === properties[key]));
           if (!rival) { this.queue.push({ page, ticket, properties }); return; }
           this.queue = this.queue.filter(entry => entry !== rival);
+          const terms = ranked ? this.ranking.pair([rival.page.who.user_id, user]) : null;
+          if (ranked && !terms) { for (const entry of [rival, { page, ticket }]) entry.page.send({ matchmaker_matched: { ticket: entry.ticket, token: 'a match without a referee', users: [] } }); return; }
           const match = this.make([rival.page.who.user_id, user], properties.wager === '1', null);
+          if (terms) { match.ranked = terms; this.ranking.made(match.players, match.id); }
           for (const entry of [rival, { page, ticket }]) { match.names.set(entry.page.who.user_id, entry.page.who.username); entry.page.send({ matchmaker_matched: { ticket: entry.ticket, match_id: match.id, token: '', users: [] } }); }
         } else if (message.matchmaker_remove) {
           this.queue = this.queue.filter(entry => entry.ticket !== message.matchmaker_remove.ticket);

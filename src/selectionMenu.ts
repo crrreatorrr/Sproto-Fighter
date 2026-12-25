@@ -9,8 +9,8 @@ import { drawSelectionPose } from './poseAtlas';
 import { STAGES, drawStagePreview, loadStagePreviews, type StageId } from './stage';
 import { uiSound } from './uiSounds';
 import { deviceClass } from './deviceProfile';
-/** Simulation modes, the Tutorial (six guided lessons on the dummy), Training (a standing dummy with the hitbox overlay and route recorder) and the online choices: two that find an opponent on the hub, and a friend's room (onlineMenu.ts offers it when the hub has rooms). */
-export type MenuMode = Mode | 'tutorial' | 'training' | 'online' | 'online-wager' | 'online-friend';
+/** Simulation modes, the Tutorial (six guided lessons on the dummy), Training (a standing dummy with the hitbox overlay and route recorder) and the online choices: two that find an opponent on the hub, a friend's room (onlineMenu.ts offers it when the hub has rooms), and ranked duels (rankedMenu.ts, the same way). */
+export type MenuMode = Mode | 'tutorial' | 'training' | 'online' | 'online-wager' | 'online-friend' | 'online-ranked';
 /** Classic is one untimed round. Best of 3 adds the 60-second clock, counter-hits, the defense meter and just-defend. */
 export type MatchRules = 'classic' | 'bo3';
 export const rulesApply = (mode: MenuMode): boolean => mode === 'cpu' || mode === 'versus';
@@ -98,8 +98,8 @@ export function createSelectionMenu(hooks:{start:(setup:SelectionSetup)=>void;pr
  function launchState(){
   const locked=!canSelect(setup.fighter);
   el<HTMLButtonElement>('start-fight').disabled=!ready||artLoading||locked;
-  el('start-fight').textContent=locked?'UNLOCK IN STORY':artLoading||(!ready&&!loadFailed)?'LOADING FIGHTERS…':ready?(setup.mode==='online-friend'?'PLAY A FRIEND':'START FIGHT'):'FIGHTERS UNAVAILABLE';
-  el('selection-loading').textContent=locked?`${ROSTER[setup.fighter].name} is locked for P1. Preview only — ${lockedWhy(setup.fighter)} Or choose an unlocked fighter.`:artLoading?'Loading selected fighters…':ready?(setup.mode==='versus'&&deviceClass()!=='desktop'?'Player 2 needs a controller or a keyboard connected to this device.':setup.rules==='bo3'&&rulesApply(setup.mode)?'Ready · Best of 3 · 60-second rounds · Counter-hits and defense meter':setup.mode==='training'?'Ready · Training · Hitboxes and frame data on a standing dummy':setup.mode==='tutorial'?'Ready · Tutorial · Block, chain, throw, dash cancel, jump cancel, Team Special':setup.mode==='online-friend'?'Ready · Make a room for a friend, or type their code':'Ready · Offline 1v1 · No round timer'):'Loading installed fighter sprites…';
+  el('start-fight').textContent=locked?'UNLOCK IN STORY':artLoading||(!ready&&!loadFailed)?'LOADING FIGHTERS…':ready?(setup.mode==='online-friend'?'PLAY A FRIEND':setup.mode==='online-ranked'?'PLAY RANKED':'START FIGHT'):'FIGHTERS UNAVAILABLE';
+  el('selection-loading').textContent=locked?`${ROSTER[setup.fighter].name} is locked for P1. Preview only — ${lockedWhy(setup.fighter)} Or choose an unlocked fighter.`:artLoading?'Loading selected fighters…':ready?(setup.mode==='versus'&&deviceClass()!=='desktop'?'Player 2 needs a controller or a keyboard connected to this device.':setup.rules==='bo3'&&rulesApply(setup.mode)?'Ready · Best of 3 · 60-second rounds · Counter-hits and defense meter':setup.mode==='training'?'Ready · Training · Hitboxes and frame data on a standing dummy':setup.mode==='tutorial'?'Ready · Tutorial · Block, chain, throw, dash cancel, jump cancel, Team Special':setup.mode==='online-friend'?'Ready · Make a room for a friend, or type their code':setup.mode==='online-ranked'?'Ready · A duel that counts for your rating':'Ready · Offline 1v1 · No round timer'):'Loading installed fighter sprites…';
  }
  async function prepareSelection(){
   if(!hooks.prepare)return;

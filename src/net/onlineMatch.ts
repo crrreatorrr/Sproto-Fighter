@@ -3,6 +3,7 @@
 // main.ts calls tick() once per simulation frame with this player's input.
 import { createState, type CombatState, type PlayableFighterId } from '../core';
 import { RoomDuel, type RoomPick, type RoomPlan } from './duelRoom';
+import { RankedDuel, type RankedGate } from './rankedDuel';
 import { HubDuel, hubDuelSession, type DuelHandlers, type DuelOutcome, type DuelStart } from './hubDuel';
 import { PeerLink, type LinkKind, type SignalMessage } from './peer';
 import { decodePacket, encodePacket } from './protocol';
@@ -26,6 +27,8 @@ export interface OnlineHooks {
   onStart(start: DuelStart): void;
   onEvent(event: OnlineEvent): void;
   onOutcome(outcome: DuelOutcome): void;
+  /** The rating of a ranked duel came after its outcome, and is in `match.outcome.record` now. */
+  onRating?(): void;
 }
 
 export interface OnlineStatus {
@@ -50,6 +53,10 @@ export class OnlineMatch {
   outcome: DuelOutcome | null = null;
   /** Two friends: a room's fight, or a rematch of one. */
   friends = false;
+  /** A duel of the ranked queue, whether it is rated or not. */
+  ranked = false;
+  /** The connection was broken at the START of this ranked duel: the hub runs it, and this page cannot show it. */
+  missedStart = false;
   /** The KO as confirmed by both players' inputs (a predicted KO can still be rolled back). */
   confirmedKo = false;
   private duel: HubDuel | null = null;
@@ -89,6 +96,21 @@ export class OnlineMatch {
     }
   }
 
+  /** Look for a ranked duel. `gate` asks the hub first; every failure before the start is a reason of net/ranked.ts. */
+  async queueRanked(options: { fighter: PlayableFighterId; stage: string; gate: RankedGate }): Promise<void> {
+    this.ranked = true;
+    const connection = this.connection();
+    if (!connection) { this.setPhase('failed', 'no_session'); return; }
+    const duel = new RankedDuel(connection.client, connection.session, this.duelHandlers(), options.gate);
+    this.duel = duel;
+    try { await duel.connect(connection.useSSL); } catch { this.setPhase('failed', 'offline'); return; }
+    try {
+      await duel.search({ fighter: options.fighter, stage: options.stage });
+      // The opponent may have been found while the hub's answer about the ticket was on its way.
+      if (this.phase === 'connecting') this.setPhase('queued');
+    } catch (error) { this.setPhase('failed', (error as Error).message); }
+  }
+
   /** Go into a friend's room. Its fight starts once both players are ready. */
   async enterRoom(plan: RoomPlan): Promise<void> {
     const connection = this.connection();
@@ -109,11 +131,32 @@ export class OnlineMatch {
       },
       onRelay: packet => this.peer?.handleRelay(packet),
       onOutcome: outcome => { this.outcome = outcome; this.setPhase(outcome.status === 'cancelled' ? 'failed' : 'finished', outcome.reason); this.hooks.onOutcome(outcome); },
-      onError: error => { this.setReconnecting(false); if (this.phase !== 'finished') this.setPhase('failed', error instanceof Error ? error.message : String(error)); },
+      onError: error => {
+        this.setReconnecting(false);
+        // The first end is the one to tell: a connection that breaks after it changes nothing any more.
+        if (!this.outcome && this.phase !== 'failed') this.setPhase('failed', this.reasonOf(error));
+        // Except for a rating on its way: a match that is over takes nobody back in, so it does not come any more.
+        else if ((this.outcome?.record as { state?: unknown } | undefined)?.state === 'later') this.rated({ state: 'unknown' });
+      },
+      onRating: record => this.rated(record),
       onAck: have => this.receiveAck(have),
       onReconnecting: () => this.setReconnecting(true),
       onReconnected: () => { this.setReconnecting(false); this.lastAckAt = Date.now(); },
     };
+  }
+
+  /** Why the connection or the way into the match failed. nakama-js rejects with plain objects as well. */
+  private reasonOf(error: unknown): string {
+    const message = String((error as { message?: unknown } | null)?.message ?? error);
+    if (/match_over|not found/i.test(message)) return 'match_over';
+    if (!this.ranked || /^[a-z_]+$/.test(message)) return message;
+    return this.duel?.currentMatchId ? 'lost_duel' : 'lost';
+  }
+
+  private rated(record: unknown): void {
+    if (!this.outcome) return;
+    this.outcome = { ...this.outcome, record };
+    this.hooks.onRating?.();
   }
 
   private begin(start: DuelStart): void {
@@ -202,6 +245,8 @@ export class OnlineMatch {
   /** The hub holds `have` frames of this player's stream: resend from there (FIGHT-ON-004). */
   private receiveAck(have: number): void {
     this.lastAckAt = Date.now();
+    // The hub counts frames only in a running fight, and it sends START once.
+    if (this.ranked && !this.start && !this.missedStart) { this.missedStart = true; this.setPhase('starting'); }
     this.session?.serverAck(have);
   }
 

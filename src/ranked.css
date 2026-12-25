@@ -1,0 +1,31 @@
+/* Ranked duels (rankedMenu.ts). The same look as the record and Play a friend in online.css. */
+#ranked-dialog { width: min(640px, 94vw); }
+#ranked-dialog [hidden] { display: none !important; }
+#app#app #ranked-dialog :is(.quiet, .primary) { min-height: 44px; margin: 0; }
+#app#app #ranked-dialog .quiet { padding-inline: 32px; }
+#app #ranked-dialog .dialog-top { display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 12px; }
+#app #ranked-dialog .dialog-top > div { flex: 1 1 0; min-width: 0; }
+#app #ranked-dialog h2 { overflow-wrap: anywhere; }
+#ranked-dialog h2:focus { outline: none; }
+#ranked-dialog .ranked-notice { color: #ffd9a0; }
+.ranked-actions { display: flex; flex-wrap: wrap; gap: 10px 12px; margin-top: 14px; }
+.ranked-actions .primary { flex: 1 1 220px; }
+.ranked-actions .quiet { flex: 1 1 160px; }
+.ranked-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
+.ranked-list li { display: grid; grid-template-columns: minmax(34px, auto) minmax(0, 1fr) auto; align-items: baseline; gap: 10px; padding: 8px 12px; border: 1px solid #80704a; background: #0a1020c0; }
+.ranked-list li[data-me] { border-color: #ffdc55; background: #3a2030; }
+.ranked-list em { font-style: normal; color: #b9cbdc; }
+.ranked-list strong { overflow-wrap: anywhere; color: #ffe5b0; }
+.ranked-list span { font-variant-numeric: tabular-nums; color: #fff3cf; }
+
+/* The card before a ranked duel: what it is worth stands between the fighters and Continue. */
+.versus-screen.with-worth .versus-quote { order: 1; white-space: pre-line; }
+.versus-screen.with-worth :is(.versus-skip, .versus-swap) { order: 2; }
+.versus-screen.with-worth .versus-hint { order: 3; }
+
+/* A phone on its side: the rating and both buttons fit without scrolling. */
+@media (max-height: 400px) {
+  #app #ranked-dialog p { margin: 6px 0; line-height: 1.35; }
+  .ranked-actions { margin-top: 8px; }
+  .versus-screen.with-worth .versus-hint { display: none; }
+}

@@ -58,9 +58,9 @@ const checks = {
   async 'an older hub keeps the old menu'() {
     hub = qa.state.newHub({ rooms: false, records: false });
     const ada = await qa.open('ada'), { page } = ada;
-    // The page has asked for both, and been told that there is no such call.
-    for (let i = 0; i < 100 && hub.calls.length < 3; i++) await page.waitForTimeout(100);
-    assert.deepEqual(hub.calls.map(call => call.id).sort(), ['fighter.record', 'fighter.room_create', 'fighter.room_join']);
+    // The page has asked for all of it, and been told that there is no such call.
+    for (let i = 0; i < 100 && hub.calls.length < 4; i++) await page.waitForTimeout(100);
+    assert.deepEqual(hub.calls.map(call => call.id).sort(), ['fighter.ranked_check', 'fighter.record', 'fighter.room_create', 'fighter.room_join']);
     await page.waitForTimeout(500);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#mode option')].map(option => option.value)), ['cpu', 'tutorial', 'dummy', 'guard', 'training', 'versus', 'online', 'online-wager']);
     await page.selectOption('#mode', 'online');

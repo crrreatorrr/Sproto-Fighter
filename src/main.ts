@@ -55,6 +55,8 @@ import { OnlineMatch } from './net/onlineMatch';
 import type { DuelOutcome } from './net/hubDuel';
 import type { RoomPlan } from './net/duelRoom';
 import { roomText } from './net/roomTexts';
+import { createRankedMenu } from './rankedMenu';
+import { MISSED_DUEL, readTerms, termsText } from './net/ranked';
 import { createOnlineMenu } from './onlineMenu';
 import { createParty } from './hub/party';
 import { createLeaveWarning } from './leaveWarning';
@@ -424,6 +426,7 @@ let fightsLoading=0;
 async function chooseFightPartner(setup:SelectionSetup){
     noteMissingControls(setup.mode);
     if(setup.mode==='online-friend'){onlineMenu.openFriends();return;}
+    if(setup.mode==='online-ranked'){ranked.open();return;}
     if(setup.mode==='online'||setup.mode==='online-wager'){await launchSelection(setup);return;}
     // Start Fight settled who fights and where: load it while the player chooses a partner.
     const pair=[setup.fighter,setup.opponent];audio.prepareFighters(pair);
@@ -522,7 +525,7 @@ const sharedItems=createSharedItems(()=>{localNameplate=sharedItems.nameplate();
 const itemsDialog=createItemsDialog($<HTMLDialogElement>('items-dialog'),sharedItems,()=>menuSound('menuBack'));
 $('items').onclick=()=>itemsDialog.open();
 /** The hub's dialog on top of the menus: its question or notice, or the items. */
-function openHubDialog(){return document.querySelector<HTMLDialogElement>('#account-dialog[open],#items-dialog[open],#record-dialog[open],#friend-dialog[open]');}
+function openHubDialog(){return document.querySelector<HTMLDialogElement>('#account-dialog[open],#items-dialog[open],#record-dialog[open],#friend-dialog[open],#ranked-dialog[open]');}
 function offerAccountPrompt(){
  const prompt=accountPrompts.take(accountPromptMoment());
  if(prompt)showAccountPrompt(accountDialog,prompt,()=>menuSound('menuBack'));
@@ -584,7 +587,7 @@ function feedbackSnapshot(): FeedbackSnapshot {
     return {
         screen: selection.isOpen ? 'menu' : 'fight', mode,
         story: story.isActive && journey.encounter ? { stage: journey.encounter.stage, encounter: journey.encounter.index + 1, bout: journey.wave + 1 } : null,
-        online: online ? { seat, wager: !!online.start?.wager, friends: online.friends, phase: online.phase, ...(net ? { link: net.link, pingMs: net.pingMs === null ? null : Math.round(net.pingMs), rollback: net.rollback } : {}) } : null,
+        online: online ? { seat, wager: !!online.start?.wager, friends: online.friends, ranked: online.ranked, phase: online.phase, ...(net ? { link: net.link, pingMs: net.pingMs === null ? null : Math.round(net.pingMs), rollback: net.rollback } : {}) } : null,
         stage: selection.isOpen ? selection.getSetup().stage : currentStage,
         stageName: $('stage-title').textContent ?? '',
         frame: state.frame,
@@ -616,7 +619,7 @@ function trackFeedbackEvents() {
     const inMatch = started && !selection.isOpen;
     if (selection.isOpen !== crumbs.menu) { crumbs.menu = selection.isOpen; if (crumbs.menu) { crumbs.match = ''; feedback.breadcrumb('fighter_select', { fighter: selection.getSetup().fighter }); } }
     if (!inMatch) return;
-    const seat = online?.start?.seat ?? 0, kind = online ? (online.start?.wager ? 'online-wager' : online.friends ? 'online-friend' : 'online') : story.isActive ? 'story' : mode === 'cpu' ? 'arcade' : mode;
+    const seat = online?.start?.seat ?? 0, kind = online ? (online.start?.wager ? 'online-wager' : online.friends ? 'online-friend' : online.ranked ? 'online-ranked' : 'online') : story.isActive ? 'story' : mode === 'cpu' ? 'arcade' : mode;
     const match = [kind, currentStage, state.fighters[0].id, state.fighters[1].id, seat].join('|'), round = state.matchDepth?.round ?? 1;
     if (match !== crumbs.match) {
         Object.assign(crumbs, { match, frame: state.frame, round, winner: null, phase: '', boss: '', paused: false });
@@ -1550,7 +1553,8 @@ const onlineCues = new WeakMap<OnlineMatch, Set<UiSoundId>>();
 function onlineCue(match: OnlineMatch, id: UiSoundId) {
     const played = onlineCues.get(match) ?? new Set<UiSoundId>();
     onlineCues.set(match, played);
-    if (played.has(id)) return;
+    // Drawn again, it is quiet, and so is the focus that the overlay moves.
+    if (played.has(id)) { noteMenuCue(); return; }
     played.add(id); uiCue(id);
 }
 /** For half a second after a screen has changed nothing is pressed: a double tap must not press what comes next. */
@@ -1589,6 +1593,23 @@ const party = createParty({
 void hubLink.then(link => { onlineMenu.connect(); void party.arrive(link); });
 /** How long Rematch waits for the other player: friends may talk about it first. */
 const REMATCH_WAIT_MS = 30000, FRIEND_REMATCH_WAIT_MS = 120000;
+/** Ranked duels, once the hub says that they are on for this player (src/rankedMenu.ts). */
+const ranked = createRankedMenu({
+    setup: () => selection.getSetup(), choose: next => selection.setSetup(next), search: searchRanked,
+    signIn: signInToHub, signInText: () => hub?.signInText ?? 'Sign in',
+    usesPad: () => lastDevice === 'pad', guard: pressGuard, hubToken: () => hub?.sdk.getSession?.()?.token,
+});
+void hubLink.then(() => ranked.connect());
+function searchRanked() { if (online) leaveOnline(online); void queueOnline({ ...selection.getSetup(), mode: 'online-ranked' }); }
+/** A ranked search or duel that ended without a result: why, and the way on. */
+function showRankedTrouble(match: OnlineMatch, reason = '') {
+    // Out of the middle of a fight: a press that was meant for it must not press the button.
+    if (match.start) pressGuard.hold();
+    // This page lost a duel that goes on without it. The hub decides it like any other that is left.
+    if ((match.start || match.missedStart) && !match.outcome && reason !== 'desync') { showOnlineOverlay('Connection lost', 'The hub connection dropped before the result arrived. ' + (match.confirmedKo ? 'The hub settles the duel from what both players did.' : 'The hub settles the duel without this page: being away for more than 10 seconds usually counts as a loss.') + ' Ranked in the online menu shows your rating.', 'Back to fighter select', 'RANKED DUEL', returnToSelection); return; }
+    const { copy, button, way } = ranked.trouble(reason, match.outcome);
+    showOnlineOverlay(match.outcome || match.start ? 'No result' : reason === 'lost_duel' ? 'Connection lost' : 'No ranked duel', copy, button, 'RANKED DUEL', way === 'sign-in' ? signInToHub : way === 'menu' ? returnToSelection : searchRanked);
+}
 /** Look for an opponent, or for the last one again (`rematchOf`), or go into a friend's `room`. */
 async function queueOnline(setup: SelectionSetup, rematchOf?: string, room?: RoomPlan) {
     // A local fight still loading must not land on top of the online match, and Restart is for local rounds.
@@ -1606,6 +1627,8 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string, room?: Roo
             leaveWarning.update();
             // A room that ends before its fight: the dialog over the fighter select says why.
             if (room && !match.start) { if (phase === 'failed') { leaveOnline(match); onlineMenu.roomEnded(detail, match.outcome?.seat); } return; }
+            if (phase === 'queued' && match.ranked) { showOnlineOverlay('Finding a ranked opponent…', 'You get the next player who is waiting. Pick “Main menu” to stop searching.', 'Searching…', 'RANKED DUEL', null); return; }
+            if (match.missedStart && phase === 'starting') { showOnlineOverlay('Opponent found!', MISSED_DUEL, 'Waiting…', 'RANKED DUEL', null); return; }
             if (phase === 'queued' && rematchOf) {
                 showOnlineOverlay('Rematch requested', `Waiting for your ${friends ? 'friend' : 'opponent'} to choose Rematch too…${friends ? ' That can take up to 2 minutes.' : ''}`, 'Waiting…', 'ONLINE', null);
                 setTimeout(() => {
@@ -1619,7 +1642,8 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string, room?: Roo
             if (phase === 'failed') onlineCue(match, 'ui_connection_lost');
             // The hub settles a match it started, so a win may count that this page never hears of.
             if (phase === 'failed' && match.start && !match.outcome) announceTitle(match);
-            if (phase === 'failed' && detail === 'fighter_locked' && !match.start) showDuelLock(setup.fighter, wager);
+            if (match.ranked && phase === 'failed' && detail !== 'fighter_locked') { showRankedTrouble(match, detail); return; }
+            if (phase === 'failed' && detail === 'fighter_locked' && !match.start) showDuelLock(setup.fighter, wager, match.ranked);
             else if (phase === 'failed' && presentation.phase !== 'result') showOnlineOverlay('Online match unavailable', onlineFailureText(detail) + (match.start?.wager && !match.outcome ? ' The hub settles a wagered match it started without you: one that is left counts as a forfeit.' : ''), 'Back to fighter select', 'ONLINE', returnToSelection);
             // After the KO, still waiting for the verdict: "Waiting for the hub" would never change.
             else if (phase === 'failed' && match.start && !match.outcome) showOnlineOverlay('Connection lost', `The hub connection dropped before the result arrived. The hub settles this match from its own simulation${match.start.wager ? ' and pays or refunds the stakes there' : ''}.`, 'Back to fighter select', match.start.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', returnToSelection);
@@ -1646,16 +1670,19 @@ async function queueOnline(setup: SelectionSetup, rematchOf?: string, room?: Roo
             if (presentation.phase !== 'result' && outcome.status !== 'cancelled' && outcome.reason !== 'verified' && outcome.reason !== 'draw') { showOnlineResult(); return; }
             if (presentation.phase === 'result') showOnlineResult();
         },
+        // Only the words change: the screen, its button and the focus stay as they are.
+        onRating: () => { if (match === online && match.outcome) $('overlay-copy').textContent = ranked.result(match.outcome, match.start?.seat ?? null).copy; },
     }, onlineInputDelay());
-    online = match; match.friends = friends;
+    online = match; match.friends = friends; match.ranked = setup.mode === 'online-ranked';
     if (room) { await match.enterRoom(room); return; }
     selection.hide(); $('fight-view').hidden = false;
     showOnlineOverlay('Connecting to the hub…', '', 'Connecting…', 'ONLINE', null);
+    if (match.ranked) { await match.queueRanked({ fighter: setup.fighter, stage: setup.stage, gate: ranked.gate }); return; }
     await match.queue({ wager, fighter: setup.fighter, stage: setup.stage, rematchOf });
 }
-/** The match is over, or its connection is: name the title the hub's server may have given for it. */
+/** The match is over, or its connection is: name the title the hub's server may have given for it. A ranked duel gives none. */
 function announceTitle(match: OnlineMatch) {
-    if (hub && match.start) void announceOnlineWin(hub, match.outcome, match.start.seat, hubToast);
+    if (hub && match.start && !match.ranked) void announceOnlineWin(hub, match.outcome, match.start.seat, hubToast);
 }
 function leaveOnline(match: OnlineMatch) {
     // Between the K.O. and the hub's verdict: this page will not hear it any more, and a win counts all the same.
@@ -1665,9 +1692,9 @@ function leaveOnline(match: OnlineMatch) {
     void match.leave(); online = null; stopHiddenClock(); leaveWarning.update();
 }
 /** The hub refused a fighter its player has not unlocked. Say whose and what to do; the button leads to the fighter select, where the advice stays readable. */
-function showDuelLock(fighter: FighterId, wager: boolean) {
+function showDuelLock(fighter: FighterId, wager: boolean, isRanked: boolean) {
     const notice = duelLockNotice(fighter, hubRelics, wager), mine = notice.whose === 'mine';
-    showOnlineOverlay(notice.title, notice.copy, mine ? 'Choose another fighter' : 'Back to fighter select', wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE', () => {
+    showOnlineOverlay(notice.title, notice.copy, mine ? 'Choose another fighter' : 'Back to fighter select', wager ? 'ONLINE / 10-TICKET WAGER' : isRanked ? 'RANKED DUEL' : 'ONLINE', () => {
         returnToSelection();
         if (mine) $('choose-player').click();
         $('selection-announcement').textContent = notice.copy;
@@ -1680,6 +1707,7 @@ function onlineFailureText(reason?: string) {
         daily_wager_cap: 'Daily wager winnings limit reached. Unwagered online play is still open.',
         sim_mismatch: 'Online play is updating. Try again in a few minutes.',
         join_timeout: 'The other player didn’t join in time.',
+        match_over: 'The match was already over when this page joined it.',
         wager_guest: 'Wagers need a signed-in hub account on both sides. Unwagered online play is open to guests.',
         stakes_disabled: 'Wagered matches are switched off on the hub right now. Unwagered online play is still open.',
         hold_failed: 'The hub could not hold the stakes, so the match did not start. No Tickets were taken.',
@@ -1692,17 +1720,21 @@ function onlineFailureText(reason?: string) {
     return known[reason ?? ''] ?? roomText(reason) ?? reason ?? 'Could not reach the hub.';
 }
 function showOnlineOverlay(title: string, copy: string, button: string, kicker: string, action: (() => void) | null) {
+    // Before the overlay gives the button the focus: one that cannot be pressed does not take it.
+    ($('start') as HTMLButtonElement).disabled = !action;
     showOverlay(title, copy, button, kicker);
     overlayAction = action;
-    ($('start') as HTMLButtonElement).disabled = !action;
 }
 /** The longest a loaded player waits for the opponent's READY. Below the hub's 10 s input-stall forfeit. */
 const ONLINE_READY_TIMEOUT_MS = 6000;
 /** The shortest the versus card shows before an online round starts. */
 const ONLINE_VERSUS_MS = 2500;
+/** The same for a rated duel, whose card has numbers to read. A duel without a rating keeps the short one: there the hub waits 10 s for a page that loads slowly, not 30 s. */
+const RATED_VERSUS_MS = 4500;
 async function beginOnline(match: OnlineMatch, fighters: [FighterId, FighterId], stageId: string, wager: boolean) {
     const stage = (STAGES.some(s => s.id === stageId) ? stageId : 'ranch') as StageId;
-    showOnlineOverlay('Opponent found!', 'Loading fighters…', 'Loading…', 'ONLINE', null);
+    const terms = match.ranked ? readTerms(match.start?.ranked) : null, worth = match.ranked ? termsText(terms) : undefined;
+    showOnlineOverlay('Opponent found!', [worth, 'Loading fighters…'].filter(Boolean).join(' '), 'Loading…', match.ranked ? 'RANKED DUEL' : 'ONLINE', null);
     onlineCue(match, 'ui_match_found');
     // Starts on the hub's START, while WebRTC is still gathering candidates.
     audio.prepareFighters(fighters); audio.prepareBed(fightBedForZone(stageZone(stage)));
@@ -1710,7 +1742,8 @@ async function beginOnline(match: OnlineMatch, fighters: [FighterId, FighterId],
         loadStageArt([stage]),ensurePoseAtlases(fighters,{pin:true}).catch(()=>undefined),
         ensurePowerArt(fighters.map(id=>COMBAT_STYLES[id].projectile.shape)).catch(()=>undefined),
     ]);
-    if (match !== online || !match.session) return;
+    // The duel can end while the art loads. Its result is on the screen by then, and stays there.
+    if (match !== online || !match.session || match.phase !== 'starting') return;
     chosen = fighters[0]; opponent = fighters[1]; mode = 'versus';
     matchTesting = false; matchGodMode = false; confirmedKoInfo = null;
     updateStage(stage);
@@ -1718,10 +1751,10 @@ async function beginOnline(match: OnlineMatch, fighters: [FighterId, FighterId],
     matchDepthOptions = null; depthRoundStarts.length = 0;
     presentation = createRoundPresentation();
     countdown.hide();
-    versus.show(chosen, opponent);
+    versus.show(chosen, opponent, worth, match.ranked);
     frames.length = 0; qaEvents.length = 0; accumulator = 0; held.clear(); queued = 0; queued2 = 0;
     overlayAction = null; ($('start') as HTMLButtonElement).disabled = false;
-    $('mode-label').textContent = wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS';
+    $('mode-label').textContent = match.ranked ? 'RANKED DUEL' : wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS';
     started = true; running = true;
     versus.suspend(false); countdown.suspend(false);
     $('overlay').hidden = true;
@@ -1731,7 +1764,7 @@ async function beginOnline(match: OnlineMatch, fighters: [FighterId, FighterId],
     const shown = performance.now();
     match.markReady();
     void match.peerReadyWithin(ONLINE_READY_TIMEOUT_MS).then(() => {
-        setTimeout(() => { if (match === online && versus.isOpen) versus.skip(); }, Math.max(0, ONLINE_VERSUS_MS - (performance.now() - shown)));
+        setTimeout(() => { if (match === online && versus.isOpen) versus.skip(); }, Math.max(0, (terms?.rated ? RATED_VERSUS_MS : ONLINE_VERSUS_MS) - (performance.now() - shown)));
     });
     if (document.hidden) startHiddenClock();
 }
@@ -1761,22 +1794,31 @@ function onlineOutcomeText(outcome: DuelOutcome, seat: number) {
         : outcome.reason === 'time_up' ? 'Time up: the hub decided on remaining health.' : 'The hub verified the result.';
     return how + tickets;
 }
-const shownResults = new WeakSet<OnlineMatch>();
 function showOnlineResult() {
     const match = online;
-    if (!match?.start) return;
-    const seat = match.start.seat, outcome = match.outcome;
+    // Without a START there is a result only for a ranked duel that began while the connection was broken.
+    if (!match || !match.start && !(match.ranked && match.outcome)) return;
+    const seat = match.start?.seat ?? null, outcome = match.outcome;
     const winnerSeat = outcome?.status === 'settled' ? outcome.winnerSeat : state.winner;
     running = false; started = false;
     // A forfeit or a cancelled match is a dropped connection; a played-out result counts up.
     onlineCue(match, outcome?.status === 'cancelled' || outcome?.reason === 'forfeit' ? 'ui_connection_lost' : 'ui_result_tally');
+    if (match.ranked) {
+        const { title, copy } = outcome?.status === 'cancelled' ? { title: 'No result', copy: ranked.trouble(outcome.reason, outcome).copy }
+            : outcome ? ranked.result(outcome, seat) : { title: winnerSeat === 2 ? 'Double knockout.' : winnerSeat === seat ? 'You win.' : 'You lose.', copy: 'Waiting for the hub to confirm the result…' };
+        showOnlineOverlay(title, copy, 'Next opponent', 'RANKED DUEL', outcome ? searchRanked : null);
+        pressGuard.hold();
+        onlineMenu.fightEnded(false);
+        return;
+    }
+    // Going on before the hub's verdict would leave the match, and that forfeits it: the button waits.
     const title = winnerSeat === 2 ? 'Double knockout.' : winnerSeat === seat ? 'You win.' : winnerSeat === null || winnerSeat === undefined ? 'Match over.' : 'You lose.';
-    showOnlineOverlay(title, outcome ? onlineOutcomeText(outcome, seat) : 'Waiting for the hub to confirm the result…', 'Rematch', match.start.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', () => {
+    showOnlineOverlay(title, outcome ? onlineOutcomeText(outcome, seat!) : 'Waiting for the hub to confirm the result…', 'Rematch', match.start!.wager ? 'ONLINE / 10-TICKET WAGER' : 'ONLINE VERSUS', outcome && (() => {
         leaveOnline(match);
         void queueOnline({ ...selection.getSetup(), mode: match.start?.wager ? 'online-wager' : match.friends ? 'online-friend' : 'online' }, match.matchId ?? undefined);
-    });
-    // Drawn twice, at the K.O. and with the hub's verdict: only the first is new to the player.
-    if (!shownResults.has(match)) { shownResults.add(match); pressGuard.hold(); }
+    }));
+    // Also when it is drawn again with the verdict: only then can the button be pressed.
+    pressGuard.hold();
     onlineMenu.fightEnded(match.friends);
 }
 let onlineStatusAt = 0;
