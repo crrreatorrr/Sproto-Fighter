@@ -1576,6 +1576,8 @@ void hubLink.then(() => ranked.connect());
 function searchRanked() { if (online) leaveOnline(online); void queueOnline({ ...selection.getSetup(), mode: 'online-ranked' }); }
 /** A ranked search or duel that ended without a result: why, and the way on. */
 function showRankedTrouble(match: OnlineMatch, reason = '') {
+    // Out of the middle of a fight: a press that was meant for it must not press the button.
+    if (match.start) pressGuard.hold();
     // This page lost a duel that goes on without it. The hub decides it like any other that is left.
     if (match.start && !match.outcome) { showOnlineOverlay('Connection lost', 'The hub connection dropped before the result arrived. ' + (match.confirmedKo ? 'The hub settles the duel from what both players did.' : 'The hub settles the duel without this page: being away for more than 10 seconds usually counts as a loss.') + ' Ranked in the online menu shows your rating.', 'Back to fighter select', 'RANKED DUEL', returnToSelection); return; }
     const { copy, button, way } = ranked.trouble(reason, match.outcome);
