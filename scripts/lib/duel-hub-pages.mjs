@@ -74,6 +74,11 @@ export async function duelHub(chromium, setup = {}) {
       if (hash === null) await context.addInitScript(value => { if (!sessionStorage.getItem('hub:sproto-fighter:session')) sessionStorage.setItem('hub:sproto-fighter:session', value); }, JSON.stringify(session));
       if (recruits.length) await context.addInitScript(([key, save]) => localStorage.setItem(key, save), [`sproto-arena-story-v3@${id}`, JSON.stringify({ version: 3, cleared: [], unlocked: recruits, godModeUnlocked: false })]);
       if (script) await context.addInitScript(script);
+      // Test hook only: whether the page still asks the hub about a party.
+      await context.route(/\/src\/main\.ts(\?|$)/, async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: (await response.text()) + '\nwindow.__arriving = () => party.arriving;\n' });
+      });
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
       await context.route(/:7350\/v2\//, async route => {
         const request = route.request();

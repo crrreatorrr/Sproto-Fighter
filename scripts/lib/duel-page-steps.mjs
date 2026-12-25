@@ -42,13 +42,26 @@ export const says = (page, selector, pattern, timeout = 30000) => page.waitForFu
 /** Longer than the half second in which a new screen ignores presses. */
 export const settle = page => page.waitForTimeout(650);
 
-/** Runs in the page before the game: a controller whose pressed button is `window.__pad`. */
-export const PAD = () => { navigator.getGamepads = () => [{ id: 'QA pad', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === window.__pad, touched: false, value: i === window.__pad ? 1 : 0 })) }]; };
+/**
+ * Runs in the page before the game: a controller whose pressed button is `window.__pad`. With `window.__tap` the button
+ * is down for one frame of the game, however long that frame takes: a menu repeats a direction that is held for 350 ms,
+ * so on a slow computer a press of two frames would count twice.
+ */
+export const PAD = () => {
+  let frame = null;
+  navigator.getGamepads = () => {
+    const now = document.timeline.currentTime;
+    if (window.__tap && frame === null) frame = now;
+    else if (window.__tap && now !== frame) { window.__pad = null; window.__tap = false; frame = null; }
+    return [{ id: 'QA pad', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === window.__pad, touched: false, value: i === window.__pad ? 1 : 0 })) }];
+  };
+};
 const BUTTON = { yes: 0, back: 1, start: 9, up: 12, down: 13, left: 14, right: 15 };
 const KEY = { yes: 'Enter', back: 'Escape', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
 /** A player who uses only `by`: touch, keys or pad. The last two go from control to control, and the one they press must be in sight. */
 export function steer({ page }, by) {
-  const push = async (...names) => { for (const name of names) if (by === 'keys') await page.keyboard.press(KEY[name]); else for (const down of [BUTTON[name], null]) await page.evaluate(b => new Promise(done => { window.__pad = b; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 20))); }), down); };
+  const tap = async button => { await page.evaluate(b => { window.__pad = b; window.__tap = true; }, button); await page.waitForFunction(() => !window.__tap, null, { timeout: 30000 }); };
+  const push = async (...names) => { for (const name of names) if (by === 'keys') await page.keyboard.press(KEY[name]); else await tap(BUTTON[name]); };
   const at = selector => page.evaluate(s => !!document.activeElement?.matches(s), selector);
   const go = async (selector, ...ways) => {
     for (const way of ways) for (let i = 0; i < 60 && !(await at(selector)); i++) await push(way);

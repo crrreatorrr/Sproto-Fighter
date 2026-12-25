@@ -51,6 +51,8 @@ body:is(.touch-device, .touch-ui) #fight-view .arena-footer > div, #fight-view.t
   position: absolute; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
 }
 .tc-pad-face { inset: 0; background: linear-gradient(135deg, #dec48b, #796444); opacity: var(--tc-opacity); }
+/* The player's own fighter stands behind it: it stays visible through the pad, whatever the chosen opacity. */
+.tc-pad.is-over .tc-pad-face { opacity: min(.3, var(--tc-opacity)); }
 .tc-pad-face::before { content: ''; inset: 3px; background: #090e1a; }
 .tc-pad-face::after { content: ''; inset: 6px; background: radial-gradient(circle, #1d3050 0 34%, #101a2c 35%); }
 .tc-arrow { position: absolute; z-index: 1; width: 21%; height: 15%; background: #9fb4d2; clip-path: polygon(50% 0, 100% 100%, 0 100%); }

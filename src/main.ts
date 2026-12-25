@@ -29,7 +29,7 @@ import { VIEW_HEIGHT, VIEW_WIDTH, createGraphics, effectsReduced } from './graph
 import { installPageGuards } from './pageGuards';
 import { bindFullscreenButtons, escapeLeavesFullscreenOnly } from './fullscreen';
 import { A, ROSTER, PLAYABLE_FIGHTERS, TICK_RATE, createState, cpuInput, step, type Action, type PlayableFighterId as FighterId, type Mode, type CombatState } from './core';
-import { PHONE_SMALLEST_TEXT, render, setSmallestText } from './render';
+import { PHONE_SMALLEST_TEXT, UPRIGHT_SMALLEST_TEXT, largeText, render, setSmallestText } from './render';
 import { ensurePowerArt } from './powerArt';
 import { playRetainCallout, setRetainPlayer } from './characterVoice';
 import { createRoundPresentation, advanceRoundPresentation, beginRoundOutro, type RoundPresentation } from './animationEvents';
@@ -93,7 +93,11 @@ const padDefaults: Partial<Record<Action, number>> = PAD_DEFAULTS;
 const labels: Record<Action, string> = { left: 'Move left', right: 'Move right', up: 'Jump', down: 'Crouch', light: 'Light', medium: 'Medium', heavy: 'Finisher', launcher: 'Launcher', bolt: 'Ranged power', grab: 'Grab', special: 'Team special', block: 'Block', dash: 'Dash (or double-tap ← / →)' };
 // Phones: no accidental zoom or scroll, and a canvas no larger than the device can fill smoothly.
 installPageGuards();
-if (deviceClass() === 'phone') setSmallestText(PHONE_SMALLEST_TEXT);
+if (deviceClass() === 'phone') {
+    const upright = matchMedia('(orientation: portrait)'), fit = () => setSmallestText(upright.matches ? UPRIGHT_SMALLEST_TEXT : PHONE_SMALLEST_TEXT);
+    fit();
+    upright.onchange = fit;
+}
 // Player 1 and player 2 (local versus) each have their own keyboard and gamepad mappings,
 // saved with the left-stick dead zone on this browser (src/controlsStorage.ts).
 const controlsStore = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -1471,6 +1475,7 @@ function updateTouchControls() {
         pauseOnly,
         boss: !!storyBoss,
         specialReady: state.fighters[online?.start?.seat ?? 0].pips === 3,
+        own: state.fighters[online?.start?.seat ?? 0],
         canPause: !online,
     });
     document.body.classList.toggle('online-match', !!online && !selection.isOpen);
@@ -2079,7 +2084,7 @@ function frameTick(now: number): boolean {
     if (showTraining) drawTrainingGeometry(ctx, state);
     if (training === tutorialCoach && started && !selection.isOpen && !online && !story.isActive) {
         const lesson = tutorialCoach.view(controlPrompt);
-        drawTutorial(ctx, lesson);
+        drawTutorial(ctx, lesson, largeText());
         if (lesson.cleared === 1 && tutorialCleared !== lesson.index) { tutorialCleared = lesson.index; audio.play('charge'); }
         if (lesson.cleared === 0) tutorialCleared = -1;
         if (lesson.complete && running) {

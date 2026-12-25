@@ -47,7 +47,7 @@ try {
   // Test hook only: end a round, and read the save.
   await context.route(/\/src\/main\.ts(\?|$)/, async route => {
     const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()) + '\nwindow.__qa = { state: () => state, story: storyProgress, hub: () => hub, moment: accountPromptMoment, nameplate: () => localNameplate, launch: () => launchSelection(selection.getSetup(), false, undefined, true), ko: () => { online.confirmedKo = true; showOnlineResult(); } };\n' });
+    await route.fulfill({ response, body: (await response.text()) + '\nwindow.__qa = { arriving: () => party.arriving, state: () => state, story: storyProgress, hub: () => hub, moment: accountPromptMoment, nameplate: () => localNameplate, launch: () => launchSelection(selection.getSetup(), false, undefined, true), ko: () => { online.confirmedKo = true; showOnlineResult(); } };\n' });
   });
   // A controller, for `pad` below.
   await context.addInitScript(() => {
@@ -56,7 +56,8 @@ try {
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   const ready = () => page.waitForFunction(() => window.neonRelay && window.__qa && !document.querySelector('#start-fight').disabled, null, { timeout: 120000 });
-  const label = text => page.waitForFunction(t => document.getElementById('hub-label').textContent.includes(t), text, { timeout: 30000 });
+  /** What the header says of the account. Just after it the page asks the hub about a party, and ignores presses for up to half a second. */
+  const label = text => page.waitForFunction(t => document.getElementById('hub-label').textContent.includes(t) && !window.__qa.arriving(), text, { timeout: 30000 });
   const asked = () => page.evaluate(() => { const d = document.getElementById('account-dialog'); return d.open ? d.querySelector('[data-part=copy]').textContent : null; });
   const dialog = open => page.waitForFunction(o => document.getElementById('account-dialog').open === o, open, { timeout: 30000 });
   const focused = part => page.waitForFunction(p => document.activeElement?.dataset?.part === p, part, { timeout: 30000 });
@@ -277,8 +278,8 @@ try {
 
   // A guest of the hub makes an account in the same place.
   hub = createMockHub({ player: { name: 'guest-1', guest: true } });
-  await page.goto(`${base}${await hub.enter('sproto-fighter')}`); await page.reload();
-  await ready(); await label('HUB GUEST');
+  await page.goto(`${base}${await hub.enter('sproto-fighter')}`); await ready(); await label('HUB GUEST');
+  await page.reload(); await ready(); await label('HUB GUEST');
   assert.equal(await page.textContent('#sign-in'), 'Create account');
   assert.equal(await page.isVisible('#sign-in'), true);
 

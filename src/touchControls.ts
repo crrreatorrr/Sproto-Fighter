@@ -121,6 +121,8 @@ export function controlMetrics(width: number, height: number, size: TouchSize, b
 const TALL_BELOW = 1.15;
 /** The picture's shape, the free gap in its HUD between the round clock and the rival's health bar, and the pause button's least size. */
 const PICTURE_HIGH = 720, PAUSE_RIGHT = 763, PAUSE_LEFT = 664, PAUSE_SIZE = 44;
+/** A standing fighter, in picture pixels: how far it reaches to each side of its feet, and how tall it is. */
+const BODY_HALF = 55, BODY_TALL = 150;
 
 interface Box { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
 /** Where a letterboxed picture (object-fit: contain) is drawn inside its canvas element. */
@@ -149,6 +151,8 @@ export interface TouchControlsView {
     readonly canPause: boolean;
     /** Show the pause button alone: no pad, no buttons, no input. For controls that are switched off, the versus card and story scenes. */
     readonly pauseOnly?: boolean;
+    /** Where the player's own fighter stands in the 1280 x 720 picture (its feet): the pad turns clearer while it is in front of it. */
+    readonly own?: { readonly x: number; readonly y: number };
 }
 export interface TouchControls {
     /** The action bits for one simulation step (see TouchInput.take); 0 while the pad and buttons are not there. */
@@ -171,7 +175,7 @@ const LIT_FRAMES = 4;
 export function createTouchControls(host: HTMLElement, options: TouchControlsOptions): TouchControls {
     const touch = new TouchInput();
     let settings = cleanTouchSettings(options.settings);
-    let view: Required<TouchControlsView> = { visible: false, boss: false, specialReady: false, canPause: true, pauseOnly: false };
+    let view: Required<Omit<TouchControlsView, 'own'>> = { visible: false, boss: false, specialReady: false, canPause: true, pauseOnly: false };
     /** The pad and the buttons are there, not just the pause button. */
     const playing = () => view.visible && !view.pauseOnly;
     /** The controls have to be measured again before the next frame. */
@@ -180,6 +184,8 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
     /** Everything held since the last frame was drawn. */
     let seen = 0;
     let knobX = 0, knobY = 0;
+    /** The pad's place in picture pixels, and whether it lies over the player's own fighter. */
+    let padInPicture = { left: 0, top: 0, right: 0, bottom: 0 }, over = false;
 
     const part = (className: string, parent: HTMLElement, tag = 'div'): HTMLElement => {
         const element = document.createElement(tag);
@@ -249,6 +255,8 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
             const { left, top, width, height } = element.getBoundingClientRect();
             return { x: left + width / 2, y: top + height / 2, r: width / 2 };
         };
+        const at = pad.getBoundingClientRect();
+        padInPicture = { left: (at.left - picture.left) / scale, top: (at.top - picture.top) / scale, right: (at.right - picture.left) / scale, bottom: (at.bottom - picture.top) / scale };
         const layout: TouchLayout = { pad: circle(pad), buttons: spots.filter(s => !s.element.hidden).map(s => ({ action: s.action, ...circle(s.element) })) };
         const numbers = [layout.pad, ...layout.buttons].flatMap(c => [c.x, c.y, c.r]);
         // A text line that wrapped somewhere else must not make the player let go of a button.
@@ -388,6 +396,9 @@ export function createTouchControls(host: HTMLElement, options: TouchControlsOpt
             if (canPause !== before.canPause) pause.hidden = !canPause;
             if (!visible) return;
             if (stale) layOut();
+            const { left, top, right, bottom } = padInPicture, own = playing() ? next.own : undefined;
+            const covers = !!own && own.x + BODY_HALF > left && own.x - BODY_HALF < right && own.y > top && own.y - BODY_TALL < bottom;
+            if (covers !== over) { over = covers; pad.classList.toggle('is-over', over); }
             paint();
         },
         setSettings(next) { settings = cleanTouchSettings(next, settings); style(); },

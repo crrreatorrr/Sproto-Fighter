@@ -154,25 +154,25 @@ export class TutorialCoach {
     }
 }
 
-/** The lesson card, drawn over the arena floor after the fight has been rendered. */
-export function drawTutorial(c: CanvasRenderingContext2D, view: TutorialView): void {
-    const x = 200, y = 584, width = 880, height = 90;
+/** The lesson card, drawn over the arena floor after the fight has been rendered; `large` (a phone held upright) puts it under the health bars, where bigger words have room. */
+export function drawTutorial(c: CanvasRenderingContext2D, view: TutorialView, large = false): void {
+    const [x, y, width, height] = large ? [20, 178, 1240, 66 + 36 * (3 + view.goals.length)] : [200, 584, 880, 90];
     c.save();
     c.fillStyle = '#0a1220e6'; c.fillRect(x, y, width, height);
     c.fillStyle = view.cleared ? '#b4f8c8' : '#f4e8c5'; c.fillRect(x, y, width, 3);
     c.textBaseline = 'alphabetic'; c.textAlign = 'left';
-    c.font = '800 16px "Pixelify Sans", monospace';
+    c.font = `800 ${large ? 34 : 16}px "Pixelify Sans", monospace`;
     c.fillStyle = view.cleared ? '#b4f8c8' : '#f4e8c5';
-    c.fillText(view.cleared ? `LESSON ${view.index + 1} OF ${view.total} CLEAR` : `LESSON ${view.index + 1} OF ${view.total} · ${view.title}`, x + 16, y + 24);
-    c.font = '600 14px "Pixelify Sans", monospace';
+    c.fillText(view.cleared ? `LESSON ${view.index + 1} OF ${view.total} CLEAR` : `LESSON ${view.index + 1} OF ${view.total} · ${view.title}`, x + 16, y + (large ? 38 : 24));
+    c.font = `600 ${large ? 32 : 14}px "Pixelify Sans", monospace`;
     c.fillStyle = '#dbe6f2';
-    wrap(c, view.hint, x + 16, y + 44, width - 32, 17, 2);
-    let gx = x + 16;
+    wrap(c, view.hint, x + 16, y + (large ? 78 : 44), width - 32, large ? 36 : 17, large ? 3 : 2);
+    let gx = x + 16, gy = y + (large ? 78 + 36 * 3 : 81);
     for (const goal of view.goals) {
         const label = `${goal.done ? '✓' : '○'} ${goal.label}`;
         c.fillStyle = goal.done ? '#b4f8c8' : '#fff3ad';
-        c.fillText(label, gx, y + 81);
-        gx += c.measureText(label).width + 28;
+        c.fillText(label, gx, gy);
+        if (large) gy += 36; else gx += c.measureText(label).width + 28;
     }
     c.restore();
 }

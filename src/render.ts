@@ -18,10 +18,19 @@ const sharedRangedAssignments=new Map(
 );
 /** A phone shows the 1280 x 720 picture at about half size, where the smallest captions are 5 pixels tall. */
 export const PHONE_SMALLEST_TEXT = 17;
+/** Held upright it shows the picture at a quarter to a third of its size. The boxes and lines around the words make room for this size (`largeText`). */
+export const UPRIGHT_SMALLEST_TEXT = 32;
 let smallestText = 0;
 /** Draw no caption smaller than this, in picture pixels. The default, 0, leaves every size as it is written. */
 export function setSmallestText(size: number): void { smallestText = size; }
-function text(c: CanvasRenderingContext2D, str: string, x: number, y: number, size = 14, color = '#93a5bd', align: CanvasTextAlign = 'left', weight = 600) { c.fillStyle = color; c.font = `${weight} ${Math.max(size, smallestText)}px "Pixelify Sans", monospace`; c.textAlign = align; c.fillText(str, x, y); }
+/** The words are drawn so large that the panels need their other layout. */
+export const largeText = (): boolean => smallestText > PHONE_SMALLEST_TEXT;
+function text(c: CanvasRenderingContext2D, str: string, x: number, y: number, size = 14, color = '#93a5bd', align: CanvasTextAlign = 'left', weight = 600, room?: number) { c.fillStyle = color; c.font = `${weight} ${Math.max(size, smallestText)}px "Pixelify Sans", monospace`; c.textAlign = align; if (largeText() && room) c.fillText(str, x, y, room); else c.fillText(str, x, y); }
+/** A caption over or under a fighter. Large words stay inside the picture when it stands in a corner. */
+function caption(c: CanvasRenderingContext2D, str: string, x: number, y: number, size: number, color: string, weight: number) {
+    if (largeText()) { c.font = `${weight} ${Math.max(size, smallestText)}px "Pixelify Sans", monospace`; const half = c.measureText(str).width / 2 + 8; x = Math.max(half, Math.min(1280 - half, x)); }
+    text(c, str, x, y, size, color, 'center', weight);
+}
 function line(c: CanvasRenderingContext2D, x: number, y: number, x2: number, y2: number, color: string, width = 1) { c.beginPath(); c.moveTo(x, y); c.lineTo(x2, y2); c.strokeStyle = color; c.lineWidth = width; c.stroke(); }
 function poly(c: CanvasRenderingContext2D, points: number[][], color: string) { c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fillStyle = color; c.fill(); }
 
@@ -112,19 +121,21 @@ function drawKoBanner(c: CanvasRenderingContext2D, label: string, age: number) {
 }
 
 function health(c: CanvasRenderingContext2D, f: Fighter, right: boolean, mode: string, bossTitle?:string, recovery?:HealthRecovery, meterUnits=0, bossForm=false, nameplate?:LocalNameplate|null) {
-    const x = right ? 765 : 55, width = 460, color = ROSTER[f.id].color;
-    text(c, bossTitle??ROSTER[f.id].name, right ? 1225 : 55, 55, 24, '#eaf0f7', right ? 'right' : 'left', 850);
+    const x = right ? 765 : 55, width = 460, color = ROSTER[f.id].color, large = largeText();
+    // Large names are squeezed clear of the round's number, and of what is worn beside them.
+    const room = nameplate?.item ? width - 70 : width;
+    text(c, bossTitle??ROSTER[f.id].name, right ? 1225 : 55, large ? 44 : 55, large ? 36 : 24, '#eaf0f7', right ? 'right' : 'left', 850, room);
     if(nameplate?.item){
-        const end=c.measureText(bossTitle??ROSTER[f.id].name).width+8;
-        drawNameplateItem(c,nameplate.item,right?1225-end:55+end,47,right);
+        const measured=c.measureText(bossTitle??ROSTER[f.id].name).width,end=(large?Math.min(room,measured):measured)+8;
+        drawNameplateItem(c,nameplate.item,right?1225-end:55+end,large?32:47,right);
     }
-    const role = (mode === 'versus' ? (right ? 'P2 / ' : 'P1 / ') : right ? (mode === 'cpu' ? 'CPU / ' : 'DUMMY / ') : 'YOU / ') + ROSTER[f.id].role;
-    text(c, role, right ? 1225 : 55, 76, 12, color, right ? 'right' : 'left');
+    const role = (mode === 'versus' ? (right ? 'P2 / ' : 'P1 / ') : right ? (mode === 'cpu' ? 'CPU / ' : 'DUMMY / ') : 'YOU / ') + (large && nameplate?.title ? '' : ROSTER[f.id].role);
+    text(c, role, right ? 1225 : 55, large ? 79 : 76, 12, color, right ? 'right' : 'left', 600, width);
     // The title sits on the role's line, after it. On the right side it reads towards the middle as well.
     if(nameplate?.title){
         // In the role's own type, squeezed when both do not fit over the health bar.
         const end=c.measureText(role).width+12;
-        c.fillStyle='#f2c45c';c.fillText(nameplate.title,right?1225-end:55+end,76,width-end);
+        c.fillStyle='#f2c45c';c.fillText(nameplate.title,right?1225-end:55+end,large?79:76,width-end);
     }
     c.fillStyle = '#2b3547';
     c.fillRect(x, 88, width, 19);
@@ -140,10 +151,10 @@ function health(c: CanvasRenderingContext2D, f: Fighter, right: boolean, mode: s
     }
     for (let i = 1; i < 10; i++)
         line(c, x + i * 46, 88, x + i * 46, 107, '#101b2b55');
-    text(c, `${hp} / 1000`, right ? x : x + width, 131, 16, '#e3ecf7', right ? 'left' : 'right', 700);
+    text(c, `${hp} / 1000`, right ? x : x + width, large ? 138 : 131, 16, '#e3ecf7', right ? 'left' : 'right', 700);
     // A boss form has no Team Special: the relay pips and their label would promise one.
     if(bossForm){
-        if(recovery)text(c,'RECOVERING HEALTH',x,153,13,'#bdffdf','left');
+        if(recovery)text(c,'RECOVERING HEALTH',x,large?168:153,13,'#bdffdf','left');
         return;
     }
     for (let i = 0; i < 3; i++) {
@@ -155,7 +166,7 @@ function health(c: CanvasRenderingContext2D, f: Fighter, right: boolean, mode: s
             poly(c,[[px+5,120],[px+34,120],[px+29,130],[px,130]],color);c.restore();
         }
     }
-    text(c, recovery?'RECOVERING HEALTH':f.pips === 3 ? 'TEAM SPECIAL READY' : 'RELAY CHARGE', right ? x + width : x, 153, 13, recovery?'#bdffdf':f.pips === 3 ? color : '#a9bed6', right ? 'right' : 'left');
+    text(c, recovery?'RECOVERING HEALTH':f.pips === 3 ? 'TEAM SPECIAL READY' : 'RELAY CHARGE', right ? x + width : x, large ? 168 : 153, 13, recovery?'#bdffdf':f.pips === 3 ? color : '#a9bed6', right ? 'right' : 'left');
 }
 export function render(c: CanvasRenderingContext2D, s: CombatState, presentation?:RoundPresentation, visualFrame=s.frame+(presentation?.frame??0), storyAnimation?:(ctx:CanvasRenderingContext2D,x:number,y:number,defeatFacing:number)=>boolean, bossAttacks?:(ctx:CanvasRenderingContext2D)=>void,bossTitle?:string, portal?:{x:number;y:number;progress:number}, recovery?:HealthRecovery, nameplate?:LocalNameplate|null) {
     setPoseAtlasThrowState(s.throwState,s.fighters);
@@ -165,8 +176,9 @@ export function render(c: CanvasRenderingContext2D, s: CombatState, presentation
     c.translate(shakeX, shakeY);
     if(!drawActiveStoryLocation(c))drawStage(c, s.frame);
     // Keep the HUD legible over the bright sky and moon without covering fighters.
-    c.fillStyle='#071224b8';c.fillRect(-16,-16,1312,178);
-    c.fillStyle='#07122455';c.fillRect(-16,162,1312,10);
+    const large=largeText(),band=large?176:162;
+    c.fillStyle='#071224b8';c.fillRect(-16,-16,1312,band+16);
+    c.fillStyle='#07122455';c.fillRect(-16,band,1312,10);
     for (const f of s.fighters) {
         if(portal&&f===s.fighters[0])continue;
         c.fillStyle = '#040b1366';
@@ -235,7 +247,7 @@ export function render(c: CanvasRenderingContext2D, s: CombatState, presentation
             c.save();c.translate(Math.round(f.x+f.facing*x),Math.round(f.y-y));drawPower(c,'ethereum',0,ROSTER[f.id].color);c.restore();
         }
     }
-    for(const f of s.fighters)if(f.slow>0)text(c,'MELANCHOLY · SLOWED',f.x,f.y-170,9,'#c7a5eb','center',800);
+    for(const f of s.fighters)if(f.slow>0)caption(c,'MELANCHOLY · SLOWED',f.x,f.y-170,9,'#c7a5eb',800);
     for (const p of s.projectiles) {
         if(p.shape==='pelvicStream'||p.beamLength||p.shape?.startsWith('boss'))continue;
         const owner=s.fighters[p.owner];
@@ -254,7 +266,7 @@ export function render(c: CanvasRenderingContext2D, s: CombatState, presentation
     drawMindBeams(c,s);
     for(const f of s.fighters)if(f.id==='michael'&&(f.move?.id==='bolt'||f.move?.id==='special')&&f.move.t<38){
         c.fillStyle='#11182deb';c.fillRect(Math.round(f.x-62),Math.round(f.y-210),124,30);
-        text(c,'RETAIN!',Math.round(f.x),Math.round(f.y-188),20,'#fff5d4','center',900);
+        text(c,'RETAIN!',Math.round(f.x),Math.round(f.y-188),20,'#fff5d4','center',900,116);
     }
     // RETAIN visual bursts follow the special's existing damage schedule.
     // They are presentation only; actual ranged shots use core projectiles.
@@ -319,28 +331,30 @@ export function render(c: CanvasRenderingContext2D, s: CombatState, presentation
     const bossForm=bossTitle!==undefined;
     health(c, s.fighters[0], false, s.mode,undefined,recovery,s.matchDepth?.meter[0],bossForm,nameplate?.seat===0?nameplate:null);
     health(c, s.fighters[1], true, s.mode,bossTitle,undefined,s.matchDepth?.meter[1],bossForm,nameplate?.seat===1?nameplate:null);
-    text(c, s.matchDepth ? 'ROUND '+s.matchDepth.round : 'ROUND 01', 640, 117, 14, '#b9cbdc', 'center');
+    text(c, s.matchDepth ? 'ROUND '+s.matchDepth.round : 'ROUND 01', 640, large && s.matchDepth ? 42 : 117, 14, '#b9cbdc', 'center');
     if(s.matchDepth){
-        text(c, String(Math.ceil(s.matchDepth.remaining/60)),640,96,28,'#fff3ad','center');
-        text(c, s.matchDepth.wins[0]+' — '+s.matchDepth.wins[1],640,137,14,'#eaf0f7','center');
-        if(s.matchDepth.modifier!=='none')text(c,s.matchDepth.modifier.replaceAll('-',' ').toUpperCase(),640,155,12,'#fff3ad','center');
+        text(c, String(Math.ceil(s.matchDepth.remaining/60)),640,large?86:96,large?44:28,'#fff3ad','center');
+        text(c, s.matchDepth.wins[0]+' — '+s.matchDepth.wins[1],640,large?122:137,14,'#eaf0f7','center');
+        if(s.matchDepth.modifier!=='none')text(c,s.matchDepth.modifier.replaceAll('-',' ').toUpperCase(),640,large?164:155,12,'#fff3ad','center',600,480);
     }
     for (let i = 0; i < 2; i++) {
         const f = s.fighters[i];
         if(f.move && f.move.t>0){
             const aim=f.move.aim,powerShape=f.id==='theo'?'chestLaser':COMBAT_STYLES[f.id].projectile.shape;
             const label=f.move.id==='grab'?(f.move.throwDirection??'forward').toUpperCase()+' THROW':f.move.id==='bolt'?(powerShape==='joint'?'WEED LEAF':powerShape==='yellowEight'?'YELLOW 8':powerShape.startsWith('signature:')?'RANGED ATTACK':powerShape==='painting'?'PAINTING THROW':powerShape.replace(/([A-Z])/g,' $1').toUpperCase()):aim==='upForward'?'DIAGONAL STRIKE':aim==='up'?'RISING STRIKE':aim==='down'?(f.y<FLOOR?'DIVE STRIKE':'LOW STRIKE'):'';
-            if(label&&!(f.id==='michael'&&f.move.id==='bolt'&&f.move.t<38))text(c,label,f.x,f.y-200,10,'#e8e4cc','center',750);
-            if(f.move.connected&&f.move.id!=='special'&&f.move.id!=='grab')text(c,f.dashCanceled?'CHAIN READY':'CHAIN / DASH CANCEL',f.x,f.y+35,9,'#b4f8c8','center',750);
+            if(label&&!(f.id==='michael'&&f.move.id==='bolt'&&f.move.t<38))caption(c,label,f.x,f.y-200,10,'#e8e4cc',750);
+            if(f.move.connected&&f.move.id!=='special'&&f.move.id!=='grab')caption(c,f.dashCanceled?'CHAIN READY':'CHAIN / DASH CANCEL',f.x,f.y+35,9,'#b4f8c8',750);
         }
         if (f.combo > 1) {
             const x = i === 0 ? 65 : 1215;
             c.fillStyle = '#17202bd9';
-            c.fillRect(i === 0 ? 48 : 972, 188, 260, 146);
-            text(c, String(f.combo).padStart(2, '0'), x, 244, 61, ROSTER[f.id].color, i === 0 ? 'left' : 'right', 900);
-            text(c, 'HIT COMBO', x, 268, 14, '#d8e4f0', i === 0 ? 'left' : 'right');
-            text(c, f.comboDamage + ' DAMAGE', x, 291, 13, '#9db0c6', i === 0 ? 'left' : 'right');
-            text(c,!f.chargeEligible?'TEAM SPECIAL · NO RECHARGE':f.combo>=3&&f.lastFinisher?'CLEAN FINISH · +1 AT END':f.combo>=3?'FINISHER TO EARN CHARGE':'EXTEND → FINISH',x,315,13,f.lastFinisher?'#b4f8c8':'#efd69b',i===0?'left':'right');
+            // Under the notice, and as wide as the longest advice.
+            const [y1, y2, y3, y4] = large ? [288, 324, 358, 392] : [244, 268, 291, 315];
+            if (large) c.fillRect(i === 0 ? 48 : 752, 232, 480, 174); else c.fillRect(i === 0 ? 48 : 972, 188, 260, 146);
+            text(c, String(f.combo).padStart(2, '0'), x, y1, 61, ROSTER[f.id].color, i === 0 ? 'left' : 'right', 900);
+            text(c, 'HIT COMBO', x, y2, 14, '#d8e4f0', i === 0 ? 'left' : 'right');
+            text(c, f.comboDamage + ' DAMAGE', x, y3, 13, '#9db0c6', i === 0 ? 'left' : 'right');
+            text(c,!f.chargeEligible?'TEAM SPECIAL · NO RECHARGE':f.combo>=3&&f.lastFinisher?'CLEAN FINISH · +1 AT END':f.combo>=3?'FINISHER TO EARN CHARGE':'EXTEND → FINISH',x,y4,13,f.lastFinisher?'#b4f8c8':'#efd69b',i===0?'left':'right',600,446);
         }
     }
     const ending = presentation?.phase==='outro' || presentation?.phase==='result';
@@ -348,21 +362,21 @@ export function render(c: CanvasRenderingContext2D, s: CombatState, presentation
     if (s.noticeLife > 0 && !ending && !s.fighters.some(f=>f.move?.id==='special')) {
         c.globalAlpha = Math.min(1, s.noticeLife / 20);
         c.fillStyle = '#17202bce';
-        c.fillRect(390, 176, 500, 32);
-        text(c, s.notice, 640, 197, 13, '#c6dfd5', 'center', 750);
+        if (large) c.fillRect(200, 184, 880, 44); else c.fillRect(390, 176, 500, 32);
+        text(c, s.notice, 640, large ? 217 : 197, 13, '#c6dfd5', 'center', 750, 860);
         c.globalAlpha = 1;
     }
     // Neither blocking nor crouching exists in a boss form; its own controls are on the coach line.
     if(!bossForm){
         c.fillStyle = '#18202cba';
-        c.fillRect(425, 676, 430, 29);
-        text(c, 'HOLD AWAY: BLOCK  /  DOWN: CROUCH', 640, 696, 13, '#c8d5e3', 'center', 500);
+        if (large) c.fillRect(310, 666, 660, 44); else c.fillRect(425, 676, 430, 29);
+        text(c, 'HOLD AWAY: BLOCK  /  DOWN: CROUCH', 640, large ? 699 : 696, 13, '#c8d5e3', 'center', 500);
     }
     drawVitalikDefeatCaption(c,s.fighters);
     if(presentation?.phase==='intro'){
-        c.fillStyle='#101725e0';c.fillRect(435,175,410,66);
-        text(c,'GET READY',640,204,24,'#f4e8c5','center',900);
-        text(c,'PREPARE FOR THE OPENING EXCHANGE',640,227,10,'#b4c3d3','center');
+        c.fillStyle='#101725e0';if(large)c.fillRect(300,184,680,98);else c.fillRect(435,175,410,66);
+        text(c,'GET READY',640,large?226:204,large?40:24,'#f4e8c5','center',900);
+        text(c,'PREPARE FOR THE OPENING EXCHANGE',640,large?266:227,10,'#b4c3d3','center');
     }else if(presentation?.phase==='outro'){
         // The Best of 3 / chapter clock can end a round with both fighters standing (matchRules tickMatchDepth).
         const timeOut=s.matchDepth?.remaining===0&&s.fighters.every(f=>f.hp>0);
