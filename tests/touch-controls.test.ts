@@ -343,6 +343,15 @@ describe('touch controls on the page', () => {
     controls.update(SHOWN); expect(button('grab').hidden).toBe(false); expect(label('light')).toBe('Light');
   });
 
+  it('turns the pad clearer while the player’s own fighter stands behind it, on either side, and only then', () => {
+    for (const mirrored of [false, true]) {
+      const { controls, pad } = mount({ mirrored }), corner = mirrored ? 1200 : 80, over = (own?: { x: number; y: number }, view = SHOWN) => { controls.update({ ...view, own }); return pad.classList.contains('is-over'); };
+      expect([over({ x: 640, y: 578 }), over({ x: corner, y: 578 }), over({ x: 1280 - corner, y: 578 }), over({ x: corner, y: 578 }), over({ x: corner, y: 200 }), over()]).toEqual([false, true, false, true, false, false]);
+      over({ x: corner, y: 578 }); expect(over({ x: corner, y: 578 }, { ...SHOWN, pauseOnly: true })).toBe(false);
+    }
+    expect(css).toMatch(/\.tc-pad\.is-over \.tc-pad-face \{ opacity: min\(\.3, var\(--tc-opacity\)\); \}/);
+  });
+
   it('shows a tap too short for any frame, then lets it go dark', () => {
     const { controls, button, down, up } = mount(); controls.update(SHOWN);
     down(1, button('light')); up(1); controls.update(SHOWN); expect(button('light').classList.contains('is-down')).toBe(true);

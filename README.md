@@ -161,7 +161,8 @@ buttons read Beam, Ball, Shield and Jump. A pause, a round change, a cancelled
 touch, a lost window or a turned phone lets go of everything; losing the window
 also pauses a local round, turning the phone does not. *Controller settings → Touch
 controls* sets when they show (automatic: while touch is the last input used), their
-size and opacity, and a left-handed mirror, saved under `sproto-arena-touch`. On a
+size and opacity, and a left-handed mirror, saved under `sproto-arena-touch`. The pad
+turns clearer while the player's own fighter stands behind it. On a
 phone or tablet the pause button stays whatever else is in use, and the bar under the
 picture never shows its Pause and Restart there: both are in the pause menu, out of a
 thumb's reach.
@@ -178,7 +179,8 @@ changes it. That choice stays for later matches until the page is reloaded or a
 different number of controllers is connected (`src/padOwner.ts`).
 
 The controls sit inside the notch and home-bar insets, beside the picture in landscape and
-under it in portrait. `src/touchInput.ts` turns fingers into action bits (no DOM),
+under it in portrait. There the words in the picture are drawn larger
+(`UPRIGHT_SMALLEST_TEXT` in `src/render.ts`). `src/touchInput.ts` turns fingers into action bits (no DOM),
 `src/touchControls.ts` draws them, and `stepTo` in `src/main.ts` adds them to the
 keyboard and controller mask, so the simulation and its hashes never see touch.
 
